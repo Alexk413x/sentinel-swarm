@@ -34,7 +34,7 @@ role files, hooks, and skills remain unchanged. See the
 [host support contract](knowledge/prd/11-setup-and-settings.md#host-support).
 
 - Claude Code 2.1.294 or later: the CLI, the desktop app, or an IDE extension, on
-  Windows or macOS. claude.ai chat and Cowork cannot run a swarm, because every role is a
+  Windows, macOS, or Linux under WSL. claude.ai chat and Cowork cannot run a swarm, because every role is a
   local background session with its own hooks.
 - Python 3.9 or newer on `PATH` as `py`, `python3`, or `python`. The ledger imports only
   the standard library, so it needs no venv. On a Python older than codebase-kg's floor
@@ -44,6 +44,29 @@ role files, hooks, and skills remain unchanged. See the
   `claude --bg` refuses an untrusted folder.
 - Optional: cartographer and a driver plugin (android-driver, ios-driver, or
   web-driver) for the Driver. Without them the run finishes on unit tests alone.
+
+## WSL
+
+Run Claude Code inside the WSL distribution to use the plugin there. The ledger,
+the launcher, and the role sessions all run on that side.
+
+- Install `python3` (3.9 or newer) and git in the distribution. Install `uv` only to
+  develop the plugin.
+- Run the launcher with `python3`, for example
+  `python3 -I -S "$CLAUDE_PLUGIN_ROOT/mcp/launch/ledger.py" setup`.
+- Use one side per repo at a time. A repo on `/mnt/c/...` is also `C:\...` on Windows, and
+  both sides share its `.sentinel-swarm/` folder. A run or ledger server on one side makes
+  the other side refuse to start one. The error names the side and the pid. Stop that run,
+  or work from that side. The check asks Windows with `tasklist.exe` and WSL with
+  `wsl.exe -e kill -0`. When it cannot run, the holder counts as live.
+- Keep the repo on the Linux filesystem for the best speed. On `/mnt/c`, the ledger uses
+  SQLite's `DELETE` journal in place of WAL, because drvfs does not provide the shared
+  memory WAL needs.
+- Setup rewrites a role file's relay `command` to `python3` when the file names a command
+  that does not exist on this side, such as the `python` that setup on Windows wrote.
+- Without `notify-send`, notifications use `powershell.exe` toasts.
+- The ledger listens on `127.0.0.1` on the side that runs it, and every session of the
+  run is on that side, so the networking mode (NAT or mirrored) does not matter.
 
 ## Run a swarm
 

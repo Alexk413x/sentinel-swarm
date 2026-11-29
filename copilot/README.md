@@ -22,6 +22,16 @@ Replace the placeholders with actual absolute paths. On macOS, use `python3` and
 POSIX paths. Both commands use the standard-library ledger launcher; neither
 needs an SDK dependency or starts a paid session.
 
+From a WSL shell, use `python3` and Linux paths:
+
+```sh
+python3 -I -S '<sentinel-swarm root>/mcp/launch/ledger.py' copilot status --repo '<host repo>'
+```
+
+Use one side per repo at a time. A repo on `/mnt/c/...` is the same repo as `C:\...`
+on Windows. When a Windows run or ledger server owns the repo, stop it before you work
+from WSL, and the reverse.
+
 | Action | Behavior |
 |---|---|
 | `check`, `setup`, `run`, `resume` | Exit 1 with JSON that explains unsupported native workers. Write nothing and start nothing. |

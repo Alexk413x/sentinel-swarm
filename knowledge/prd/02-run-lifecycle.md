@@ -671,6 +671,9 @@ user" in [04-agreements.md](04-agreements.md).
     and no logo shows.
   - Linux: `notify-send --app-name "Sentinel Swarm" --icon <level logo>`, when
     `notify-send` is installed.
+  - WSL: `notify-send` when installed. Otherwise the Windows toast, run through
+    `powershell.exe`, with each icon path converted by `wslpath -w`. An icon that
+    `wslpath` cannot convert is left out.
 
   A failure goes to the server log, `.sentinel-swarm/server.log`, and nothing else
   happens.

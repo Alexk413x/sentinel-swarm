@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1074,3 +1075,59 @@ def test_setup_warns_about_a_shell_operator_in_a_lint_or_build_path_command(repo
 
     assert any(line.startswith("warning: lint_command_by_path.apps/web") for line in lines)
     assert any(line.startswith("warning: build_command_by_path.apps/web") for line in lines)
+
+
+_RELAY = (
+    "      command: {command}\n"
+    '      args: [".sentinel-swarm/hook.py", "mcp", "codebase-kg@alexk413x", "codebase-kg"]\n'
+)
+
+
+def test_a_relay_command_that_does_not_run_here_is_rewritten(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: name if name == "python3" else None)
+    monkeypatch.setattr(setup, "python_command", lambda: "python3")
+    text = "mcpServers:\n  - codebase-kg:\n" + _RELAY.format(command="python-windows")
+
+    fixed, replaced = setup.fix_relay_command(text)
+
+    assert fixed == "mcpServers:\n  - codebase-kg:\n" + _RELAY.format(command="python3")
+    assert replaced == ["python-windows"]
+
+
+def test_a_relay_command_that_runs_here_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: name if name == "python" else None)
+    monkeypatch.setattr(setup, "python_command", lambda: "python3")
+    text = "  - codebase-kg:\n" + _RELAY.format(command="python")
+    assert setup.fix_relay_command(text) == (text, [])
+
+
+def test_only_the_hook_relay_command_is_rewritten(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(setup, "python_command", lambda: "python3")
+    text = "  - other:\n      command: uv\n      args: [run, server]\n"
+    assert setup.fix_relay_command(text) == (text, [])
+
+
+def test_setup_rewrites_a_role_files_relay_command_for_this_side(
+    repo: Path, config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup.run_setup(repo)
+    path = setup.role_file(repo, "coder")
+    windows = re.sub(
+        r"^      command: \S+$", "      command: py-launcher", path.read_text("utf-8"), flags=re.M
+    )
+    assert "py-launcher" in windows
+    path.write_text(windows, encoding="utf-8")
+    monkeypatch.setattr(setup, "python_command", lambda: "python3")
+    real_which = shutil.which
+    monkeypatch.setattr(
+        shutil, "which", lambda name: None if name == "py-launcher" else real_which(name)
+    )
+
+    report = setup.run_setup(repo)
+
+    assert "      command: python3\n" in path.read_text(encoding="utf-8")
+    line = next(line for line in report.lines if "swarm-coder.md" in line)
+    assert "set the relay command to python3, since py-launcher is not on PATH" in line

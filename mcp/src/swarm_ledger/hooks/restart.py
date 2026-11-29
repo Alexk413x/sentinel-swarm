@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .. import env, serve
+from .. import env, lock, serve
 from ..clock import parse_stamp, utcnow
 from ..db import write_tx
 from ..identity import SERVER_RESTART, SERVER_RESTART_COOLDOWN_S, SERVER_RESTART_LIMIT
@@ -67,7 +67,10 @@ def claim_restart(root: Path, event_name: str, raw: str, now: datetime | None = 
 
 
 def restart_server(root: Path, event_name: str, raw: str) -> bool:
-    if event_name not in HANDLERS or not claim_restart(root, event_name, raw):
+    if event_name not in HANDLERS:
+        return False
+    lock.require_no_other_side(root)
+    if not claim_restart(root, event_name, raw):
         return False
     serve.spawn_server(root)
     return True

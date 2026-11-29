@@ -22,6 +22,13 @@ The repo ships no marketplace, so there is no marketplace to validate. CI runs
 `claude plugin validate --strict` but not `claude plugin test .`, whose tests use
 Windows paths and fail on Linux. It also runs the launcher and the frontmatter tests on Python 3.9, the oldest Python the ledger supports.
 
+The Windows and WSL behavior (`wsl.py`, the cross-side lock, the journal mode, and the
+toast) is tested on every platform: the tests pass the platform in and replace
+`tasklist.exe`, `wsl.exe`, `wslpath`, and the mount table, so no test needs a real
+Windows side. `mcp/tests/test_wsl.py` holds them. Run the suite from a WSL shell with
+`UV_PROJECT_ENVIRONMENT` set to a folder on the Linux filesystem, so `uv` does not touch
+a Windows `.venv`.
+
 The local run is the gate. CI runs the other checks as a backup. The dev instructions
 live in `.claude/CLAUDE.md`, not at the plugin root, because the validator warns about a
 root `CLAUDE.md`, which a plugin install does not load.

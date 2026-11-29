@@ -90,7 +90,15 @@ def test_ensure_server_starts_one_server_per_repo_and_it_exits_after_run_finish(
     url = serve.ensure_server(host, timeout=60)
     info = serve.read_server_info(host)
     assert info is not None
-    assert set(info) == {"url", "port", "pid", "started_at", "version", "plugin_root"}
+    assert set(info) == {
+        "url",
+        "port",
+        "pid",
+        "started_at",
+        "side",
+        "version",
+        "plugin_root",
+    }
     assert info["version"] == __version__
     assert info["plugin_root"] == str(serve.PLUGIN_ROOT)
     assert url == info["url"] == f"http://127.0.0.1:{info['port']}/mcp"

@@ -10,7 +10,7 @@ unavoidable.
 
 The plugin is public. It installs as `sentinel-swarm@alexk413x` from the `alexk413x`
 marketplace (`Alexk413x/marketplace`) under the no-resale licence in `LICENSE`. It must
-work on Windows and macOS, install into other repos, and adapt to each host project. It runs in
+work on Windows, macOS, and Linux under WSL, install into other repos, and adapt to each host project. It runs in
 Claude Code only (the CLI, the desktop app, or an IDE extension); see "Install" in
 [11-setup-and-settings.md](11-setup-and-settings.md). The swarm
 writes unit tests only. End-to-end testing is a separate process outside the swarm.
