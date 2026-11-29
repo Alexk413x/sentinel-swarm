@@ -528,3 +528,71 @@ def test_the_listener_prints_a_directive_outside_the_ansi_code_page(
     sys.stdout.flush()
     printed = raw.getvalue().decode("utf-8")
     assert "Watchdog directive 1: coder-1 is stuck → resume it" in printed
+
+
+def _wsl_command(which: dict[str, str | None], **kwargs: object) -> list[str] | None:
+    return notify.os_command(
+        "hi",
+        platform="linux",
+        under_wsl=True,
+        which=lambda name: which.get(name),
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_wsl_without_notify_send_shows_a_windows_toast_with_converted_icons(
+    tmp_path: Path,
+) -> None:
+    icon, logo = tmp_path / "icon.png", tmp_path / "icon-error.png"
+    converted = {
+        icon: r"\\wsl.localhost\Ubuntu\plugin\icon.png",
+        logo: r"\\wsl.localhost\Ubuntu\plugin\icon-error.png",
+    }
+    argv = _wsl_command(
+        {"powershell.exe": "/mnt/c/powershell.exe"},
+        icon=icon,
+        logo=logo,
+        to_windows=converted.get,
+    )
+    assert argv is not None
+    assert argv[:4] == ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
+    script = base64.b64decode(argv[4]).decode("utf-16-le")
+    assert rf"-Name IconUri -Value '{converted[icon]}'" in script
+    assert 'src="file://wsl.localhost/Ubuntu/plugin/icon-error.png"' in script
+    assert str(icon) not in script
+
+
+def test_wsl_toast_skips_an_icon_that_wslpath_cannot_convert(tmp_path: Path) -> None:
+    argv = _wsl_command(
+        {"powershell.exe": "/mnt/c/powershell.exe"},
+        icon=tmp_path / "icon.png",
+        logo=tmp_path / "icon.png",
+        to_windows=lambda path: None,
+    )
+    assert argv is not None
+    script = base64.b64decode(argv[4]).decode("utf-16-le")
+    assert "IconUri" not in script
+    assert "appLogoOverride" not in script
+
+
+def test_wsl_with_notify_send_keeps_the_linux_notifier(tmp_path: Path) -> None:
+    argv = _wsl_command(
+        {"notify-send": "/usr/bin/notify-send", "powershell.exe": "/mnt/c/powershell.exe"},
+        logo=tmp_path / "icon.png",
+    )
+    assert argv is not None
+    assert argv[0] == "notify-send"
+
+
+def test_wsl_with_no_notifier_at_all_skips_the_notification() -> None:
+    assert _wsl_command({}) is None
+
+
+def test_plain_linux_never_uses_powershell() -> None:
+    argv = notify.os_command(
+        "hi",
+        platform="linux",
+        under_wsl=False,
+        which=lambda name: "/x/powershell.exe" if name == "powershell.exe" else None,
+    )
+    assert argv is None

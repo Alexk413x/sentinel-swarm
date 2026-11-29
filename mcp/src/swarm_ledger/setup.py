@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -52,6 +53,10 @@ _HOOK_EVENT_LINE = re.compile(r"^  ([A-Za-z]+):\s*$")
 _HOOK_ITEM_LINE = re.compile(r"^    - ")
 _LEDGER_HOOK = re.compile(r"hook\.py hook (\w+)")
 _TOOLS_LINE = re.compile(r"^tools\s*:\s*\S")
+_RELAY_COMMAND = re.compile(
+    r"^([ \t]+command:[ \t]*)(\S+)([ \t]*\n\s+args:[ \t]*\[[^\]\n]*\.sentinel-swarm/hook\.py)",
+    re.MULTILINE,
+)
 WHOLE_LEDGER = "mcp__swarm-ledger"
 RELOAD_NOTE = (
     "A session loads plugin tools when it starts, and setup cannot run /reload-plugins: "
@@ -199,6 +204,20 @@ def merge_role_file(existing: str, template: str) -> tuple[str, list[str], bool]
     return _join_document(frontmatter, template_body), added, user_body != template_body
 
 
+def fix_relay_command(text: str) -> tuple[str, list[str]]:
+    wanted = python_command()
+    replaced: list[str] = []
+
+    def swap(match: re.Match[str]) -> str:
+        current = match.group(2).strip("'\"")
+        if shutil.which(current) is not None:
+            return match.group(0)
+        replaced.append(current)
+        return f"{match.group(1)}{wanted}{match.group(3)}"
+
+    return _RELAY_COMMAND.sub(swap, text), replaced
+
+
 def render_default(template: str) -> str:
     return template.replace("      command: python\n", f"      command: {python_command()}\n")
 
@@ -232,6 +251,7 @@ def write_role_files(repo: Path, report: SetupReport) -> None:
             frontmatter, mode = strip_permission_mode(frontmatter)
             start = _join_document(frontmatter, body) if removed or mode else existing
             merged, added, body_changed = merge_role_file(start, template)
+            merged, relay = fix_relay_command(merged)
         except SetupError as exc:
             report.add(f"left {shown} unchanged: {exc}")
             continue
@@ -244,6 +264,11 @@ def write_role_files(repo: Path, report: SetupReport) -> None:
             changes.append("replaced the prompt body")
         if added:
             changes.append(f"added keys from the template: {', '.join(added)}")
+        if relay:
+            changes.append(
+                f"set the relay command to {python_command()}, since {', '.join(set(relay))} "
+                "is not on PATH on this side"
+            )
         if removed:
             changes.append(f"removed the ledger command hooks the mod runs: {', '.join(removed)}")
         if mode:

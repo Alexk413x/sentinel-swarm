@@ -2,6 +2,13 @@
 
 Each fact was verified on the date shown, on Windows 11 unless noted.
 
+- Under WSL2 (Ubuntu, 2026-11-28), `/proc/mounts` lists a Windows drive as `9p` with
+  `aname=drvfs`, `/proc/sys/fs/binfmt_misc/WSLInterop` exists, and `WSL_DISTRO_NAME` is set.
+  From WSL, `tasklist.exe /FI "PID eq <n>" /FO CSV /NH` prints a CSV row for a live
+  Windows pid and an `INFO:` line for a missing one, both with exit code 0.
+  `wsl.exe -e kill -0 <pid>` exits 0 for a live pid and prints `No such process` for a
+  missing one. `wslpath -w` returns `\\wsl.localhost\<distro>\...` for a Linux path.
+  `PRAGMA journal_mode=DELETE` converts a WAL database that sits on the `9p` mount.
 - A background session reports state `done` when its turn ends, while its process still
   runs and takes messages. (2026-09-24)
 - `claude --resume <id> --bg "<message>"` continues a stopped session under the same id,

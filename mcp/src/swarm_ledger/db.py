@@ -6,6 +6,8 @@ from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import wsl
+
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 _SCHEMA_PATH = Path(__file__).parent / "schema.sql"
 _GIT_EXCLUDE_LINE = ".sentinel-swarm/"
@@ -35,7 +37,7 @@ def main_git_dir(repo_root: Path) -> Path:
     if git_path.is_file():
         line = git_path.read_text(encoding="utf-8").strip()
         if line.startswith(_GITDIR_PREFIX):
-            gitdir = Path(line[len(_GITDIR_PREFIX) :].strip())
+            gitdir = Path(wsl.to_local(line[len(_GITDIR_PREFIX) :].strip()))
             if not gitdir.is_absolute():
                 gitdir = (repo_root / gitdir).resolve()
             for parent in (gitdir, *gitdir.parents):
@@ -86,12 +88,26 @@ def open_readonly(path: Path) -> sqlite3.Connection:
     return conn
 
 
+def journal_mode_for(path: Path) -> str:
+    # WAL needs shared memory, which drvfs and 9p mounts do not provide reliably.
+    return "DELETE" if wsl.on_shared_filesystem(path) else "WAL"
+
+
+def set_journal_mode(conn: sqlite3.Connection, path: Path) -> None:
+    try:
+        conn.execute(f"PRAGMA journal_mode={journal_mode_for(path)}")
+    except sqlite3.OperationalError as exc:
+        # Switching out of WAL needs the only open connection; the next open retries.
+        if "locked" not in str(exc) and "busy" not in str(exc):
+            raise
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     # With max_workers 0 the server runs tool calls on threads and serializes them with a lock.
     conn = sqlite3.connect(str(path), timeout=5.0, isolation_level=None, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    set_journal_mode(conn, path)
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")

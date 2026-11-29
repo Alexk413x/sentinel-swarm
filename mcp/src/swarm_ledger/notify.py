@@ -8,8 +8,9 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Sequence
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 
+from . import wsl
 from .clock import stamp, utcnow
 from .db import write_tx
 from .pool import hidden_console_flags
@@ -49,7 +50,7 @@ def _asset(name: str) -> Path | None:
     return path if path.is_file() else None
 
 
-def _toast_script(title: str, message: str, icon: Path | None, logo: Path | None) -> str:
+def _toast_script(title: str, message: str, icon: PurePath | None, logo: PurePath | None) -> str:
     from xml.sax.saxutils import escape
 
     def text(value: str) -> str:
@@ -100,13 +101,30 @@ def os_command(
     which: Callable[[str], str | None] = shutil.which,
     icon: Path | None = None,
     logo: Path | None = None,
+    under_wsl: bool | None = None,
+    to_windows: Callable[[Path], str | None] = wsl.to_windows_path,
 ) -> list[str] | None:
     platform = platform or sys.platform
     icon = icon or _asset("icon.png")
     logo = logo or (_asset(f"icon-{level}.png") if level else None) or icon
+    toast_icon: PurePath | None = icon
+    toast_logo: PurePath | None = logo
+    if (
+        wsl.host_kind(platform, under_wsl) == wsl.WSL
+        and which("notify-send") is None
+        and which("powershell.exe") is not None
+    ):
+        converted: dict[Path, PurePath | None] = {}
+        for image in (icon, logo):
+            if image is not None and image not in converted:
+                text = to_windows(image)
+                converted[image] = PureWindowsPath(text) if text else None
+        toast_icon = converted.get(icon) if icon else None
+        toast_logo = converted.get(logo) if logo else None
+        platform = "win32"
     if platform == "win32":
         # Windows PowerShell, not pwsh: only 5.1 loads WinRT types with ContentType.
-        script = _toast_script(title, message, icon, logo)
+        script = _toast_script(title, message, toast_icon, toast_logo)
         encoded = base64.b64encode(script.encode("utf-16-le")).decode()
         return ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
     if platform == "darwin":

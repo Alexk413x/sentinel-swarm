@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import __version__, auth, lock, procs, sessions
+from . import __version__, auth, lock, procs, sessions, wsl
 from .agentfiles import LEDGER_SERVER
 from .db import ledger_path, open_readonly
 from .identity import LedgerError
@@ -37,7 +37,7 @@ HOOK_PATH = "/hook"
 PANEL_PATH = "/panel"
 SHUTDOWN_PATH = "/shutdown"
 REPO_HEADER = "X-Sentinel-Swarm-Repo"
-SERVER_FILE = "server.json"
+SERVER_FILE = lock.SERVER_FILE
 PORT_FILE = "server.port"
 LOG_FILE = "server.log"
 EXIT_DELAY_S = 3.0
@@ -271,6 +271,7 @@ def _current_url(repo_root: Path, replace_active: bool = False) -> str | None:
 
 
 def spawn_server(root: Path) -> subprocess.Popen:
+    lock.require_no_other_side(root)
     log_path = records_dir(root) / LOG_FILE
     log_path.parent.mkdir(parents=True, exist_ok=True)
     command = [base_python(), "-I", "-S", str(LAUNCHER), "serve", "--repo", str(root)]
@@ -290,6 +291,7 @@ def ensure_server(
     repo_root: Path, timeout: float = START_TIMEOUT_S, *, replace_active: bool = False
 ) -> str:
     root = repo_root.resolve()
+    lock.require_no_other_side(root)
     url = _current_url(root, replace_active)
     if url is not None:
         return url
@@ -463,6 +465,7 @@ def serve(repo_root: Path) -> None:
         "port": port,
         "pid": os.getpid(),
         "started_at": datetime.now(timezone.utc).isoformat(),
+        "side": wsl.side(),
         "version": __version__,
         "plugin_root": str(PLUGIN_ROOT),
     }
@@ -522,6 +525,7 @@ def main(argv: list[str] | None = None) -> int:
 
     root = (args.repo or env.repo_root()).resolve()
     try:
+        lock.require_no_other_side(root)
         if args.detach:
             print(ensure_server(root))
             return 0

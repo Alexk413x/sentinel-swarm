@@ -9,6 +9,11 @@
   reach an idle `--bg` session through the mod's `self_owed` poll and `$.prompt.submit`.
   Replay run A's saved ledger and run a `textstats` smoke run with a slow full command
   to confirm both.
+- **WSL, live.** The WSL code is unit-tested with the platform and the Windows tools
+  replaced, and checked against `tasklist.exe`, `wsl.exe`, `wslpath`, and a WAL database
+  on a drvfs mount from one WSL2 distribution. No live run has happened under WSL, and no
+  check has run from the Windows side against a WSL server. Run one smoke test under WSL,
+  then start a server on each side to confirm the refusal in both directions.
 - **macOS.** The code has POSIX branches, but no live run has happened on a Mac. Run one
   smoke test there.
 - **Watchdog rescue of a dropped API call.** The idle-stall check is built to catch a

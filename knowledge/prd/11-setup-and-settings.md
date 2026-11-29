@@ -35,7 +35,7 @@ top-level `bin/` folder.
 3. Run setup, then the launcher.
 
 Requirements: Claude Code 2.1.294 or later, for the mod; Python 3.9 or newer as `py`,
-`python3`, or `python` on `PATH`; git; and Windows or macOS. `uv` is needed only when that
+`python3`, or `python` on `PATH`; git; and Windows, macOS, or Linux under WSL. `uv` is needed only when that
 Python is older than codebase-kg's floor, for `graph_upsert`'s fallback; see
 [09-mcp-servers-and-code-graph.md](09-mcp-servers-and-code-graph.md).
 
@@ -131,7 +131,10 @@ commands from the detected stack, confirms codebase-kg, and builds the graph. Se
   its place and keeps every other tool the file lists. A `tools` value that already
   names ledger tools one by one, or a block-form list, stays as it is.
   A new file's MCP server `command` is `python` on Windows, and `python3` elsewhere
-  when `python3` is on `PATH`.
+  when `python3` is on `PATH`. An existing file keeps its keys, but setup rewrites the
+  hook relay's `command` (the entry whose `args` name `.sentinel-swarm/hook.py`) to this
+  side's value when the file's command is not on `PATH` here, such as the `python` that
+  setup on Windows wrote and WSL lacks. Setup reports the change.
 - Writes `swarm-driver.md` the same way, but only when the host has
   `cartographer@cartographer` and at least one of `android-driver`, `ios-driver`, or
   `web-driver` from the `accessibility-tools` marketplace active, by the rule in

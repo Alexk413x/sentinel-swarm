@@ -38,7 +38,8 @@
   `wakeups` row and returns the `next` call in its result. The run lock
   (`lock.acquire` at `run_start`) records the front's pid, which every worker gets at
   start, so the lock lives as long as the server, not as long as one worker.
-- SQLite across processes: every connection uses WAL, `synchronous=NORMAL`,
+- SQLite across processes: every connection uses WAL (`DELETE` on a WSL mount that
+  drvfs or 9p provides; see "Windows and WSL" below), `synchronous=NORMAL`,
   `busy_timeout` 5000, and `BEGIN IMMEDIATE` for writes (`write_tx`), so writers from
   several workers queue on the database lock instead of failing. The front migrates
   the database before any worker starts.
@@ -52,7 +53,8 @@
   write it at once.
 - `mcp/launch/ledger.py serve [--repo <root>] [--detach]` binds the port saved in
   `.sentinel-swarm/server.port`, or a free port when that one is taken, and writes
-  `.sentinel-swarm/server.json` with `url`, `port`, `pid`, `started_at`, `version` (the
+  `.sentinel-swarm/server.json` with `url`, `port`, `pid`, `started_at`, `side` (the
+  server's side, `windows`, `wsl:<distro>`, or the plain platform), `version` (the
   package version), and `plugin_root` (the plugin install the server runs from). It
   logs one line with the version and the plugin root at start. A second start finds
   the first one answering and current, prints its URL, and exits 0. `--detach` starts
@@ -207,6 +209,38 @@
   --reason <text>` and `resume`; see "Pause and resume" in
   [02-run-lifecycle.md](02-run-lifecycle.md).
 
+## Windows and WSL
+
+- **Paths.** Windows and WSL name one repo two ways: `C:\Users\x\repo` and
+  `/mnt/c/Users/x/repo`. `wsl.to_local` converts a path written by the other side into
+  this side's form, and `paths.same_path` runs every stored path through it before it
+  compares, so `/health`, the `X-Sentinel-Swarm-Repo` header, and the plugin root match
+  across spellings. Paths under `/mnt/<drive>` compare without case under WSL. A
+  worktree's `.git` file written by Windows git holds `gitdir: C:/...`; `main_git_dir`
+  converts it, so a WSL session finds the main checkout's ledger and never creates one
+  under the worktree. On Windows, a `gitdir: /mnt/c/...` line converts the other way.
+- **One side per repo at a time.** The repo-local `.sentinel-swarm/server.json` records
+  the server's `side` and `pid`, so both sides read it. A start on the other side of the
+  Windows and WSL boundary refuses while that server lives: `lock.acquire` at
+  `run_start`, `serve.ensure_server`, `serve.spawn_server`, `ledger.py serve`, and the
+  hook fallback in `hooks/restart.py` (which refuses before it claims a restart attempt).
+  The error names the side and the pid, and says to stop that run or work from that side.
+  Two WSL distributions count as two sides.
+- **Liveness across the boundary.** From WSL, a Windows pid is checked with
+  `tasklist.exe /FI "PID eq <n>" /FO CSV /NH`. From Windows, or from another distribution, a
+  WSL pid is checked with `wsl.exe -d <distro> -e kill -0 <pid>`. Each check has a
+  5-second timeout. A check that cannot run (missing binary, timeout, unreadable
+  output) counts the holder as live, and the error says the check failed and why. A
+  holder that is not alive has its `server.json` removed, and work proceeds, as it does
+  for a dead holder on the same side. A record without a `side` (a server from an
+  earlier release) and any pair of sides outside Windows and WSL are never checked.
+- **The machine lock.** The run lock file under `~/.claude/sentinel-swarm/locks/` stays
+  per side. Its key hashes the repo's Windows spelling, so the same repo gets the same
+  key on both sides when they share a config folder. On native Windows, macOS, and
+  plain Linux the key is unchanged.
+- **Networking.** The ledger binds `127.0.0.1` on its own side, and every session of
+  the run is on that side, so NAT and mirrored networking make no difference.
+
 ## Records folder
 
 `.sentinel-swarm/` at the root of the main checkout holds `ledger.db`, `versions/`,
@@ -220,7 +254,12 @@ the project's code in the host repo itself. Tracking is `local` only.
 ## Database
 
 - Every connection opens with WAL, `synchronous=NORMAL`, foreign keys on, and a 5-second
-  busy timeout. Every write runs inside `BEGIN IMMEDIATE`.
+  busy timeout. Under WSL, a database on a `9p` or `drvfs` mount (read from `/proc/mounts`)
+  opens with `journal_mode=DELETE`, because those mounts do not provide the shared memory
+  WAL needs. A database that a Windows session left in WAL mode switches to `DELETE` at
+  the first open that finds no other connection. When another connection holds it open,
+  the switch fails with a busy error, the open keeps the current mode, and the next open
+  tries again. Every write runs inside `BEGIN IMMEDIATE`.
 - `migrate` applies `schema.sql`, at schema version 1, when a connection opens the ledger
   for writing and the database's `PRAGMA user_version` is not the digest of the file (a
   ledger an earlier release made holds 0), then stores the digest. An open that finds the

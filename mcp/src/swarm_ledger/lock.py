@@ -10,9 +10,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import wsl
+from .db import ledger_path
 from .identity import LedgerError
 from .paths import config_dir, unlink_quiet
 
+SERVER_FILE = "server.json"
 _GIT_TIMEOUT_S = 10
 _FILE_LOCK_POLL_S = 0.05
 # A session takes its memory over its first minute; until then free memory does not show it.
@@ -52,7 +55,8 @@ def repo_identity(repo_root: Path) -> Path:
 
 
 def _lock_path(repo_root: Path) -> Path:
-    key = hashlib.sha256(str(repo_identity(repo_root)).encode("utf-8")).hexdigest()
+    identity = wsl.windows_form(str(repo_identity(repo_root)))
+    key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return _locks_dir() / f"{key}.json"
 
 
@@ -92,7 +96,51 @@ def holder_alive(entry: dict) -> bool:
     return isinstance(pid, int) and pid_alive(pid)
 
 
+def other_side_holder(repo_root: Path, own_side: str | None = None) -> dict | None:
+    """The live server another side of the Windows/WSL boundary recorded for this repo.
+
+    `note` holds the reason when the check could not run; the holder then counts as live.
+    A record whose process is gone is removed.
+    """
+    own_side = own_side or wsl.side()
+    path = ledger_path(repo_root).parent / SERVER_FILE
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    other = info.get("side") if isinstance(info, dict) else None
+    pid = info.get("pid") if isinstance(info, dict) else None
+    if not isinstance(other, str) or not wsl.crosses_boundary(own_side, other):
+        return None
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    try:
+        if not wsl.pid_alive_on(other, pid):
+            unlink_quiet(path)
+            return None
+    except wsl.CheckFailed as exc:
+        return {"side": other, "pid": pid, "note": str(exc)}
+    return {"side": other, "pid": pid, "note": None}
+
+
+def require_no_other_side(repo_root: Path, own_side: str | None = None) -> None:
+    holder = other_side_holder(repo_root, own_side)
+    if holder is None:
+        return
+    unchecked = (
+        f" This side could not check whether it still runs ({holder['note']}), so it counts "
+        "as live."
+        if holder["note"]
+        else ""
+    )
+    raise LockHeldError(
+        f"repo {repo_identity(repo_root)} is in use by a ledger server on {holder['side']} "
+        f"(pid {holder['pid']}).{unchecked} Stop that run, or work from {holder['side']}."
+    )
+
+
 def acquire(repo_root: Path, run_id: int, server_pid: int) -> None:
+    require_no_other_side(repo_root)
     # No run_id exemption: acquire runs exactly once per run's lifetime, right after that
     # run's own row is created, so a live holder here is always a genuinely different run,
     # never this one re-entering. Two independent ledger.db files (a second clone or
