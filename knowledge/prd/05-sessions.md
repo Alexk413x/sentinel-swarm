@@ -24,6 +24,16 @@ claude "You are <name>. Read your brief from the swarm ledger and follow it." --
   `agent_resume`, the watchdog's Oracle resume, and the launcher.
 - The prompt goes before the options, because `--allowedTools` takes a space-separated
   list and swallows a prompt that follows it.
+- No launch passes `--tools` or `--disallowedTools`. `--allowedTools` only pre-approves
+  the tools it names. The role file's `tools` frontmatter is what limits a role's tool
+  set, so each template lists `TaskCreate`, `TaskUpdate`, `TaskList`, and `TaskGet`.
+  Without them a role session has no task list tools, whatever the user's
+  `CLAUDE_CODE_ENABLE_TODO_TOOLS` setting says.
+- Every agent has its own Claude Code task list. A session's list folder is
+  `~/.claude/tasks/<session id>`, and the ledger's `agent_id` is that session id, so
+  the folder of an agent's list is named by its `agent_id`. A role file that setup wrote
+  before the task tools joined the templates keeps its old `tools` line: add the four
+  names to it, or delete the file and run setup again.
 - `<config>` holds the ledger's HTTP URL, the agent file's `mcpServers`, and the a11y
   servers when the host has a11y installed. A Driver's config also holds cartographer's
   and each installed driver plugin's servers. Every plugin server is the shim's stdio

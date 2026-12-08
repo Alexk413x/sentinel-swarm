@@ -163,7 +163,7 @@
   file, and `run_finish` accepts the run.
 - **Tools:** Read, Grep, Glob, AskUserQuestion (in an interactive session only;
   `pre_ask` denies it in a background session), ToolSearch, WebSearch, WebFetch,
-  SendMessage, Monitor (the watchdog call only), PushNotification (the notifications
+  SendMessage, the task list tools (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`), Monitor (the watchdog call only), PushNotification (the notifications
   the ledger records for the user), its ledger tools, `user_ask` among them, and the
   codebase-kg read tools. No write tool and no shell. Of the graph write tools, it holds
   only `graph_upsert`, for nodes whose anchors lie on files no module claims.
@@ -189,7 +189,7 @@
   refuses a `SendMessage` to one unless the ledger owes it a wake-up from the Manager.
 - **Done when:** the Oracle approves the phase.
 - **Tools:** Read, Grep, Glob, Bash and PowerShell (limited to the named host commands
-  in the settings' `commands` list), ToolSearch, SendMessage, WebSearch, WebFetch, its
+  in the settings' `commands` list), ToolSearch, SendMessage, the task list tools, WebSearch, WebFetch, its
   ledger tools, and the codebase-kg read tools. Its `claim_file` claims a path no module
   owns into one of its modules.
 
@@ -230,7 +230,7 @@
 - **Must not:** edit a file it does not own. It files a change request instead.
 - **Done when:** its Lead approves the file or accepts it as incomplete.
 - **Tools:** Read, Grep, Glob, Write, Edit, Bash and PowerShell (gated), ToolSearch,
-  SendMessage, WebSearch, WebFetch, its ledger tools, and the codebase-kg read tools. It
+  SendMessage, the task list tools, WebSearch, WebFetch, its ledger tools, and the codebase-kg read tools. It
   changes the graph only through `graph_upsert`.
 
 ### Driver
@@ -282,7 +282,7 @@
   fix anything; it observes and reports, and the Oracle turns its findings into a fix
   wave.
 - **Done when:** it calls `drive_done` and sends the wake-up its `next` names.
-- **Tools:** Read, Grep, Glob, ToolSearch, SendMessage, Bash and PowerShell (gated to
+- **Tools:** Read, Grep, Glob, ToolSearch, SendMessage, the task list tools, Bash and PowerShell (gated to
   `build_command`), Agent (gated to cartographer's `map-driver` and `map-reviewer`
   subagents only), Skill, its ledger tools, and the codebase-kg read tools. No
   Write or Edit. cartographer's MCP server and the installed driver plugins' servers

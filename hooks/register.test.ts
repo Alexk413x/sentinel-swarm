@@ -692,39 +692,88 @@ describe('the inbox inside a wake-up', () => {
 })
 
 describe('the swarm status tool', () => {
-  function server(on: On, health: { status: number; body: unknown } | null) {
+  type Status = { running: boolean; repo: string; tasks: { open: number; done: number } | null; agents: unknown[] }
+
+  function server(on: On, health: { status: number; body: unknown } | null, snapshot: PanelSnapshot | null = null) {
     const urls: string[] = []
     on('fs.read', (_$, e) => {
-      if (hostPath(e.path) === `${CWD}/.sentinel-swarm/server.json`) return { value: JSON.stringify({ port: 47999 }) }
+      const path = hostPath(e.path)
+      if (path === `${CWD}/.sentinel-swarm/server.json`) return { value: JSON.stringify({ port: 47999 }) }
+      if (path === `${CWD}/.sentinel-swarm/http-token`) return { value: `${TOKEN}\n` }
       throw new Error(`ENOENT: ${e.path}`)
     })
     on('http.fetch', (_$, e) => {
       urls.push(e.url)
       if (health === null) throw new Error('connection refused')
-      return { value: { status: health.status, ok: health.status === 200, headers: {}, text: JSON.stringify(health.body) } }
+      if (e.url.endsWith('/health')) return { value: { status: health.status, ok: health.status === 200, headers: {}, text: JSON.stringify(health.body) } }
+      if (snapshot === null) return { value: { status: 404, ok: false, headers: {}, text: 'Not Found' } }
+      return { value: { status: 200, ok: true, headers: { 'x-sentinel-swarm-repo': encodeURIComponent(CWD) }, text: JSON.stringify(snapshot) } }
+    })
+    on('process.run', () => {
+      throw new Error('no launcher')
     })
     return urls
   }
 
   async function status($: Engine, repo: string) {
     const ran = (await $.tool.call({ tool: 'mcp__sentinel-swarm__swarm_status', repo } as never)) as { result?: unknown }
-    return JSON.parse(String(ran.result)) as { running: boolean; repo: string }
+    return JSON.parse(String(ran.result)) as Status
   }
 
-  test('a ledger server that answers for the repo means a run is active', async ($, on) => {
-    const urls = server(on, { status: 200, body: { name: 'swarm-ledger', repo_root: '\\host\\', pid: 1 } })
-    expect(await status($, CWD)).toEqual({ running: true, repo: CWD })
-    expect(urls).toEqual(['http://127.0.0.1:47999/health'])
+  const OURS = { status: 200, body: { name: 'swarm-ledger', repo_root: '\\host\\', pid: 1 } }
+
+  function twoCoders(): PanelSnapshot {
+    const shared = task({ id: 'file_id:1', status: 'active' })
+    const finished = task({ id: 'file_id:2', name: 'b.py', status: 'done' })
+    const view = runView()
+    const oracle = view.agents[0] as PanelAgent
+    const first = agent({ agent_id: 'sess-a', name: 'coder-a', task: shared, tasks: [finished] })
+    const second = agent({ agent_id: 'sess-b', name: 'coder-b', task: shared, tasks: [], ended_at: '2026-10-28T00:05:00Z' })
+    const queued = agent({ agent_id: null, name: 'coder-c', queued: true, task: task({ id: 'file_id:3', status: 'waiting' }), tasks: [] })
+    return { repo: CWD, generated_at: '', runs: [{ ...view, agents: [{ ...oracle, children: [first, second, queued] }] }] }
+  }
+
+  test('a ledger server that answers for the repo means a run is active, with its tasks and agents', async ($, on) => {
+    const urls = server(on, OURS, twoCoders())
+    expect(await status($, CWD)).toEqual({
+      running: true,
+      repo: CWD,
+      tasks: { open: 2, done: 1 },
+      agents: [
+        { session_id: 'sess-oracle', name: 'oracle', role: 'oracle', run_id: 3, ended: false },
+        { session_id: 'sess-a', name: 'coder-a', role: 'coder', run_id: 3, ended: false },
+        { session_id: 'sess-b', name: 'coder-b', role: 'coder', run_id: 3, ended: true },
+      ],
+    })
+    expect(urls[0]).toBe('http://127.0.0.1:47999/health')
+  })
+
+  test('a task two agents list counts once, and the whole-run task counts as none', async ($, on) => {
+    server(on, OURS, twoCoders())
+    const { tasks } = await status($, CWD)
+    expect(tasks).toEqual({ open: 2, done: 1 })
+  })
+
+  test('a run that has ended adds no tasks or agents', async ($, on) => {
+    const snapshot = twoCoders()
+    const [view] = snapshot.runs as [PanelRunView]
+    server(on, OURS, { ...snapshot, runs: [{ ...view, run: { ...view.run, ended_at: '2026-10-28T01:00:00Z' } }] })
+    expect(await status($, CWD)).toEqual({ running: true, repo: CWD, tasks: { open: 0, done: 0 }, agents: [] })
+  })
+
+  test('a running server whose snapshot cannot be read reports unknown tasks', async ($, on) => {
+    server(on, OURS)
+    expect(await status($, CWD)).toEqual({ running: true, repo: CWD, tasks: null, agents: [] })
   })
 
   test('a server that does not answer means no run is active', async ($, on) => {
     server(on, null)
-    expect((await status($, CWD)).running).toBe(false)
+    expect(await status($, CWD)).toEqual({ running: false, repo: CWD, tasks: null, agents: [] })
   })
 
   test('a server for another repo means none is active here', async ($, on) => {
-    server(on, { status: 200, body: { name: 'swarm-ledger', repo_root: 'C:/other', pid: 1 } })
-    expect((await status($, CWD)).running).toBe(false)
+    server(on, { status: 200, body: { name: 'swarm-ledger', repo_root: 'C:/other', pid: 1 } }, twoCoders())
+    expect(await status($, CWD)).toEqual({ running: false, repo: CWD, tasks: null, agents: [] })
   })
 
   test('a repo without server.json asks no server', async ($, on) => {

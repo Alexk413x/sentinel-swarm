@@ -32,6 +32,7 @@ import {
   sectionKeys,
   startHint,
   stepLines,
+  swarmSummary,
   taskDetail,
   visible,
   wrap,
@@ -267,8 +268,13 @@ export const register: Register = on => {
     await $.tool.register({
       name: 'swarm_status',
       description:
-        'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string}: ' +
-        "running is true while the repo's ledger server answers. Leave repo out for the session folder.",
+        'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string, ' +
+        '"tasks": {"open": number, "done": number} | null, "agents": [{"session_id": string, "name": string, "role": string, ' +
+        '"run_id": number, "ended": boolean}]}. running is true while the ledger server of the repo answers. tasks counts the ' +
+        'phases, modules, and files of the ledger in active runs, each once: done are those with status done, open are the rest. ' +
+        'agents lists every started agent of the active runs, ended ones included; session_id is the Claude Code session id ' +
+        'of the agent, which names its task list folder under ~/.claude/tasks. With no active run, tasks is null and agents is ' +
+        'empty; tasks is also null when the ledger snapshot cannot be read. Leave repo out for the session folder.',
       inputSchema: REPO_INPUT,
       isDeferred: true,
     })
@@ -286,7 +292,10 @@ export const register: Register = on => {
 
   on('tool.call', { tool: STATUS_TOOL }, async ($, e) => {
     const repo = (typeof e.repo === 'string' && e.repo.trim()) || (await $.session.cwd())
-    return { result: JSON.stringify({ running: await isRunning($, repo), repo }) }
+    if (!(await isRunning($, repo))) return { result: JSON.stringify({ running: false, repo, tasks: null, agents: [] }) }
+    const snapshot = await fetchSnapshot($, repo, { waiting: [], detail: '', brief: '' }).catch(() => null)
+    const summary = snapshot === null ? { tasks: null, agents: [] } : swarmSummary(snapshot.runs)
+    return { result: JSON.stringify({ running: true, repo, ...summary }) }
   }).catch((_$, _e, next) => ({ result: `The swarm status is unknown: ${errorText(next.error)}` }))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

@@ -2,6 +2,26 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [Unreleased]
+
+### Upgrading
+
+- Role files that setup wrote before this change keep their `tools` line. Add
+  `TaskCreate, TaskUpdate, TaskList, TaskGet` to it in each `.claude/agents/swarm-<role>.md`,
+  or delete the file and run `/sentinel-swarm:setup` again. Until then that role has no task
+  list tools.
+
+### Added
+
+- `swarm_status` reports `tasks` (`{open, done}` for the active runs, or `null`) and `agents`
+  (each agent's `session_id`, `name`, `role`, `run_id`, and `ended`). An agent's `session_id`
+  names its task list folder under `~/.claude/tasks`. See `knowledge/prd/17-run-panel.md`.
+
+### Fixed
+
+- The role templates list the Claude Code task list tools. A role file's `tools` line limits
+  the session's tools, so a role session had none, and no swarm agent could keep a task list.
+
 ## [0.9.0] — 2026-11-26 — codebase-kg 0.18 gates in role sessions, MCP 2026-07-28 checks, hook failure reports
 
 ### Upgrading

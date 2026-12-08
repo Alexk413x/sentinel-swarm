@@ -139,6 +139,7 @@ def test_template_tools(repo_root: Path, role: str):
     assert "Workflow" not in tools
     assert "ToolSearch" in tools
     assert "SendMessage" in tools
+    assert {"TaskCreate", "TaskUpdate", "TaskList", "TaskGet"} <= set(tools)
     assert "mcp__swarm-ledger" not in tools
     for tool in KG_TOOLS:
         assert f"mcp__codebase-kg__{tool}" in tools

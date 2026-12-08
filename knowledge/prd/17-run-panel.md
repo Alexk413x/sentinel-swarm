@@ -13,12 +13,30 @@ request.
     host repo; without it the pane keeps the repo it already reads, or the session
     folder. It opens in any folder, with or without a ledger or a live server.
   - `swarm_status` (`mcp__sentinel-swarm__swarm_status`) answers
-    `{"running": boolean, "repo": string}`. `running` is true while the repo's ledger
-    server answers `GET /health` with its own name and that repo. It reads
-    `.sentinel-swarm/server.json` and makes one localhost request, with no Python.
+    `{"running": boolean, "repo": string, "tasks": {"open": number, "done": number} | null,
+    "agents": [{"session_id": string, "name": string, "role": string, "run_id": number,
+    "ended": boolean}]}`. `running` is true while the repo's ledger server answers
+    `GET /health` with its own name and that repo. It reads `.sentinel-swarm/server.json`
+    and makes one localhost request for the health check.
+    - With no active run, `tasks` is `null` and `agents` is empty, and the tool makes
+      no other request.
+    - While a run is active, the tool reads the same snapshot as the pane, over
+      `GET /panel` with the launcher as the fallback, and summarizes the runs whose
+      `ended_at` is `null`. `agents` holds every agent of those runs, found by walking
+      `children`: `session_id` is the agent's `agent_id`, so it names the agent's folder
+      under `~/.claude/tasks`, and `ended` is `ended_at !== null`. A queued agent has no
+      session yet and is left out.
+    - `tasks` counts the task ids of those agents' `task` and `tasks`, each id once even
+      when several agents list it. `done` counts those whose `status` is `done`, and
+      `open` counts the rest. The Oracle's own task, `run:<id>` (all phases), is the
+      whole run, not a ledger item, and no count includes it.
+    - When the snapshot cannot be read while the server answers, the tool reports
+      `running: true`, `tasks: null`, and `agents: []`.
 - Another plugin may call both tools. The-index shows a swarm button on its band
   whenever `swarm_status` is listed: orange with no active run, green while
-  `swarm_status` reports one. The button calls `open_panel`.
+  `swarm_status` reports one, with the open task count after it. The button calls
+  `open_panel`. Its Task List pane groups the task lists of the swarm's agents by run,
+  using `agents`.
 - The mod never opens the pane on its own, so swarm role sessions never draw it.
 
 ## What it reads

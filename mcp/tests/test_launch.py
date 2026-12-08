@@ -104,6 +104,7 @@ def test_interactive_puts_the_prompt_first_and_builds_the_flags(env):
     assert "mcp__swarm-ledger__run_start" in tools
     assert "mcp__swarm-ledger" not in tools
     assert "ToolSearch" in tools
+    assert {"TaskCreate", "TaskUpdate", "TaskList", "TaskGet"} <= set(tools)
     assert "Agent" not in tools
     assert json.loads(_option(command, "--settings")) == {
         "worktree": {"bgIsolation": "none"},

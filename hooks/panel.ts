@@ -333,6 +333,28 @@ export function liveAgents(views: readonly PanelRunView[]): PanelAgent[] {
   return views.filter(view => view.run.ended_at === null).flatMap(view => walk(view.agents))
 }
 
+export type SwarmAgent = { session_id: string; name: string; role: string; run_id: number; ended: boolean }
+export type SwarmSummary = { tasks: { open: number; done: number }; agents: SwarmAgent[] }
+
+export function swarmSummary(views: readonly PanelRunView[]): SwarmSummary {
+  const statuses = new Map<string, PanelTask['status']>()
+  const agents: SwarmAgent[] = []
+  const walk = (run: number, nodes: readonly PanelAgent[]): void => {
+    for (const node of nodes) {
+      if (node.agent_id !== null) {
+        agents.push({ session_id: node.agent_id, name: node.name, role: node.role, run_id: run, ended: node.ended_at !== null })
+      }
+      for (const item of [...(node.task ? [node.task] : []), ...node.tasks]) {
+        if (!item.id.startsWith('run:')) statuses.set(item.id, item.status)
+      }
+      walk(run, node.children)
+    }
+  }
+  for (const view of views) if (view.run.ended_at === null) walk(view.run.run_id, view.agents)
+  const done = [...statuses.values()].filter(status => status === 'done').length
+  return { tasks: { open: statuses.size - done, done }, agents }
+}
+
 export function waitOf<W extends SessionWait>(agent: PanelAgent, waits: readonly W[]): W | undefined {
   return waits.find(wait => wait.sessionId === agent.agent_id || (agent.session_name !== null && wait.name === agent.session_name))
 }
