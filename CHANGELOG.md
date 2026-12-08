@@ -2,7 +2,7 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
-## [Unreleased]
+## [0.10.0] — 2026-12-08 — task lists for swarm agents, swarm_status counts, ledger server restart
 
 ### Upgrading
 
@@ -16,6 +16,17 @@ All notable changes to the `sentinel-swarm` plugin.
 - `swarm_status` reports `tasks` (`{open, done}` for the active runs, or `null`) and `agents`
   (each agent's `session_id`, `name`, `role`, `run_id`, and `ended`). An agent's `session_id`
   names its task list folder under `~/.claude/tasks`. See `knowledge/prd/17-run-panel.md`.
+- During an active run, a hook that finds no ledger server answering starts one after it has
+  written its own answer. A run gets 3 attempts, at least 60 seconds apart. The watchdog reports
+  each as `server_restarted`, and the run report lists them.
+
+### Changed
+
+- On the MCP 2026-07-28 path, the ledger server answers `ping`, `prompts/list`,
+  `resources/list` and `resources/templates/list` with -32601 and HTTP 404, since that revision
+  has no ping and the server declares only the tools capability. The handshake versions answer
+  as before.
+- A merge to `main` no longer releases. The release workflow runs only when started by hand.
 
 ### Fixed
 
