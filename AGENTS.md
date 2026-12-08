@@ -55,10 +55,10 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `.githooks/` — the codebase-kg staleness hooks. Run `sh .githooks/install.sh` once per
   clone.
 - `plans/` — plans for work not built yet, such as `a11y-relay-smoke-test.md`.
-- `.github/workflows/` — `ci.yml`, the backup checks, and `release.yml`, which tags
+- `.github/workflows/` — `ci.yml`, the backup checks, and `release.yml`, which runs only when started by hand
+  (`gh workflow run release.yml --ref main`), never on a merge. It tags
   `sentinel-swarm--v<version>` when the tag is missing and force-pushes the `release` branch only
-  when that branch holds another version than `main`, so a merge that keeps the version releases
-  nothing: `main` without
+  when that branch holds another version than `main`. The release branch holds `main` without
   `.claude`, `AGENTS.md`, `.gitattributes`, `.githooks`, `.github`, `.gitignore`, `evals`,
   `knowledge`, `plans`, `scripts`, `hooks/register.test.ts`, `mcp/tests`, and
   `mcp/src/swarm_ledger/server.py` (the fastmcp server, a dev dependency that only the
