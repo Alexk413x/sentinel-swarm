@@ -73,7 +73,7 @@ def oracle_command(
 
 
 def _needs_setup(repo: Path) -> bool:
-    if not (repo / setup.SHIM_PATH).is_file():
+    if not (repo / setup.SHIM_PATH).is_file() or setup.is_outdated(repo):
         return True
     # Driver's role file is conditional on cartographer and a driver plugin, so its
     # absence alone never triggers a re-run of setup.

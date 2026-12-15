@@ -141,6 +141,9 @@ commands from the detected stack, confirms codebase-kg, and builds the graph. Se
   "Plugin detection" below. Otherwise it reports the file skipped and leaves it alone.
 - Adds no MCP server beyond the template's. See "MCP servers per role" in
   [09-mcp-servers-and-code-graph.md](09-mcp-servers-and-code-graph.md).
+- Records the plugin version in `.sentinel-swarm/setup-version`. See "Setup that runs by
+  itself" below.
+- Before it rewrites a role file, saves the old one under `.sentinel-swarm/backup/`.
 - Writes the shim to `.sentinel-swarm/hook.py`, overwriting local edits. The mod's
   fallback, `hook.py mcp`, and `hook.py watch` use it.
 - Merges `{"worktree": {"bgIsolation": "none"}}` into `.claude/settings.local.json`,
@@ -339,6 +342,22 @@ so the mod refuses the tool unless:
 - In a swarm session, the first prompt of the process never counts: Claude Code stamps a
   command-line prompt `composer`, and the ledger starts and resumes agents with one.
 - When the mod's `Stop` hook blocks, the turn it continues no longer counts as the user's.
+
+## Setup that runs by itself
+
+A user needs no manual setup after an install or an update.
+
+- **At session start**, in a session that is not a swarm role, the mod runs `ledger.py
+  setup --auto` when the repo's recorded version differs from the plugin's.
+- `--auto` sets up a git repo that was set up before, or whose project or local settings
+  enable the plugin. An enablement in the user's own settings alone does not count, since
+  it would write files into every repo. It does nothing while a run is live.
+- **At launch and resume**, the launcher and `ledger.py resume` run setup again when the
+  recorded version differs. A resume goes on when setup fails and prints why.
+- The session-start and resume runs write files only: they run no test command. The user
+  still runs `/sentinel-swarm:setup` once to fill in the test, build, and lint commands.
+- Setup never writes `.claude/sentinel-swarm.local.md`, keeps each role file's
+  frontmatter, and replaces the prompt body.
 
 ## Changing settings from the panel
 

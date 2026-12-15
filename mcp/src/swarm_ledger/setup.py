@@ -10,15 +10,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import env, memory, testing
+from . import __version__, env, memory, testing
 from .agentfiles import agent_file_path as role_file
-from .agentfiles import driver_available
-from .db import append_git_excludes, main_git_dir
+from .agentfiles import driver_available, enablement
+from .clock import utcnow
+from .db import append_git_excludes, main_git_dir, open_readonly
 from .frontmatter import FrontmatterError
 from .frontmatter import parse as parse_frontmatter
 from .frontmatter import split_document as _split_document
 from .paths import claude_json_path, python_command
 from .permissions import start_mode
+from .queries import live_run
 from .settings import (
     NOTIFY_EVENT_DEFAULTS,
     SETTINGS_PATH,
@@ -35,6 +37,9 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATES_DIR = PLUGIN_ROOT / "templates"
 SHIM_TEMPLATE = TEMPLATES_DIR / "hook_shim.py"
 SHIM_PATH = Path(".sentinel-swarm") / "hook.py"
+VERSION_PATH = Path(".sentinel-swarm") / "setup-version"
+BACKUP_DIR = Path(".sentinel-swarm") / "backup"
+PLUGIN_ID = "sentinel-swarm@alexk413x"
 SETTINGS_LOCAL_PATH = Path(".claude") / "settings.local.json"
 KG_SETTINGS_PATH = Path(".claude") / "codebase-kg.local.md"
 EXCLUDE_LINES = (
@@ -232,8 +237,16 @@ def render_default(template: str) -> str:
 
 def write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as out:
+    temp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as out:
         out.write(text)
+    os.replace(temp, path)
+
+
+def back_up(repo: Path, target: Path, text: str) -> str:
+    name = f"{target.stem}-{utcnow():%Y%m%dT%H%M%S%f}{target.suffix}"
+    write_text(repo / BACKUP_DIR / name, text)
+    return (BACKUP_DIR / name).as_posix()
 
 
 def write_role_files(repo: Path, report: SetupReport) -> None:
@@ -265,6 +278,7 @@ def write_role_files(repo: Path, report: SetupReport) -> None:
         if merged == existing:
             report.add(f"unchanged {shown}")
             continue
+        saved = back_up(repo, target, existing)
         write_text(target, merged)
         changes = []
         if body_changed:
@@ -278,7 +292,8 @@ def write_role_files(repo: Path, report: SetupReport) -> None:
                 f"removed permissionMode: {mode} (set permission_mode.{role} in "
                 f"{SETTINGS_PATH.as_posix()} to choose a mode)"
             )
-        report.add(f"updated {shown}, kept your frontmatter: {'; '.join(changes) or 'normalized'}")
+        summary = "; ".join(changes) or "normalized"
+        report.add(f"updated {shown}, kept your frontmatter: {summary} (old file: {saved})")
 
 
 def report_permission_modes(repo: Path, report: SetupReport) -> None:
@@ -752,14 +767,26 @@ def check_command_operators(repo: Path, report: SetupReport) -> None:
             )
 
 
-def run_setup(repo: Path, time_full_run: bool = False) -> SetupReport:
-    repo = repo.resolve()
-    report = SetupReport()
+def is_outdated(repo: Path) -> bool:
+    try:
+        return (repo / VERSION_PATH).read_text(encoding="utf-8").strip() != __version__
+    except OSError:
+        return True
+
+
+def write_files(repo: Path, report: SetupReport) -> None:
     write_role_files(repo, report)
     write_shim(repo, report)
     merge_settings_local(repo, report)
     quiet_codebase_kg_commit_check(repo, report)
     ensure_excludes(repo, report)
+    write_text(repo / VERSION_PATH, __version__ + "\n")
+
+
+def run_setup(repo: Path, time_full_run: bool = False) -> SetupReport:
+    repo = repo.resolve()
+    report = SetupReport()
+    write_files(repo, report)
     report_permission_modes(repo, report)
     check_command_operators(repo, report)
     check_tests(repo, report, time_full_run)
@@ -771,6 +798,48 @@ def run_setup(repo: Path, time_full_run: bool = False) -> SetupReport:
     report.trusted = is_trusted(repo)
     report.trust_note = f"{repo} is trusted" if report.trusted else trust_instructions(repo)
     return report
+
+
+def refresh(repo: Path) -> SetupReport:
+    """The file steps of setup alone: no test run, so a session start or a resume can call it."""
+    repo = repo.resolve()
+    report = SetupReport()
+    write_files(repo, report)
+    return report
+
+
+def auto_setup(repo: Path) -> dict[str, Any] | None:
+    """Set up a repo that uses the plugin, when this version has not set it up yet.
+
+    A user-scope enablement alone does not count: it would write files into every repo.
+    """
+    repo = repo.resolve()
+    if not (repo / ".git").exists() or not is_outdated(repo):
+        return None
+    prior = (repo / SHIM_PATH).is_file() or any(role_file(repo, r).is_file() for r in ROLES)
+    if not prior:
+        enabled, source = enablement(repo, PLUGIN_ID)
+        if not enabled or source not in ("local", "project"):
+            return None
+    if _has_live_run(repo):
+        return None
+    report = refresh(repo)
+    return {
+        "first": not prior,
+        "needs_commands": not load_settings(repo).test_template("full"),
+        "lines": report.lines,
+    }
+
+
+def _has_live_run(repo: Path) -> bool:
+    path = env.db_path_for(repo)
+    if not path.is_file():
+        return False
+    conn = open_readonly(path)
+    try:
+        return live_run(conn) is not None
+    finally:
+        conn.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -786,6 +855,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the full test command once and compare its time with test_timeout_s",
     )
+    parser.add_argument(
+        "--auto",
+        action="store_true",
+        help="set up only a repo this version has not set up; print what changed as JSON",
+    )
     args = parser.parse_args(argv)
     repo = (args.repo or Path.cwd()).resolve()
     if args.check_trust:
@@ -797,6 +871,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"{repo} is not a folder\n")
         return 1
     env.utf8_stdout()
+    if args.auto:
+        result = auto_setup(repo)
+        print(json.dumps(result) if result else "")
+        return 0
     print(run_setup(repo, args.time_full_run).text())
     return 0
 

@@ -5,11 +5,23 @@ import json
 import sys
 from pathlib import Path
 
-from . import env, pauses, serve
+from . import env, pauses, serve, setup
 from .clock import utcnow
 from .db import row_dict, write_tx
 from .identity import LedgerError
 from .queries import live_run
+
+
+# A resume is not held back by a setup that fails: stdout stays the run's JSON.
+def _refresh_setup(root: Path) -> None:
+    if not setup.is_outdated(root):
+        return
+    try:
+        setup.refresh(root)
+    except (LedgerError, setup.SetupError, OSError, ValueError) as exc:
+        sys.stderr.write(f"setup did not refresh this repo after the plugin update: {exc}\n")
+        return
+    sys.stderr.write("setup refreshed this repo after a plugin update\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     except LedgerError as exc:
         sys.stderr.write(f"cannot resume the run: {exc}\n")
         return 1
+    _refresh_setup(root)
     # The watchdog that wakes the Oracle runs in the ledger server, which exits while paused.
     # The run was paused a moment ago, so a server from another version may be replaced.
     try:

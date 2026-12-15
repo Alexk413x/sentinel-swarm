@@ -1093,3 +1093,72 @@ def test_setup_warns_about_a_shell_operator_in_a_lint_or_build_path_command(repo
 
     assert any(line.startswith("warning: lint_command_by_path.apps/web") for line in lines)
     assert any(line.startswith("warning: build_command_by_path.apps/web") for line in lines)
+
+
+def test_setup_records_the_version_it_ran_with(repo: Path):
+    assert setup.is_outdated(repo)
+
+    setup.run_setup(repo)
+
+    assert not setup.is_outdated(repo)
+    (repo / setup.VERSION_PATH).write_text("0.0.1\n", encoding="utf-8")
+    assert setup.is_outdated(repo)
+
+
+def _enable_self(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"enabledPlugins": {setup.PLUGIN_ID: True}}), encoding="utf-8")
+
+
+def test_auto_setup_writes_the_files_of_a_repo_that_enables_the_plugin(repo: Path):
+    (repo / ".git").mkdir(exist_ok=True)
+    _enable_self(repo / ".claude" / "settings.json")
+
+    result = setup.auto_setup(repo)
+
+    assert result is not None and result["first"] and result["needs_commands"]
+    assert setup.role_file(repo, "coder").is_file()
+    assert setup.auto_setup(repo) is None
+
+
+def test_auto_setup_leaves_a_repo_that_only_the_user_scope_enables(repo: Path, config_dir: Path):
+    (repo / ".git").mkdir(exist_ok=True)
+    _enable_self(config_dir / "settings.json")
+
+    assert setup.auto_setup(repo) is None
+    assert not setup.role_file(repo, "coder").exists()
+
+
+def test_auto_setup_after_an_update_keeps_frontmatter_and_saves_the_old_file(repo: Path):
+    (repo / ".git").mkdir(exist_ok=True)
+    path = setup.role_file(repo, "lead")
+    path.parent.mkdir(parents=True)
+    old = "---\nname: swarm-lead\nmodel: fable\n---\n\nMy own prompt.\n"
+    path.write_text(old, encoding="utf-8")
+
+    result = setup.auto_setup(repo)
+
+    assert result is not None and not result["first"]
+    assert _frontmatter(path)["model"] == "fable"
+    (saved,) = (repo / setup.BACKUP_DIR).glob("swarm-lead-*.md")
+    assert saved.read_text(encoding="utf-8") == old
+
+
+def test_auto_setup_waits_while_a_run_is_live(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    (repo / ".git").mkdir(exist_ok=True)
+    _enable_self(repo / ".claude" / "settings.json")
+    monkeypatch.setattr(setup, "_has_live_run", lambda root: True)
+
+    assert setup.auto_setup(repo) is None
+
+
+def test_auto_setup_runs_no_test_command(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    (repo / ".git").mkdir(exist_ok=True)
+    _enable_self(repo / ".claude" / "settings.json")
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("ran a test command")
+
+    monkeypatch.setattr(setup, "check_tests", fail)
+
+    assert setup.auto_setup(repo) is not None

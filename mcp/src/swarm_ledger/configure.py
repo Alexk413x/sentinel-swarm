@@ -53,12 +53,17 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
+def _keeping_comment(line: str, old: str) -> str:
+    found = re.search(r"\s+#.*$", old)
+    return line + found.group() if found else line
+
+
 def set_key(head: list[str], block: str | None, key: str, value: str) -> list[str]:
     if block is None:
         line = f"{key}: {value}".rstrip()
         for i, existing in enumerate(head):
             if re.match(rf"{re.escape(key)}\s*:", existing):
-                return [*head[:i], line, *head[_end_of(head, i) :]]
+                return [*head[:i], _keeping_comment(line, existing), *head[_end_of(head, i) :]]
         return [*head, line]
 
     start = next(
@@ -79,7 +84,7 @@ def set_key(head: list[str], block: str | None, key: str, value: str) -> list[st
     line = f"{' ' * width}{key}: {value}".rstrip()
     for i in children:
         if _indent(head[i]) == width and re.match(rf"\s*{re.escape(key)}\s*:", head[i]):
-            return [*head[:i], line, *head[_end_of(head, i) :]]
+            return [*head[:i], _keeping_comment(line, head[i]), *head[_end_of(head, i) :]]
     return [*head[: start + 1], line, *head[start + 1 :]]
 
 

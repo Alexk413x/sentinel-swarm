@@ -341,6 +341,7 @@ export const register: Register = on => {
       inputSchema: REPO_INPUT,
       isDeferred: true,
     })
+    void autoSetup($).catch(err => $.ui.log(`sentinel-swarm: setup did not run: ${errorText(err)}`, { to: 'debug' }))
     void pollRow($).catch(() => undefined)
     $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
     if (!panelTimer) {
@@ -1424,6 +1425,34 @@ async function loadSettings($: EngineInterface, repo: string, change: readonly s
 
 // With no server a read spawns Python, so it happens once: at start, or when the server goes.
 // A run changes without a server only through a command, which reads the row itself.
+// Setup runs by itself on a repo that uses the plugin and that this version has not set up.
+async function autoSetup($: EngineInterface): Promise<void> {
+  if ((await active($)) !== null) return
+  const root = await ledgerRoot($)
+  const readText = (path: string) => $.fs.read(path).catch(() => undefined)
+  const manifest: unknown = JSON.parse((await readText(`${$.plugin.root}/.claude-plugin/plugin.json`)) ?? 'null')
+  const stamp = await readText(`${root}/${RECORDS}/setup-version`)
+  if (isRecord(manifest) && stamp?.trim() === manifest.version) return
+  // A repo that neither was set up nor names the plugin costs no Python process.
+  const named = async () =>
+    (await readText(`${root}/${RECORDS}/hook.py`)) !== undefined ||
+    ((await readText(`${root}/.claude/settings.json`)) ?? '').includes('"sentinel-swarm@') ||
+    ((await readText(`${root}/.claude/settings.local.json`)) ?? '').includes('"sentinel-swarm@')
+  if (stamp === undefined && !(await named())) return
+  const text = (await launch($, `${$.plugin.root}/mcp/launch/ledger.py`, ['setup', '--auto', '--repo', root])).trim()
+  if (text === '') return
+  const result: unknown = JSON.parse(text)
+  if (!isRecord(result)) return
+  const next = result.needs_commands === true ? ' Run /sentinel-swarm:setup to fill in the test command.' : ''
+  $.ui.toast(
+    result.first === true
+      ? `sentinel-swarm set up this repo.${next}`
+      : `sentinel-swarm updated this repo's setup. Previous role files are in ${RECORDS}/backup.${next}`,
+  )
+  // The row's first read ran before setup wrote the records it looks for.
+  await readRow($)
+}
+
 async function pollRow($: EngineInterface): Promise<void> {
   const up = await isRunning($, await ledgerRoot($))
   const due = up || serverUp || !rowRead

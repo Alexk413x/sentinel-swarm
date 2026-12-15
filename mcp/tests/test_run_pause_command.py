@@ -185,6 +185,35 @@ def test_resume_command_clears_the_pause_and_files_a_wake_directive(
     assert any("resumed the run" in line for line in lines)
 
 
+@pytest.mark.parametrize(("outdated", "runs"), [(True, 1), (False, 0)])
+def test_resume_runs_setup_only_after_a_plugin_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outdated: bool, runs: int
+) -> None:
+    ran: list[Path] = []
+    monkeypatch.setattr(resume.setup, "is_outdated", lambda root: outdated)
+    monkeypatch.setattr(resume.setup, "refresh", ran.append)
+
+    resume._refresh_setup(tmp_path)
+
+    assert len(ran) == runs
+
+
+def test_resume_goes_on_when_setup_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(root: Path) -> None:
+        raise OSError("read-only")
+
+    monkeypatch.setattr(resume.setup, "is_outdated", lambda root: True)
+    monkeypatch.setattr(resume.setup, "refresh", fail)
+
+    resume._refresh_setup(tmp_path)
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "read-only" in captured.err
+
+
 def test_resume_command_refuses_a_run_that_is_not_paused(
     ledger: Ledger, capsys: pytest.CaptureFixture[str], started_servers: list[Path]
 ) -> None:

@@ -132,3 +132,11 @@ def test_the_command_prints_the_settings_after_the_change(
     assert code == 0
     assert roles["coder"]["models"] == ["haiku"]
     assert "driver" not in roles
+
+
+def test_a_changed_line_keeps_its_comment(tmp_path: Path) -> None:
+    path = _settings_file(tmp_path, "---\nmodels:\n  coder: [haiku]  # my choice\n---\n")
+
+    configure.apply(tmp_path, "coder", models=["sonnet"])
+
+    assert "  coder: [sonnet]  # my choice\n" in path.read_text(encoding="utf-8")

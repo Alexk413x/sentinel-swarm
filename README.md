@@ -47,7 +47,11 @@ role files, hooks, and skills remain unchanged. See the
 
 ## Run a swarm
 
-1. Run `/sentinel-swarm:setup` in the host repo. It writes the role files to
+The plugin sets a repo up by itself after an install or an update: the next session writes
+the role files and hook script, and keeps your settings. Old role files are saved under
+`.sentinel-swarm/backup/`.
+
+1. Once per repo, run `/sentinel-swarm:setup` to fill in the test command. It writes the role files to
    `.claude/agents/swarm-<role>.md`, the hook shim to `.sentinel-swarm/hook.py`, the
    settings file, and the git excludes, and it builds the code graph when there is none.
 2. Run `/sentinel-swarm:run` with the PRD. It starts the repo's ledger server and the

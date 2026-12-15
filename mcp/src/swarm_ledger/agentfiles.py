@@ -61,7 +61,7 @@ def _read_json(path: Path) -> Any:
         return None
 
 
-def _enablement(repo_root: Path, plugin_id: str) -> tuple[bool, str]:
+def enablement(repo_root: Path, plugin_id: str) -> tuple[bool, str]:
     """Claude Code's `enabledPlugins` rule: the highest-precedence file naming the plugin decides.
 
     Order, highest first: the repo's `settings.local.json`, its `settings.json`, the user's
@@ -88,7 +88,7 @@ def _installs(repo_root: Path, plugin_id: str) -> list[dict[str, Any]]:
     a repo's committed `settings.json` must not pull in a plugin the user installed elsewhere,
     since its servers are then wired into swarm sessions with their tools pre-allowed.
     """
-    enabled, source = _enablement(repo_root, plugin_id)
+    enabled, source = enablement(repo_root, plugin_id)
     if not enabled:
         return []
     data = _read_json(_registry_path())

@@ -1600,3 +1600,77 @@ describe('the swarm row and the control tool', () => {
   })
 })
 
+describe('setup that runs by itself', () => {
+  const settings = (path: string) => path === `${CWD}/.claude/settings.json`
+
+  function repo(on: On, files: (path: string) => string | undefined, stdout: string | ((argv: readonly string[]) => string)) {
+    const toasts: string[] = []
+    const ran: string[][] = []
+    on('session.cwd', () => ({ value: CWD }))
+    on('ui.toast', (_$, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    const clock = mock.clock(on, { now: 1_000 })
+    on('fs.read', (_$, e) => {
+      const path = hostPath(e.path)
+      if (path.endsWith('/.claude-plugin/plugin.json')) return { value: JSON.stringify({ version: '9.9.9' }) }
+      const found = files(path)
+      if (found === undefined) throw new Error(`ENOENT: ${e.path}`)
+      return { value: found }
+    })
+    on('process.run', (_$, e) => {
+      ran.push([...e.argv])
+      return { value: { ...RAN_OK, exitCode: 0, stdout: typeof stdout === 'string' ? stdout : stdout(e.argv) } }
+    })
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('command.register', () => ({ value: undefined }))
+    on('tool.register', () => ({ value: undefined }))
+    on('http.fetch', () => {
+      throw new Error('connection refused')
+    })
+    return { clock, toasts, ran }
+  }
+
+  test('runs setup on a repo that enables the plugin and has no record', async ($, on) => {
+    const w = repo(on, path => (settings(path) ? '{"enabledPlugins":{"sentinel-swarm@alexk413x":true}}' : undefined), '{"first":true,"needs_commands":true}')
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await w.clock.settle()
+    expect(w.ran.filter(argv => argv.includes('--auto')).length).toBe(1)
+    expect(w.toasts.join(' ')).toContain('set up this repo')
+  })
+
+  test('does nothing on a repo that does not use the plugin', async ($, on) => {
+    const w = repo(on, () => undefined, '')
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await w.clock.settle()
+    expect(w.ran.some(argv => argv.includes('--auto'))).toBe(false)
+  })
+
+  test('does nothing when this version set the repo up', async ($, on) => {
+    const w = repo(on, path => (path === `${CWD}/.sentinel-swarm/setup-version` ? '9.9.9\n' : undefined), '')
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await w.clock.settle()
+    expect(w.ran.some(argv => argv.includes('--auto'))).toBe(false)
+  })
+
+  test('draws the row once setup has written the records', async ($, on) => {
+    let written = false
+    const files = (path: string) => {
+      if (settings(path)) return '{"enabledPlugins":{"sentinel-swarm@alexk413x":true}}'
+      return written && path === `${CWD}/.sentinel-swarm/hook.py` ? '' : undefined
+    }
+    const w = repo(on, files, argv => {
+      if (!argv.includes('--auto')) return '{"repo":"/host","generated_at":"","runs":[]}'
+      written = true
+      return '{"first":true}'
+    })
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await w.clock.settle()
+    const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 19 }, view: {} }
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'AbovePrompt', surface: 'terminal', props } as never)
+    expect(await ui.find({ type: 'Text', text: /SWARM/ })).toBeDefined()
+    await ui.unmount()
+  })
+})
+

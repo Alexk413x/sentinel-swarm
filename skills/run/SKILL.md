@@ -44,7 +44,8 @@ to add the model to `models.oracle`. A model the user names for another role goe
 prompt or the PRD in plain words, such as "use opus for the Coders"; the Oracle passes
 it on.
 
-The launcher writes the role files first when any is missing, and it refuses to start
+The launcher runs setup first when a role file is missing or the plugin was updated since
+setup last ran, and it refuses to start
 a background or headless run in an untrusted repo. When it refuses, show the user the command it
 prints and stop.
 

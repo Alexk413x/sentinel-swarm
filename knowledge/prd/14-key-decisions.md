@@ -1,4 +1,5 @@
 
+- 2026-12-14: Setup runs again by itself after a plugin update, at the next launch or resume.
 - 2026-12-14: The run panel has a Settings tab for role models, effort, and the session cap. It edits the settings file in place and stops an idle ledger server so the next run reads it.
 - 2026-12-14: The mod draws its own swarm row with pause, stop, and resume, and an agent halts the run only when the user asks it to. The swarm features of the-index move into sentinel-swarm; the-index drops them after the new ones work.
 - 2026-12-14: The user has two ways to halt a run. `pause` lets each agent finish its current turn and holds it there. `stop` pauses and stops every session at once so the user can take over. Both keep the run resumable, and the commands work in any session of the repo, a swarm session included.
