@@ -336,6 +336,25 @@ so the mod refuses the tool unless:
 - In a swarm session, the first prompt of the process never counts: Claude Code stamps a
   command-line prompt `composer`, and the ledger starts and resumes agents with one.
 
+## Changing settings from the panel
+
+`ledger.py configure --repo <root>` prints the role models, efforts, and session cap as
+JSON. `--role` with `--models` or `--effort`, or `--parallelism-cap <n|auto|off>`, changes
+them first. The panel's Settings tab runs it.
+
+- A change rewrites only its own lines in `.claude/sentinel-swarm.local.md`, and creates
+  the file when it is missing.
+- The Oracle's model also goes to the `model` line of `.claude/agents/swarm-oracle.md`,
+  which wins over `models.oracle`.
+- The tab picks one model for the Oracle and the Driver, and a list of approved models
+  for the other roles, with at least one.
+- `--effort default` leaves the role without an effort. The first effort written to a
+  file also writes every other role's default, since an `effort` block replaces them all.
+- A server reads the settings once, so the command stops the repo's ledger server when no
+  run is active. An active run keeps its server and its settings; a change applies from
+  the next run, or when a paused run resumes.
+- The Driver shows only when its role file exists.
+
 ## Settings file
 
 `.claude/sentinel-swarm.local.md` in the host repo, YAML frontmatter. The template is

@@ -579,3 +579,12 @@ export function todoCards(view: PanelRunView): TodoCard[] {
   walk(view.agents)
   return cards.sort((a, b) => Number(b.inProgress > 0) - Number(a.inProgress > 0))
 }
+
+// drive_request runs the Driver on its first model, and the Oracle starts on one.
+export const SINGLE_MODEL_ROLES: ReadonlySet<string> = new Set(['oracle', 'driver'])
+
+export function pickModel(role: string, approved: readonly string[], model: string): string[] {
+  if (SINGLE_MODEL_ROLES.has(role)) return [model]
+  if (!approved.includes(model)) return [...approved, model]
+  return approved.length > 1 ? approved.filter(name => name !== model) : [...approved]
+}

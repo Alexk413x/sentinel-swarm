@@ -36,7 +36,8 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
   The plugin declares no MCP server: each host repo runs its own HTTP ledger server.
   `mcp/launch/ledger.py <module>` runs a ledger module on the base interpreter with
   `-I -S`: `setup` prepares a host repo, `launch` starts the Oracle session,
-  `directive` steers a live run from an ordinary session, `close` closes a run the
+  `configure` reads and changes role models, efforts,
+  and the session cap, `directive` steers a live run from an ordinary session, `close` closes a run the
   ledger cannot finish, `pause` and `resume` pause and resume the run without
   the Oracle, `stop` halts every session of the run at once, `panel` prints the run panel's snapshot, and `permission` answers a held
   permission request from the panel.

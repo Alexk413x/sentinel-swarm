@@ -67,6 +67,9 @@ session included. They run at once and use no tokens:
 The row above the prompt has the same controls as buttons, and its `⌬ SWARM` label
 opens the run panel. You can also ask an agent to stop the swarm.
 
+The run panel's **Settings** tab sets each role's model and effort and the number of
+sessions at once. Its **Tasks** tab lists what each agent is working through.
+
 Closing sessions by hand does not stop a run: the watchdog starts them again. Pause or
 stop it first.
 

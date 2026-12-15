@@ -1571,4 +1571,22 @@ describe('the swarm row and the control tool', () => {
     expect(await ui.find({ key: 'swarm-row-pause' })).toBeDefined()
     await ui.unmount()
   })
+
+  test('the settings tab reads the settings and writes a model choice', async ($, on) => {
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    const roles = [{ role: 'coder', models: ['sonnet'], effort: 'medium' }]
+    const settings = { roles, model_choices: ['opus', 'sonnet'], efforts: ['medium', 'default'], parallelism_cap: 4, cap_auto: true }
+    const w = session(on, { shim: { exitCode: 0, stdout: JSON.stringify(settings) }, serverDown: true })
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await w.clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS_TASKS } as never)
+    await ui.press({ key: 'tab-settings' })
+    await w.clock.settle()
+    await ui.press({ key: 'set:coder:model:opus' })
+    await w.clock.settle()
+    const wrote = w.shims.find(argv => argv.includes('--models'))
+    expect(wrote?.slice(wrote.indexOf('--role'))).toEqual(['--role', 'coder', '--models', 'sonnet,opus'])
+    await ui.unmount()
+  })
 })
+

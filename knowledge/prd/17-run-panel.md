@@ -113,13 +113,15 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
 While the pane's repo has a run that has not ended, the pane starts with the state and
 buttons of the swarm row. They act on the repo the pane reads.
 
-Below them, two tabs:
+Below them, three tabs, shown with or without a run:
 
 - **Run** — the view the sections below describe.
 - **Tasks** — each agent's Claude task list, under `⌬ Swarm run N`. A card shows the
   role, the name, and the in-progress, pending, and completed counts. It lists the tasks
   in id order and starts open when one is in progress. Cards with a task in progress come
   first.
+- **Settings** — the models and effort of each role and the session cap; see "Changing
+  settings from the panel" in [11-setup-and-settings.md](11-setup-and-settings.md).
 
 The snapshot carries each agent's list as `todos`, read from
 `<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.

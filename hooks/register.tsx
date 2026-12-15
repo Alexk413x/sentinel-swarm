@@ -31,6 +31,7 @@ import {
   panelArgs,
   panelUrl,
   parseWaiting,
+  pickModel,
   samePath,
   sectionKeys,
   startHint,
@@ -41,7 +42,7 @@ import {
   wrap,
 } from './panel'
 import type { AgentRow, Attention, GroupRow, HoldLedger, IsOpen, PanelQuery, Row, Segment, Span, TaskRow } from './panel'
-import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSnapshot, PanelTab, PanelTask, PanelRunView, SentinelSwarmSession, SwarmRow } from '../types'
+import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSettings, PanelSnapshot, PanelTab, PanelTask, PanelRunView, SentinelSwarmSession, SwarmRow } from '../types'
 
 type Answer = Record<string, unknown> | null
 type Owed = {
@@ -157,7 +158,9 @@ const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'r
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
   { id: 'tasks', label: 'Tasks' },
+  { id: 'settings', label: 'Settings' },
 ]
+const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
 const ROW_MS = 15_000
 // With no server a row read spawns Python, so it reads every fourth tick.
 const ROW_SLOW_TICKS = 4
@@ -507,19 +510,6 @@ export const register: Register = on => {
       </Box>
     )
 
-    if (runs.length === 0) {
-      const error = snapshot?.error === NO_LEDGER ? undefined : snapshot?.error
-      const note = problem ?? error ?? (at === null ? 'Reading the ledger...' : undefined)
-      return (
-        <Box flexDirection="column">
-          {controls}
-          {alerts}
-          {howToStart}
-          {note !== undefined && <Text dimColor>{note}</Text>}
-        </Box>
-      )
-    }
-
     const segments = (parts: readonly Segment[]) =>
       parts.map((part, i) => (
         <Text key={String(i)} color={part.color}>
@@ -864,7 +854,16 @@ export const register: Register = on => {
         {haltButtons($, elements, rowState(runs).phase, confirmStop, repo)}
         <Box flexDirection="row" gap={1}>
           {PANEL_TABS.map(item => (
-            <Button key={`tab-${item.id}`} plain onPress={() => void act($, 'The tab did not open', () => update($, panelTab, () => item.id))}>
+            <Button
+              key={`tab-${item.id}`}
+              plain
+              onPress={() =>
+                void act($, 'The tab did not open', async () => {
+                  await update($, panelTab, () => item.id)
+                  if (item.id === 'settings') await loadSettings($, repo)
+                })
+              }
+            >
               <Text bold={tab === item.id} inverse={tab === item.id}>
                 {' '}
                 {item.label}{' '}
@@ -874,6 +873,60 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
+
+    if (tab === 'settings') {
+      const settings = await read($, panelSettings)
+      const change = (args: string[]) => () => void act($, 'The setting did not change', () => loadSettings($, repo, args))
+      const choice = (key: string, label: string, chosen: boolean, args: string[]) => (
+        <Button key={key} plain onPress={change(args)}>
+          <Text inverse={chosen} dimColor={!chosen}>
+            {' '}
+            {label}{' '}
+          </Text>
+        </Button>
+      )
+      const cap = settings?.parallelism_cap ?? null
+      return (
+        <Box flexDirection="column">
+          {header}
+          {failure !== '' && <Text color="error">{failure}</Text>}
+          {settings === null || settings.repo !== repo ? (
+            <Text dimColor>Press Settings to read {repo}/.claude/sentinel-swarm.local.md.</Text>
+          ) : (
+            <Box flexDirection="column">
+              {settings.roles.map(({ role, models, effort }) => (
+                <Box key={`set:${role}`} flexDirection="column">
+                  <Text bold color={ROLE_COLOR[role]}>
+                    {role}
+                  </Text>
+                  <Box flexDirection="row" flexWrap="wrap">
+                    <Text dimColor> model </Text>
+                    {settings.model_choices.map(model =>
+                      choice(`set:${role}:model:${model}`, model, models.includes(model), ['--role', role, '--models', pickModel(role, models, model).join(',')]),
+                    )}
+                  </Box>
+                  <Box flexDirection="row" flexWrap="wrap">
+                    <Text dimColor> effort </Text>
+                    {settings.efforts.map(level =>
+                      choice(`set:${role}:effort:${level}`, level, (effort ?? 'default') === level, ['--role', role, '--effort', level]),
+                    )}
+                  </Box>
+                </Box>
+              ))}
+              <Box flexDirection="row" flexWrap="wrap">
+                <Text bold>sessions at once </Text>
+                <Text>{settings.cap_auto ? `auto${cap === null ? '' : ` (${cap})`}` : (cap ?? 'no cap')} </Text>
+                {choice('cap:less', '-', false, ['--parallelism-cap', String(Math.max(1, (cap ?? 2) - 1))])}
+                {choice('cap:more', '+', false, ['--parallelism-cap', String((cap ?? 0) + 1)])}
+                {choice('cap:auto', 'auto', settings.cap_auto, ['--parallelism-cap', 'auto'])}
+              </Box>
+              <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
+              <Text dimColor>Changes apply from the next run, or when a paused run resumes.</Text>
+            </Box>
+          )}
+        </Box>
+      )
+    }
 
     if (tab === 'tasks') {
       const listed = runs.map(view => ({ run: view.run.run_id, cards: todoCards(view) })).filter(entry => entry.cards.length > 0)
@@ -909,6 +962,20 @@ export const register: Register = on => {
               })}
             </Box>
           ))}
+        </Box>
+      )
+    }
+
+    if (runs.length === 0) {
+      const error = snapshot?.error === NO_LEDGER ? undefined : snapshot?.error
+      const note = problem ?? error ?? (at === null ? 'Reading the ledger...' : undefined)
+      return (
+        <Box flexDirection="column">
+          {header}
+          {controls}
+          {alerts}
+          {howToStart}
+          {note !== undefined && <Text dimColor>{note}</Text>}
         </Box>
       )
     }
@@ -1346,6 +1413,12 @@ async function readRow($: EngineInterface): Promise<void> {
   if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0 })
   const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '' })
   await set(rowState(snapshot.runs))
+}
+
+async function loadSettings($: EngineInterface, repo: string, change: readonly string[] = []): Promise<void> {
+  const text = await launch($, `${$.plugin.root}/mcp/launch/ledger.py`, ['configure', '--repo', repo, ...change])
+  const settings = JSON.parse(text) as Omit<PanelSettings, 'repo'>
+  await update($, panelSettings, () => ({ ...settings, repo }))
 }
 
 async function pollRow($: EngineInterface): Promise<void> {
