@@ -32,12 +32,39 @@ request.
       whole run, not a ledger item, and no count includes it.
     - When the snapshot cannot be read while the server answers, the tool reports
       `running: true`, `tasks: null`, and `agents: []`.
-- Another plugin may call both tools. The-index shows a swarm button on its band
+- The mod also registers `swarm_control` (`mcp__sentinel-swarm__swarm_control`); see
+  "Asking an agent to halt the run" in
+  [11-setup-and-settings.md](11-setup-and-settings.md).
+- Another plugin may call `open_panel` and `swarm_status`. The-index shows a swarm button on its band
   whenever `swarm_status` is listed: orange with no active run, green while
   `swarm_status` reports one, with the open task count after it. The button calls
   `open_panel`. Its Task List pane groups the task lists of the swarm's agents by run,
   using `agents`.
 - The mod never opens the pane on its own, so swarm role sessions never draw it.
+
+## The swarm row
+
+In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the prompt.
+
+- `⌬ SWARM` opens the pane. The open ledger task count follows it. It is green while the
+  run is active and orange otherwise.
+- The state word and buttons follow the newest run that has not ended:
+
+| State | Row shows | Buttons |
+|---|---|---|
+| No such run | | none |
+| Active | `running` | pause, stop |
+| Paused | `paused` | resume, stop |
+| Paused, with agents parked by a stop | `stopped` | resume |
+
+- `stop` takes two presses within 5 seconds, because a focused band arms digit keys.
+- The buttons run the same code as the commands, so they take no model turn.
+- The row reads the panel snapshot, not the server's health: the server exits on a
+  paused run. It reads at session start, after a button, command, or `swarm_control`
+  call, every 15 seconds while the server answers, and every 60 seconds otherwise.
+- The row uses `Box`, `Text`, and `Button` alone, so every surface that draws the band
+  draws it.
+- The-index draws its own `⌬ SWARM` segment until its swarm code is removed.
 
 ## What it reads
 

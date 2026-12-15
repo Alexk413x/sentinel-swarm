@@ -109,6 +109,12 @@ export type PanelSnapshot = {
   error?: string
 }
 
+export type SwarmRow = {
+  phase: 'none' | 'idle' | 'running' | 'paused' | 'stopped'
+  open: number
+  confirmStop: boolean
+}
+
 export type PanelFetch = {
   snapshot: PanelSnapshot | null
   sessions: PanelSessionWait[]
@@ -122,6 +128,7 @@ declare module 'claude-code' {
     'sentinel-swarm': {
       session: SentinelSwarmSession | null
       panelFetch: Shaped<PanelFetch>
+      swarmRow: Shaped<SwarmRow>
       panelShowEnded: Shaped<boolean>
       panelRepo: Shaped<string>
       panelOpen: Shaped<Record<string, boolean>>

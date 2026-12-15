@@ -323,6 +323,19 @@ them. Each runs its `ledger.py` command with `--repo` set to the nearest folder 
 the ledger's records, takes no model turn, and runs while a turn is in flight
 (`immediate`). `/swarm-stop` leaves the session it was typed in running and says so.
 
+### Asking an agent to halt the run
+
+`swarm_control({action, reason})`, with `action` `pause`, `stop`, or `resume`, runs the
+same code as the three commands, so the user can ask any agent in the repo in plain
+words. The role templates list it. The ledger command it runs passes no role shell gate,
+so the mod refuses the tool unless:
+
+- the call comes from the session itself, not a subagent; and
+- the last prompt the session received came from the user (`composer` or `bridge`
+  origin). A wake-up, a peer message, or a task notification does not count.
+- In a swarm session, the first prompt of the process never counts: Claude Code stamps a
+  command-line prompt `composer`, and the ledger starts and resumes agents with one.
+
 ## Settings file
 
 `.claude/sentinel-swarm.local.md` in the host repo, YAML frontmatter. The template is

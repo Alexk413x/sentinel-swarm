@@ -1,4 +1,4 @@
-import type { PanelAgent, PanelDirective, PanelRequest, PanelRunView, PanelSessionWait, PanelStep, PanelTask } from '../types'
+import type { PanelAgent, PanelDirective, PanelRequest, PanelRunView, PanelSessionWait, PanelStep, PanelTask, SwarmRow } from '../types'
 
 export const MODEL = /(opus|sonnet|haiku|fable)/i
 export const SPANNING_ROLES: ReadonlySet<string> = new Set(['oracle', 'manager'])
@@ -531,4 +531,15 @@ export function stepLines(steps: readonly PanelStep[] | null, now: number): stri
 export function openHint(agent: PanelAgent): string {
   const name = agent.session_name ?? agent.name
   return `To talk to it, run claude agents and open ${name}.`
+}
+
+export const USER_STOPPED = 'the user stopped the run'
+
+export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open'> {
+  const live = views.find(view => view.run.ended_at === null)
+  if (live === undefined) return { phase: 'idle', open: 0 }
+  const open = swarmSummary(views).tasks.open
+  if (live.run.state !== 'paused') return { phase: 'running', open }
+  const stopped = liveAgents([live]).some(agent => agent.park_reason === USER_STOPPED)
+  return { phase: stopped ? 'stopped' : 'paused', open }
 }

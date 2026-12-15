@@ -64,6 +64,9 @@ session included. They run at once and use no tokens:
 | `/swarm-stop` | Stops every session now. The run stays resumable |
 | `/swarm-resume` | Continues the run |
 
+The row above the prompt has the same controls as buttons, and its `⌬ SWARM` label
+opens the run panel. You can also ask an agent to stop the swarm.
+
 Closing sessions by hand does not stop a run: the watchdog starts them again. Pause or
 stop it first.
 

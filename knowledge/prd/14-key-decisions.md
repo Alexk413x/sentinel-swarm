@@ -1,4 +1,5 @@
 
+- 2026-12-14: The mod draws its own swarm row with pause, stop, and resume, and an agent halts the run only when the user asks it to. The swarm features of the-index move into sentinel-swarm; the-index drops them after the new ones work.
 - 2026-12-14: The user has two ways to halt a run. `pause` lets each agent finish its current turn and holds it there. `stop` pauses and stops every session at once so the user can take over. Both keep the run resumable, and the commands work in any session of the repo, a swarm session included.
 - 2026-11-13: A wake-up send that outlives the mod's 15-second wait stays in flight: the mod does not send it again, and posts `wake_sent` when it lands. A live run on a machine with a slow hook from another plugin showed delivered wake-ups recorded as unsent and re-sent by the model.
 - 2026-11-14: A session waits on the user only with a pending tool request in its transcript or a call held for the run panel. A `waiting` or `blocked` status alone is a work blocker, routed to the parent as `blocked`. A live run raised about 30 false `needs_user` popups from bypass-mode sessions that had ended their turns blocked.

@@ -22,6 +22,7 @@ import {
   holdForPanel,
   inline,
   liveAgents,
+  rowState,
   mark,
   markdown,
   openHint,
@@ -38,7 +39,7 @@ import {
   wrap,
 } from './panel'
 import type { AgentRow, Attention, GroupRow, HoldLedger, IsOpen, PanelQuery, Row, Segment, Span, TaskRow } from './panel'
-import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSnapshot, PanelTask, PanelRunView, SentinelSwarmSession } from '../types'
+import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSnapshot, PanelTask, PanelRunView, SentinelSwarmSession, SwarmRow } from '../types'
 
 type Answer = Record<string, unknown> | null
 type Owed = {
@@ -145,13 +146,38 @@ const openAgent = atom({ plugin: 'sentinel-swarm', key: 'panelOpenAgent' } as co
 const openBrief = atom({ plugin: 'sentinel-swarm', key: 'panelOpenBrief' } as const, '', { shape: 'open-brief-1' })
 const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '', { shape: 'notice-1' })
 const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const, {} as Record<string, PanelAnswer>, { shape: 'answers-1' })
+const swarmRow = atom(
+  { plugin: 'sentinel-swarm', key: 'swarmRow' } as const,
+  { phase: 'none', open: 0, confirmStop: false } as SwarmRow,
+  { shape: 'row-1' },
+)
+const ROW_MS = 15_000
+// With no server a row read spawns Python, so it reads every fourth tick.
+const ROW_SLOW_TICKS = 4
+const CONFIRM_MS = 5_000
+const SWARM_GREEN = '#008700'
+const SWARM_ORANGE = '#d75f00'
+const CONTROL_TOOL = 'mcp__sentinel-swarm__swarm_control'
+const USER_ORIGINS: readonly string[] = ['composer', 'bridge']
 const QUEUED_KEY = 'queued:'
 const NOT_SENT = 'Not sent'
 
 let refreshing = false
+let rowTicks = 0
+// True while the turn in flight is one the user started.
+let userTurn = false
+let prompted = false
 let refreshAgain = false
 
 export const register: Register = on => {
+  on('prompt.submit', async ($, e, next) => {
+    // A command-line prompt is stamped `composer`, and the ledger starts and resumes agents with one.
+    const launched = !prompted && (await active($)) !== null
+    prompted = true
+    userTurn = !launched && USER_ORIGINS.includes(e.origin.kind)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('classic.SessionStart', async ($, e, next) => {
     const s = await adopt($, e)
     if (s === null) return next(e)
@@ -261,6 +287,24 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
+    await $.tool.register({
+      name: 'swarm_control',
+      description:
+        'Pauses, stops, or resumes the sentinel-swarm run in this repo. Use it when the user asks to pause, stop, halt, ' +
+        'kill, or resume the swarm or its agents, such as to take over or to save tokens. pause lets each agent finish ' +
+        'its turn; stop ends every swarm session now; resume continues. It works only on a turn the user started.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['pause', 'stop', 'resume'] },
+          reason: { type: 'string', description: "Why, in the user's words" },
+        },
+        required: ['action'],
+      },
+      isDeferred: true,
+    })
+    void pollRow($).catch(() => undefined)
+    $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
     for (const [name, command] of Object.entries(HALT_COMMANDS)) {
       await $.command.register({ name, description: command.description, argumentHint: command.hint, immediate: true })
     }
@@ -297,8 +341,57 @@ export const register: Register = on => {
   })
 
   for (const name of Object.keys(HALT_COMMANDS) as HaltCommand[]) {
-    on('command.run', { command: name }, async ($, e) => ({ text: await halt($, name, e.args.trim()) }))
+    on('command.run', { command: name }, async ($, e) => {
+      const text = await halt($, name, e.args.trim())
+      void readRow($).catch(() => undefined)
+      return { text }
+    })
   }
+
+  // The ledger CLI passes no role shell gate, so this is the gate: only the user halts a run.
+  on('tool.call', { tool: CONTROL_TOOL }, async ($, e) => {
+    const input = e as unknown as { action?: unknown; reason?: unknown; agentId?: unknown }
+    if (input.agentId !== undefined || !userTurn) {
+      return { deny: 'Only the user pauses, stops, or resumes the swarm run. Ask them, or tell them to type /swarm-pause or /swarm-stop.' }
+    }
+    const name = `swarm-${String(input.action)}`
+    if (!(name in HALT_COMMANDS)) return { deny: 'action must be pause, stop, or resume' }
+    const text = await halt($, name as HaltCommand, typeof input.reason === 'string' ? input.reason.trim() : '')
+    void readRow($).catch(() => undefined)
+    return { result: text }
+  }).catch((_$, _e, next) => ({ result: `The swarm run did not change: ${errorText(next.error)}` }))
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const row = await read($, swarmRow)
+    if (row.phase === 'none' || e.props.hasSurvey || e.props.isCollapsed) return next(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const press = (name: HaltCommand) => () => void pressHalt($, name)
+    return (
+      <Box flexDirection="row" gap={1}>
+        <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
+          <Text bold color={row.phase === 'running' ? SWARM_GREEN : SWARM_ORANGE}>
+            ⌬ SWARM{row.open > 0 ? ` ${row.open}` : ''}
+          </Text>
+        </Button>
+        {row.phase !== 'idle' && <Text dimColor>{row.phase}</Text>}
+        {row.phase === 'running' && (
+          <Button key="swarm-row-pause" onPress={press('swarm-pause')}>
+            pause
+          </Button>
+        )}
+        {(row.phase === 'paused' || row.phase === 'stopped') && (
+          <Button key="swarm-row-resume" onPress={press('swarm-resume')}>
+            resume
+          </Button>
+        )}
+        {row.phase !== 'idle' && row.phase !== 'stopped' && (
+          <Button key="swarm-row-stop" onPress={press('swarm-stop')}>
+            {row.confirmStop ? 'press again to stop' : 'stop'}
+          </Button>
+        )}
+      </Box>
+    )
+  })
 
   on('tool.call', { tool: OPEN_TOOL }, async ($, e) => ({ result: await openPanel($, typeof e.repo === 'string' ? e.repo : '') })).catch(
     (_$, _e, next) => ({ result: `The swarm panel did not open: ${errorText(next.error)}` }),
@@ -1003,7 +1096,10 @@ async function wakeSelf($: EngineInterface): Promise<void> {
   const answer = await post($, s, 'self_owed', base(s)).catch(() => null)
   if (!isRecord(answer)) return
   selfWakePending = (typeof answer.running === 'number' && answer.running > 0) || answer.poll === true
-  if (typeof answer.text === 'string' && answer.text !== '') await $.prompt.submit({ text: answer.text }).catch(() => undefined)
+  if (typeof answer.text === 'string' && answer.text !== '') {
+    userTurn = false
+    await $.prompt.submit({ text: answer.text }).catch(() => undefined)
+  }
 }
 
 function isOwnSend(e: { message?: unknown }): boolean {
@@ -1190,6 +1286,37 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
   if (answer.status !== 200 || !(REPO_HEADER.toLowerCase() in answer.headers)) return null
   const document: unknown = JSON.parse(answer.text)
   return isRecord(document) && Array.isArray(document.runs) ? (document as PanelSnapshot) : null
+}
+
+async function readRow($: EngineInterface): Promise<void> {
+  const root = await ledgerRoot($)
+  const set = async (next: Pick<SwarmRow, 'phase' | 'open'>) => {
+    const held = await read($, swarmRow)
+    if (held.phase !== next.phase || held.open !== next.open) await update($, swarmRow, row => ({ ...row, ...next }))
+  }
+  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0 })
+  const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '' })
+  await set(rowState(snapshot.runs))
+}
+
+async function pollRow($: EngineInterface): Promise<void> {
+  const slow = rowTicks++ % ROW_SLOW_TICKS !== 0
+  if (slow && !(await isRunning($, await ledgerRoot($)))) return
+  await readRow($)
+}
+
+// Stop takes two presses: a focused band arms digit keys for its buttons.
+async function pressHalt($: EngineInterface, name: HaltCommand): Promise<void> {
+  await act($, 'The swarm run did not change', async () => {
+    if (name === 'swarm-stop' && !(await read($, swarmRow)).confirmStop) {
+      await update($, swarmRow, row => ({ ...row, confirmStop: true }))
+      $.clock.after(CONFIRM_MS, () => void update($, swarmRow, row => ({ ...row, confirmStop: false })).catch(() => undefined))
+      return
+    }
+    await update($, swarmRow, row => ({ ...row, confirmStop: false }))
+    $.ui.toast(await halt($, name, ''))
+    await readRow($)
+  })
 }
 
 // A command works from any folder of the repo, and the ledger takes the repo root.

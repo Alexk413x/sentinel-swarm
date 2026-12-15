@@ -1485,3 +1485,73 @@ describe('the pause and stop commands', () => {
     expect(w.shims.filter(argv => argv.includes('pause')).length).toBe(1)
   })
 })
+
+describe('the swarm row and the control tool', () => {
+  const user = ($: Engine, kind: string) => $.prompt.submit({ text: 'x', origin: { kind } } as never)
+  const call = async ($: Engine, action: string) =>
+    JSON.stringify(await $.tool.call({ tool: 'mcp__sentinel-swarm__swarm_control', action } as never))
+
+  const RAN = { shim: { exitCode: 0, stdout: '{"state": "paused"}' } }
+  const BAND_PROPS = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 19 }, view: {} }
+  const served = (state: string) => ({ '': { repo: CWD, generated_at: '', runs: [{ run: { run_id: 3, state, ended_at: null }, agents: [] }] } })
+
+  function session(on: On, options: Options = RAN) {
+    on('session.cwd', () => ({ value: CWD }))
+    on('prompt.submit', (_$, e) => ({ text: e.text }) as never)
+    return world(on, options)
+  }
+
+  test('runs the command on a turn the user started', async ($, on) => {
+    const w = session(on)
+    await user($, 'composer')
+    expect(await call($, 'pause')).toContain('paused')
+    expect(w.shims.filter(argv => argv.includes('pause')).length).toBe(1)
+  })
+
+  test('is refused on a turn an agent or a plugin started', async ($, on) => {
+    const w = session(on)
+    await user($, 'composer')
+    await user($, 'peer')
+    expect(await call($, 'resume')).toContain('Only the user')
+    expect(w.shims.some(argv => argv.includes('resume'))).toBe(false)
+  })
+
+  test('is refused on the prompt that launched a swarm session', async ($, on) => {
+    const w = session(on)
+    await start($)
+    await user($, 'composer')
+    expect(await call($, 'resume')).toContain('Only the user')
+    await user($, 'composer')
+    expect(await call($, 'resume')).not.toContain('Only the user')
+    expect(w.shims.filter(argv => argv.includes('resume')).length).toBe(1)
+  })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    test(`the row stops only on the second press, on ${surface}`, async ($, on) => {
+      on('ui.toast', () => ({ value: undefined }))
+      const w = session(on, { ...RAN, answers: served('active') })
+      await $.command.run({ command: 'swarm-pause', args: '' } as never)
+      await w.clock.settle()
+      const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'AbovePrompt', surface, props: BAND_PROPS } as never)
+      expect(await ui.find({ type: 'Text', text: /SWARM/ })).toBeDefined()
+      expect(await ui.find({ key: 'swarm-row-resume' })).toBeUndefined()
+      await ui.press({ key: 'swarm-row-stop' })
+      await w.clock.settle()
+      expect(w.shims.some(argv => argv.includes('stop'))).toBe(false)
+      await ui.press({ key: 'swarm-row-stop' })
+      await w.clock.settle()
+      expect(w.shims.filter(argv => argv.includes('stop')).length).toBe(1)
+      await ui.unmount()
+    })
+  }
+
+  test('a paused run offers resume and no pause', async ($, on) => {
+    const w = session(on, { ...RAN, answers: served('paused') })
+    await $.command.run({ command: 'swarm-pause', args: '' } as never)
+    await w.clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'AbovePrompt', surface: 'terminal', props: BAND_PROPS } as never)
+    expect(await ui.find({ key: 'swarm-row-resume' })).toBeDefined()
+    expect(await ui.find({ key: 'swarm-row-pause' })).toBeUndefined()
+    await ui.unmount()
+  })
+})

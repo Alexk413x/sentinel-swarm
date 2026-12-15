@@ -14,7 +14,8 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `skills/` — `swarm-protocol`, `run`, `status`, `resume`, `setup`.
 - `hooks/` — `hooks.json`, which carries no command hooks and names one module,
   `register.tsx`: the plugin's mod, which runs every role's ledger hooks in its swarm
-  sessions, draws the run panel, and registers `/swarm-pause`, `/swarm-stop`, and
+  sessions, draws the run panel and the swarm row above the prompt, gives agents the
+  `swarm_control` tool, and registers `/swarm-pause`, `/swarm-stop`, and
   `/swarm-resume`, with the panel's pure helpers in `panel.ts`.
   `register.test.ts` holds its tests (`claude plugin test .`). The README
   has the per-role hook table.

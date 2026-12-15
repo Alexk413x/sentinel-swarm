@@ -187,6 +187,9 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   every gate carries one, and so does every other hook: the `classic.*` hooks fall
   through to `next(e)`, and the `open_panel` and `swarm_status` tool handlers return an
   error result.
+- **Halting the run.** The mod's `swarm_control` handler refuses a call on a turn the
+  user did not start; see "Asking an agent to halt the run" in
+  [11-setup-and-settings.md](11-setup-and-settings.md).
 - **Tests.** `hooks/register.test.ts` runs under `claude plugin test .`.
 
 ## Rules every ledger hook follows
