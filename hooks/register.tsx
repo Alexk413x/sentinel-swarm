@@ -380,11 +380,16 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     return (
       <Box flexDirection="row" gap={1}>
-        <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
+        <Box flexDirection="row">
           <Text bold color={row.phase === 'running' ? SWARM_GREEN : SWARM_ORANGE}>
-            ⌬ SWARM{row.open > 0 ? ` ${row.open}` : ''}
+            ⌬{' '}
           </Text>
-        </Button>
+          <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
+            <Text bold color={row.phase === 'running' ? SWARM_GREEN : SWARM_ORANGE}>
+              SWARM{row.open > 0 ? ` ${row.open}` : ''}
+            </Text>
+          </Button>
+        </Box>
         {haltButtons($, $.ui.resolve(e), row.phase, row.confirmStop)}
       </Box>
     )
