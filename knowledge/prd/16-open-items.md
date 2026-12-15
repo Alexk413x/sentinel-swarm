@@ -73,6 +73,18 @@
   must show that a paused run's members end their turns and stay idle, that `ledger.py
   stop` ends every session and its tool processes, and that `resume` restarts the Oracle
   and the stopped members.
+- **Swarm row, `swarm_control`, and panel tabs, live.** Built and tested in the mod test
+  harness. A live run must show the row and its buttons in the terminal and the desktop
+  app, an agent halting the run when asked, the Tasks tab listing real task lists, and a
+  Settings change reaching the next run. The desktop app is untried.
+- **Remove the swarm code from the-index.** After a release passes the check above, the
+  other plugin drops its `⌬ SWARM` segment, its status poll, and its Task List grouping.
+  Until then both rows show. `swarm_status` and `open_panel` stay while a released
+  the-index calls them.
+- **Role sessions start 16 s slowly.** No role file lists `open_panel` or `swarm_status`,
+  so each `$.tool.register` of those waits 8 s for the tool to appear before it resolves.
+  Seen in `claude -p --agent` debug logs on Claude Code 2.1.347. A fix is to skip or not
+  await those two in a role session.
 - **Sessions the user closes by hand.** While a run is active, the watchdog and the
   wake-up paths restart a closed session, so only `pause` or `stop` halts a run. A
   proposal, not built: treat several sessions closed at once as the user taking over, and

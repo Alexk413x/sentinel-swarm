@@ -1588,5 +1588,15 @@ describe('the swarm row and the control tool', () => {
     expect(wrote?.slice(wrote.indexOf('--role'))).toEqual(['--role', 'coder', '--models', 'sonnet,opus'])
     await ui.unmount()
   })
+
+  test('is refused on the turn a Stop block continues', async ($, on) => {
+    const w = session(on, { ...RAN, answers: { stop: { decision: 'block', reason: 'hand off your file' } } })
+    await start($)
+    await user($, 'composer')
+    await user($, 'composer')
+    await $.classic.Stop({ session_id: 'sess-lead', cwd: CWD, transcript_path: 't.jsonl' } as never)
+    expect(await call($, 'resume')).toContain('Only the user')
+    expect(w.shims.some(argv => argv.includes('resume'))).toBe(false)
+  })
 })
 

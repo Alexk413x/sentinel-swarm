@@ -162,8 +162,6 @@ const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
 ]
 const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
 const ROW_MS = 15_000
-// With no server a row read spawns Python, so it reads every fourth tick.
-const ROW_SLOW_TICKS = 4
 const CONFIRM_MS = 5_000
 const SWARM_GREEN = '#008700'
 const SWARM_ORANGE = '#d75f00'
@@ -173,7 +171,8 @@ const QUEUED_KEY = 'queued:'
 const NOT_SENT = 'Not sent'
 
 let refreshing = false
-let rowTicks = 0
+let rowRead = false
+let serverUp = false
 // True while the turn in flight is one the user started.
 let userTurn = false
 let prompted = false
@@ -258,6 +257,8 @@ export const register: Register = on => {
     const answer = await runHook($, s, 'stop', { ...e, [TRANSPORT_KEY]: 'mod' }).catch(() => null)
     const result = await next(e)
     const reason = isRecord(answer) && answer.decision === 'block' ? String(answer.reason ?? '') : undefined
+    // The continuation a block starts is the ledger's work, not the user's.
+    if (reason) userTurn = false
     return reason ? { ...result, block: reason } : result
   }).catch(($, e, next) => next(e))
 
@@ -297,6 +298,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
+    for (const [name, command] of Object.entries(HALT_COMMANDS)) {
+      await $.command.register({ name, description: command.description, argumentHint: command.hint, immediate: true })
+    }
     await $.tool.register({
       name: 'swarm_control',
       description:
@@ -313,11 +317,6 @@ export const register: Register = on => {
       },
       isDeferred: true,
     })
-    void pollRow($).catch(() => undefined)
-    $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
-    for (const [name, command] of Object.entries(HALT_COMMANDS)) {
-      await $.command.register({ name, description: command.description, argumentHint: command.hint, immediate: true })
-    }
     await $.tool.register({
       name: 'open_panel',
       description:
@@ -342,6 +341,8 @@ export const register: Register = on => {
       inputSchema: REPO_INPUT,
       isDeferred: true,
     })
+    void pollRow($).catch(() => undefined)
+    $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
     if (!panelTimer) {
       panelTimer = true
       $.clock.every(REFRESH_MS, () => void refreshIfOpen($).catch(() => undefined))
@@ -921,7 +922,7 @@ export const register: Register = on => {
                 {choice('cap:auto', 'auto', settings.cap_auto, ['--parallelism-cap', 'auto'])}
               </Box>
               <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
-              <Text dimColor>Changes apply from the next run, or when a paused run resumes.</Text>
+              <Text dimColor>Changes apply from the next run.</Text>
             </Box>
           )}
         </Box>
@@ -1421,10 +1422,14 @@ async function loadSettings($: EngineInterface, repo: string, change: readonly s
   await update($, panelSettings, () => ({ ...settings, repo }))
 }
 
+// With no server a read spawns Python, so it happens once: at start, or when the server goes.
+// A run changes without a server only through a command, which reads the row itself.
 async function pollRow($: EngineInterface): Promise<void> {
-  const slow = rowTicks++ % ROW_SLOW_TICKS !== 0
-  if (slow && !(await isRunning($, await ledgerRoot($)))) return
-  await readRow($)
+  const up = await isRunning($, await ledgerRoot($))
+  const due = up || serverUp || !rowRead
+  serverUp = up
+  rowRead = true
+  if (due) await readRow($)
 }
 
 function haltButtons(

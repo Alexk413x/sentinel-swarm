@@ -4,9 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
+from helpers import bootstrap_module
 
 from swarm_ledger import configure
+from swarm_ledger.db import write_tx
 from swarm_ledger.identity import LedgerError
+from swarm_ledger.ledger import Ledger
 from swarm_ledger.settings import SETTINGS_PATH, load_settings
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "templates" / "sentinel-swarm.local.md.example"
@@ -96,6 +99,28 @@ def test_a_bad_value_writes_nothing(tmp_path: Path, change: dict) -> None:
         configure.apply(tmp_path, **change)
 
     assert not (tmp_path / SETTINGS_PATH).exists()
+
+
+@pytest.mark.parametrize(("live", "stops"), [(False, 1), (True, 0)])
+def test_a_change_stops_the_server_only_with_no_live_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, live: bool, stops: int
+) -> None:
+    stopped: list[Path] = []
+    monkeypatch.setattr(configure.serve, "answering", lambda root: ({}, {}))
+    monkeypatch.setattr(configure.serve, "_stop_server", lambda i, h, root: stopped.append(root))
+    monkeypatch.setattr(configure, "_has_live_run", lambda root: live)
+
+    configure.apply(tmp_path, "coder", models=["haiku"])
+
+    assert len(stopped) == stops
+
+
+def test_a_paused_run_is_a_live_run(ledger: Ledger) -> None:
+    bootstrap_module(ledger)
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE runs SET state = 'paused'")
+
+    assert configure._has_live_run(ledger.repo_root)
 
 
 def test_the_command_prints_the_settings_after_the_change(

@@ -335,6 +335,7 @@ so the mod refuses the tool unless:
   origin). A wake-up, a peer message, or a task notification does not count.
 - In a swarm session, the first prompt of the process never counts: Claude Code stamps a
   command-line prompt `composer`, and the ledger starts and resumes agents with one.
+- When the mod's `Stop` hook blocks, the turn it continues no longer counts as the user's.
 
 ## Changing settings from the panel
 
@@ -351,8 +352,9 @@ them first. The panel's Settings tab runs it.
 - `--effort default` leaves the role without an effort. The first effort written to a
   file also writes every other role's default, since an `effort` block replaces them all.
 - A server reads the settings once, so the command stops the repo's ledger server when no
-  run is active. An active run keeps its server and its settings; a change applies from
-  the next run, or when a paused run resumes.
+  run is live. A live run, paused included, keeps its server and its settings, and a
+  change applies from the next run. A paused run picks it up only when its resume starts a
+  new server.
 - The Driver shows only when its role file exists.
 
 ## Settings file

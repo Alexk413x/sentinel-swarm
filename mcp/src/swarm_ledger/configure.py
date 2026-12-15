@@ -9,7 +9,9 @@ from pathlib import Path
 
 from . import env, frontmatter, serve
 from .agentfiles import MODEL_NAME, agent_file_path, oracle_file_model
+from .db import open_readonly
 from .identity import EFFORT_LEVELS, ROLES, LedgerError
+from .queries import live_run
 from .settings import SETTINGS_PATH, load_settings
 
 MODEL_CHOICES = ("opus", "sonnet", "haiku", "fable")
@@ -146,12 +148,27 @@ def apply(
     _stop_idle_server(root)
 
 
-# A server reads the settings once. An active run keeps its server, which exits with the run.
+# A server reads the settings once. A live run keeps its server: agents held by a pause may
+# still be finishing a turn that calls it.
 def _stop_idle_server(root: Path) -> None:
     found = serve.answering(root)
-    if found is None or serve._run_is_active(root):
+    if found is None or _has_live_run(root):
         return
-    serve._stop_server(found[0], found[1], root)
+    try:
+        serve._stop_server(found[0], found[1], root)
+    except LedgerError as exc:
+        sys.stderr.write(f"the setting changed, but the ledger server did not stop: {exc}\n")
+
+
+def _has_live_run(root: Path) -> bool:
+    path = env.db_path_for(root)
+    if not path.is_file():
+        return False
+    conn = open_readonly(path)
+    try:
+        return live_run(conn) is not None
+    finally:
+        conn.close()
 
 
 def main(argv: list[str] | None = None) -> int:

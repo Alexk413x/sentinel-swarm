@@ -61,7 +61,7 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
 - The buttons run the same code as the commands, so they take no model turn.
 - The row reads the panel snapshot, not the server's health: the server exits on a
   paused run. It reads at session start, after a button, command, or `swarm_control`
-  call, every 15 seconds while the server answers, and every 60 seconds otherwise.
+  call, every 15 seconds while the server answers, and once when it stops answering.
 - The row uses `Box`, `Text`, and `Button` alone, so every surface that draws the band
   draws it.
 - The-index draws its own `⌬ SWARM` segment until its swarm code is removed.
