@@ -129,7 +129,10 @@ commands from the detected stack, confirms codebase-kg, and builds the graph. Se
   When the file's one-line `tools` value still lists the whole server,
   `mcp__swarm-ledger`, setup puts the template's `mcp__swarm-ledger__<tool>` names in
   its place and keeps every other tool the file lists. A `tools` value that already
-  names ledger tools one by one, or a block-form list, stays as it is.
+  names ledger tools one by one, or a block-form list, keeps them as they are. To a
+  one-line `tools` value that names ledger tools, setup adds each `mcp__sentinel-swarm__`
+  tool the template lists and the file lacks, so a set-up repo gets a tool a later plugin
+  version adds.
   A new file's MCP server `command` is `python` on Windows, and `python3` elsewhere
   when `python3` is on `PATH`.
 - Writes `swarm-driver.md` the same way, but only when the host has

@@ -53,6 +53,7 @@ _HOOK_ITEM_LINE = re.compile(r"^    - ")
 _LEDGER_HOOK = re.compile(r"hook\.py hook (\w+)")
 _TOOLS_LINE = re.compile(r"^tools\s*:\s*\S")
 WHOLE_LEDGER = "mcp__swarm-ledger"
+PLUGIN_TOOLS = "mcp__sentinel-swarm__"
 RELOAD_NOTE = (
     "A session loads plugin tools when it starts, and setup cannot run /reload-plugins: "
     "after a fresh install, start a new session, or run /reload-plugins in this one, "
@@ -138,6 +139,29 @@ def narrow_ledger_tools(user_frontmatter: str, template_frontmatter: str) -> tup
     return user_frontmatter, False
 
 
+def add_plugin_tools(user_frontmatter: str, template_frontmatter: str) -> tuple[str, list[str]]:
+    template_tools = key_blocks(template_frontmatter).get("tools", "").partition(":")[2]
+    lines = user_frontmatter.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if not _TOOLS_LINE.match(line):
+            continue
+        items = _tool_items(line.partition(":")[2])
+        missing = [
+            tool
+            for tool in _tool_items(template_tools)
+            if tool.startswith(PLUGIN_TOOLS) and tool not in items
+        ]
+        ledger = [i for i, item in enumerate(items) if item.startswith(WHOLE_LEDGER + "__")]
+        # A list with no ledger tools is the user's own, not a role's.
+        if not ledger or not missing:
+            break
+        newline = "\n" if line.endswith("\n") else ""
+        items[ledger[-1] + 1 : ledger[-1] + 1] = missing
+        lines[index] = "tools: " + ", ".join(items) + newline
+        return "".join(lines), missing
+    return user_frontmatter, []
+
+
 def strip_ledger_hooks(frontmatter: str) -> tuple[str, list[str]]:
     frontmatter = _with_newline(frontmatter)
     block = key_blocks(frontmatter).get("hooks")
@@ -190,12 +214,15 @@ def merge_role_file(existing: str, template: str) -> tuple[str, list[str], bool]
     user_frontmatter, user_body = split_document(existing)
     template_frontmatter, template_body = split_document(template)
     user_frontmatter, narrowed = narrow_ledger_tools(user_frontmatter, template_frontmatter)
+    user_frontmatter, granted = add_plugin_tools(user_frontmatter, template_frontmatter)
     user_keys = key_blocks(user_frontmatter)
     template_keys = key_blocks(template_frontmatter)
     added = [key for key in template_keys if key not in user_keys]
     frontmatter = _with_newline(user_frontmatter) + "".join(template_keys[key] for key in added)
     if narrowed:
         added.append(f"the role's swarm-ledger tools in place of {WHOLE_LEDGER}")
+    if granted:
+        added.append(f"the tools {', '.join(granted)}")
     return _join_document(frontmatter, template_body), added, user_body != template_body
 
 

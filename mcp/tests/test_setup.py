@@ -238,7 +238,26 @@ def test_setup_keeps_an_explicit_ledger_tool_list(repo: Path):
 
     setup.run_setup(repo)
 
-    assert _frontmatter(path)["tools"] == "Read, mcp__swarm-ledger__brief_get"
+    assert _frontmatter(path)["tools"] == (
+        "Read, mcp__swarm-ledger__brief_get, mcp__sentinel-swarm__swarm_control"
+    )
+
+
+def test_setup_adds_a_new_plugin_tool_once(repo: Path):
+    path = setup.role_file(repo, "coder")
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "---\nname: swarm-coder\ntools: Read, mcp__swarm-ledger__brief_get\n---\n\nOld body.\n",
+        encoding="utf-8",
+    )
+
+    first = setup.run_setup(repo)
+    setup.run_setup(repo)
+
+    assert _frontmatter(path)["tools"] == (
+        "Read, mcp__swarm-ledger__brief_get, mcp__sentinel-swarm__swarm_control"
+    )
+    assert any("the tools mcp__sentinel-swarm__swarm_control" in line for line in first.lines)
 
 
 def test_role_file_without_frontmatter_is_left_alone(repo: Path):
