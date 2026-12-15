@@ -2,6 +2,34 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.11.0] — 2026-12-14 — stop the swarm, swarm controls in the panel, automatic setup
+
+### Upgrading
+
+- Setup now runs by itself after this update, at the next session, launch, or resume. It keeps
+  each role file's frontmatter and replaces its prompt body. The old file is saved under
+  `.sentinel-swarm/backup/`.
+- Run `/sentinel-swarm:setup` once in a new repo to fill in the test command.
+- A repo that enables the plugin only in your user settings gets no automatic first setup.
+- The task list tools that 0.10.0 added are still not added to older role files.
+- The-index draws its own `⌬ SWARM` segment, so both show until it is updated.
+
+### Added
+
+- `/swarm-pause`, `/swarm-stop`, `/swarm-resume`, and `ledger.py stop`. `pause` holds each
+  agent after its turn. `stop` stops every session at once. The run stays resumable.
+- A swarm row above the prompt with pause, stop, and resume buttons. Its label opens the panel.
+- `swarm_control`, so you can ask any agent in the repo to stop the swarm. It works only on a
+  turn you started.
+- A **Tasks** tab in the panel with each agent's task list, and a **Settings** tab for role
+  models, effort, and sessions at once (`ledger.py configure`).
+- Automatic setup after an install or an update.
+
+### Fixed
+
+- A resumed run restarts the Oracle after earlier wake-ups failed.
+- Setup adds a new plugin tool to a role file that lists ledger tools.
+
 ## [0.10.0] — 2026-12-08 — task lists for swarm agents, swarm_status counts, ledger server restart
 
 ### Upgrading

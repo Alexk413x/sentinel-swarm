@@ -304,9 +304,10 @@ export const register: Register = on => {
     await $.tool.register({
       name: 'swarm_control',
       description:
-        'Pauses, stops, or resumes the sentinel-swarm run in this repo. Use it when the user asks to pause, stop, halt, ' +
-        'kill, or resume the swarm or its agents, such as to take over or to save tokens. pause lets each agent finish ' +
-        'its turn; stop ends every swarm session now; resume continues. It works only on a turn the user started.',
+        'Pauses, stops, or resumes the sentinel-swarm run in this repo. When the user asks to pause, stop, halt, kill, ' +
+        'or resume the swarm or its agents, call this at once, without checking swarm_status first: that reports a ' +
+        'paused run as not running while its sessions can still be alive. pause lets each agent finish its turn; stop ' +
+        'ends every swarm session now; resume continues. It works only on a turn the user started.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -315,7 +316,7 @@ export const register: Register = on => {
         },
         required: ['action'],
       },
-      isDeferred: true,
+      isDeferred: false,
     })
     await $.tool.register({
       name: 'open_panel',

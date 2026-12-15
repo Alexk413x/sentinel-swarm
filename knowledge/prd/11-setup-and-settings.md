@@ -331,6 +331,8 @@ the ledger's records, takes no model turn, and runs while a turn is in flight
 
 ### Asking an agent to halt the run
 
+The mod registers it non-deferred, so the model sees it without a tool search.
+
 `swarm_control({action, reason})`, with `action` `pause`, `stop`, or `resume`, runs the
 same code as the three commands, so the user can ask any agent in the repo in plain
 words. The role templates list it. The ledger command it runs passes no role shell gate,

@@ -73,10 +73,17 @@
   must show that a paused run's members end their turns and stay idle, that `ledger.py
   stop` ends every session and its tool processes, and that `resume` restarts the Oracle
   and the stopped members.
-- **Swarm row, `swarm_control`, and panel tabs, live.** Built and tested in the mod test
-  harness. A live run must show the row and its buttons in the terminal and the desktop
-  app, an agent halting the run when asked, the Tasks tab listing real task lists, and a
-  Settings change reaching the next run. The desktop app is untried.
+- **Swarm row, `swarm_control`, and panel tabs, live.** Seen in a terminal on a scratch
+  repo: the row and its buttons, the panel tabs, a Settings write, setup on a first
+  install and on a version change, and `swarm_control` stopping a paused run with no
+  sessions. A live run must still show a halt with working sessions and the Tasks tab
+  listing real task lists. The desktop app is untried.
+- **Panel snapshot load.** Every session of a set-up repo reads the full `GET /panel`
+  snapshot every 15 seconds while the server answers, task lists included. A query flag
+  that reads task lists only for the Tasks tab would cut most of it.
+- **Session-start Python process on Windows.** The row's first read and the automatic
+  setup can start Python at session start. Whether that shows a console window on Windows
+  is unchecked.
 - **Remove the swarm code from the-index.** After a release passes the check above, the
   other plugin drops its `⌬ SWARM` segment, its status poll, and its Task List grouping.
   Until then both rows show. `swarm_status` and `open_panel` stay while a released
