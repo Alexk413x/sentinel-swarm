@@ -2,6 +2,12 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.11.1] — 2026-12-15 — the row highlights only its text
+
+### Fixed
+
+- The swarm row's hover highlight covers the `SWARM` text and not the `⌬` icon.
+
 ## [0.11.0] — 2026-12-14 — stop the swarm, swarm controls in the panel, automatic setup
 
 ### Upgrading
