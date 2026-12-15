@@ -14,7 +14,8 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `skills/` — `swarm-protocol`, `run`, `status`, `resume`, `setup`.
 - `hooks/` — `hooks.json`, which carries no command hooks and names one module,
   `register.tsx`: the plugin's mod, which runs every role's ledger hooks in its swarm
-  sessions and draws the run panel, with the panel's pure helpers in `panel.ts`.
+  sessions, draws the run panel, and registers `/swarm-pause`, `/swarm-stop`, and
+  `/swarm-resume`, with the panel's pure helpers in `panel.ts`.
   `register.test.ts` holds its tests (`claude plugin test .`). The README
   has the per-role hook table.
 - `assets/` — `icon.png`, the plugin icon that OS notifications show, and `icon-error.png`,
@@ -36,7 +37,7 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
   `-I -S`: `setup` prepares a host repo, `launch` starts the Oracle session,
   `directive` steers a live run from an ordinary session, `close` closes a run the
   ledger cannot finish, `pause` and `resume` pause and resume the run without
-  the Oracle, `panel` prints the run panel's snapshot, and `permission` answers a held
+  the Oracle, `stop` halts every session of the run at once, `panel` prints the run panel's snapshot, and `permission` answers a held
   permission request from the panel.
 - `knowledge/` — `code_graph.db`, the codebase-kg map of this repo, and `prd/`, the
   source-of-truth documents with their index in `prd/README.md`. Both committed.

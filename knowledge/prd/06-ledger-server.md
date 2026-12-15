@@ -204,7 +204,7 @@
   "Directives" in [04-agreements.md](04-agreements.md)). It exits 1 with the ledger's
   reason when no run is active. The same session
   pauses and resumes the run without the Oracle with `mcp/launch/ledger.py pause
-  --reason <text>` and `resume`; see "Pause and resume" in
+  --reason <text>` and `resume`, and stops every session with `stop`; see "Pause and resume" in
   [02-run-lifecycle.md](02-run-lifecycle.md).
 
 ## Records folder

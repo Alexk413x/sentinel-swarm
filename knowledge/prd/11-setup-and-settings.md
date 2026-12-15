@@ -309,13 +309,19 @@ or the `/sentinel-swarm:run` skill.
 | `swarm-protocol` | Shared vocabulary, names, tool order, and rubric keys; loads when the swarm is mentioned |
 | `run` | Starts a run with the launcher. User-invoked only |
 | `status` | Reads `ledger.db` read-only and prints the run's state |
-| `resume` | Continues a paused or crashed run, one session at a time. User-invoked only |
+| `resume` | Continues a paused, stopped, or crashed run. User-invoked only |
 | `setup` | Prepares a host repo |
 
 `run` and `resume` set `disable-model-invocation: true`, because each starts paid
 background sessions. A user starts them with `/sentinel-swarm:run` and
 `/sentinel-swarm:resume`; the model never starts them from a casual request, and their
 descriptions stay out of every session's context.
+
+The mod registers `/swarm-pause [reason]`, `/swarm-stop [reason]`, and `/swarm-resume` in
+every session of the repo, swarm sessions included, where no role's shell gate applies to
+them. Each runs its `ledger.py` command with `--repo` set to the nearest folder that holds
+the ledger's records, takes no model turn, and runs while a turn is in flight
+(`immediate`). `/swarm-stop` leaves the session it was typed in running and says so.
 
 ## Settings file
 

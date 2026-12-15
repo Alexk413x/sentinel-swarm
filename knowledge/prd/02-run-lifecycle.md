@@ -743,6 +743,28 @@ user" in [04-agreements.md](04-agreements.md).
   so they neither nag the Oracle nor report a stall over it. `phase_resume(phase_ids)`
   clears the pause on named phases once the blocker is gone. `phases=[]` names no phase,
   so `run_pause` refuses it; leave `phases` out to pause the whole run.
+- **A pause holds the members.** While the whole run is paused, each Manager, Lead,
+  Coder, and Driver finishes the turn it is in and starts no other one:
+  - Its Stop hook never blocks. A step it still owes becomes a `held_stop` wake-up to
+    itself, which it takes after the resume.
+  - `self_owed` answers it no wake-up, and `owed` answers no sender one.
+  - `pre_send_message` denies every `SendMessage` of the run's sessions.
+  - `agent_spawn` queues the spawn, and `agent_resume` refuses.
+
+  The Oracle still takes the wake-ups it owes itself, such as a user's directive.
+- **A stop from the user.** `mcp/launch/ledger.py stop [--reason <text>] [--sender
+  <name>] [--source ...] [--repo <root>]` halts the run at once so the user can take over.
+  It pauses an active run as `pause` does, and clears the clear-check of a paused one, so
+  the run cannot resume by itself. It then stops every session of the run with `claude
+  stop`, the Oracle's last, and the processes their tools started (see release in
+  [05-sessions.md](05-sessions.md)). It parks each member it stopped with the reason "the
+  user stopped the run", and makes a second pass for a session that started during the
+  first. It leaves an interactive session and its own session running and names them. It
+  prints `stopped` and `failed`, and exits 1 when a stop failed, leaving that agent
+  unparked, or when no run is live. A resume, by `ledger.py resume` or by `run_start`,
+  owes each agent it parked a `user_stop` wake-up that says the user may have changed
+  files, so `resume_parked` brings it back. The watchdog resumes the stopped Oracle for
+  the resume's directive.
 - **A pause from the user.** The user pauses a live run without the Oracle, for example
   to leave, with `mcp/launch/ledger.py pause --reason <text> [--sender <name>]
   [--source outside_session|user_chat|skill] [--repo <root>]`. It pauses through

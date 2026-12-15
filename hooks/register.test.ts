@@ -1439,3 +1439,40 @@ describe('the panel draws what waits on you', () => {
   })
 })
 
+
+describe('the pause and stop commands', () => {
+  const run = async ($: Engine, command: string, args = '') => {
+    const result = await $.command.run({ command, args } as never)
+    return JSON.stringify(result)
+  }
+
+  test('each runs its ledger command once, for a swarm session too', async ($, on) => {
+    on('session.cwd', () => ({ value: `${CWD}/src` }))
+    const w = world(on, { shim: { exitCode: 0, stdout: '{"stopped": ["oracle: session ab stopped"], "failed": []}' } })
+    await start($, 'swarm-oracle', 'sess-oracle')
+    const said = await run($, 'swarm-stop', 'mine now')
+    expect(said).toContain('Swarm run stopped.')
+    expect(said).toContain('oracle: session ab stopped')
+    const ran = w.shims.filter(argv => argv.includes('stop'))
+    expect(ran.length).toBe(1)
+    expect(ran[0]?.slice(-2)).toEqual(['--reason', 'mine now'])
+    expect(ran[0]?.[ran[0].indexOf('--repo') + 1]).toBe(CWD)
+  })
+
+  test('a failed stop says which sessions still run, and does not run again', async ($, on) => {
+    on('session.cwd', () => ({ value: CWD }))
+    const w = world(on, { shim: { exitCode: 1, stdout: '{"stopped": [], "failed": ["coder-a: session cd not stopped"]}' } })
+    await start($)
+    expect(await run($, 'swarm-stop')).toContain('did NOT stop')
+    expect(w.shims.filter(argv => argv.includes('stop')).length).toBe(1)
+  })
+
+  test("a refused pause shows the ledger's reason", async ($, on) => {
+    on('session.cwd', () => ({ value: CWD }))
+    on('fs.read', () => {
+      throw new Error('ENOENT')
+    })
+    on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'cannot pause the run: no active run' } as never }))
+    expect(await run($, 'swarm-pause')).toContain('no active run')
+  })
+})

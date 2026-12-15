@@ -416,6 +416,8 @@ fails as ambiguous, or goes to the offline entry and waits there for good. See
   the call ends at once. See "Notifications" in
   [02-run-lifecycle.md](02-run-lifecycle.md).
 - Otherwise it never blocks while the run is paused.
+- A paused run holds member turns and wake-ups. See "Pause and resume" in
+  [02-run-lifecycle.md](02-run-lifecycle.md).
 - It does not block for pending work while any Manager, Lead, or Coder is working:
   waiting on running children is a valid stop.
 - A child that is still `registered`, was spawned no more than 2 minutes ago

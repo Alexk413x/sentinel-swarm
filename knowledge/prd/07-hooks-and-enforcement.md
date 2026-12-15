@@ -275,7 +275,7 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   session the caller owes an unsent wake-up, and, for the Oracle, any live agent that
   is not working; it denies any other target and lists the allowed ones. See
   "Messages" in [05-sessions.md](05-sessions.md). A caller the registry does not know,
-  or one with no run yet, passes.
+  or one with no run yet, passes. While the run is paused, it denies every send.
 - `pre_skill`: a mod gate on the `Skill` tool that applies to the Driver role only.
   For a Driver with an open exploration,
   it records `drive_requests.map_test_at` when the skill in `tool_input.skill` is

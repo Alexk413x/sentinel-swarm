@@ -612,10 +612,20 @@ def _send_refusal(ledger: Ledger, caller: dict, to: str) -> str | None:
     )
 
 
+def _run_paused(ledger: Ledger) -> bool:
+    run = _active_run_row(ledger)
+    return run is not None and run["state"] == "paused"
+
+
 def handle_pre_send_message(ledger: Ledger, data: dict) -> dict | None:
     caller = _data_caller(ledger, data)
     if caller is None or caller["run_id"] is None:
         return None
+    if _run_paused(ledger):
+        return _deny(
+            "The run is paused. Send nothing and end your turn; the ledger delivers what you "
+            "owe after the resume."
+        )
     to = wake.bare_session_name(str(_tool_input(data).get("to") or ""))
     reason = _send_refusal(ledger, caller, to)
     return _deny(reason) if reason is not None else None
@@ -1146,7 +1156,13 @@ def handle_stop(ledger: Ledger, data: dict) -> dict | None:
         if results:
             return _block(results)
     if caller["role"] != "oracle":
-        return _member_stop(ledger, caller, data)
+        blocked = _member_stop(ledger, caller, data)
+        if blocked is None or run["state"] != "paused":
+            return blocked
+        # The turn ends now; the step it still owes wakes it after the resume.
+        ledger.hold_stop(run["run_id"], caller["agent_id"], blocked["reason"])
+        ledger.agent_idle(caller["agent_id"], "stop")
+        return None
     if data.get("stop_hook_active"):
         return None
 
@@ -1330,6 +1346,8 @@ def handle_owed(ledger: Ledger, data: dict) -> dict | None:
     caller = _data_caller(ledger, data)
     if caller is None:
         return None
+    if _run_paused(ledger):
+        return {"wakeups": []}
 
     def sendable() -> list[dict]:
         return [

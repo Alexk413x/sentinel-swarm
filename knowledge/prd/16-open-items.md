@@ -69,6 +69,10 @@
   with the reason from `daemon.log`, parked agents resumed for their wake-ups, and idle
   parents parked on purpose. It must also confirm where a background session's pid comes
   from (`~/.claude/sessions/<pid>.json`), which the resident-memory samples need.
+- **Pause hold and stop, live.** Built and unit-tested with faked sessions. A live run
+  must show that a paused run's members end their turns and stay idle, that `ledger.py
+  stop` ends every session and its tool processes, and that `resume` restarts the Oracle
+  and the stopped members.
 - **Report the `~/.claude.json` corruption upstream.** File a Claude Code issue with the
   2026-10-28 evidence: the parse errors from 07:49 UTC, the `.claude.json.corrupted.*`
   backups at 08:25, 08:44, and 08:55 UTC, and the file parsing again by about 14:30 UTC

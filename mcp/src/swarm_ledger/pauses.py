@@ -17,6 +17,13 @@ from .paths import claude_json_path
 CONFIG_CHECK = "config_parses"
 USAGE_CHECK = "usage_limit"
 USAGE_WAKE_REASON = "usage_limit_reset"
+USER_STOPPED = "the user stopped the run"
+USER_STOP_WAKE_REASON = "user_stop"
+USER_STOP_POINTER = (
+    "The run resumed after the user stopped your session mid-step. The user may have changed "
+    "files: re-read your brief, your inbox, and your files before you continue."
+)
+HELD_STOP_REASON = "held_stop"
 RESUMED_WAKE_REASON = "run_resumed"
 RESUME_HINT = "Say continue or run /sentinel-swarm:resume to continue it."
 # The limit can lift a little after the time the message names.
@@ -255,6 +262,29 @@ def _owe_resume_wakeup(
     )
 
 
+def owe_stopped_wakeups(
+    conn: sqlite3.Connection, run_id: int, oracle_id: str, now: datetime
+) -> None:
+    """Owes each agent that `ledger.py stop` parked a wake-up, so a resume brings it back."""
+    conn.execute(
+        "INSERT INTO wakeups (run_id, from_agent_id, to_agent_id, to_name, to_session_name, "
+        "reason, pointer, created_at) "
+        "SELECT a.run_id, ?, a.agent_id, a.name, a.session_name, ?, ?, ? FROM agents a "
+        "WHERE a.run_id = ? AND a.ended_at IS NULL AND a.park_reason = ? "
+        "AND a.session_name IS NOT NULL AND NOT EXISTS (SELECT 1 FROM wakeups w "
+        "WHERE w.to_agent_id = a.agent_id AND w.reason = ? AND w.sent_at IS NULL)",
+        (
+            oracle_id,
+            USER_STOP_WAKE_REASON,
+            USER_STOP_POINTER,
+            stamp(now),
+            run_id,
+            USER_STOPPED,
+            USER_STOP_WAKE_REASON,
+        ),
+    )
+
+
 def user_resume(
     conn: sqlite3.Connection, run: sqlite3.Row, agent_id: str, who: str, now: datetime
 ) -> str:
@@ -282,5 +312,6 @@ def user_resume(
             at,
         ),
     )
+    owe_stopped_wakeups(conn, run["run_id"], agent_id, now)
     _owe_resume_wakeup(conn, run["run_id"], agent_id, now)
     return note

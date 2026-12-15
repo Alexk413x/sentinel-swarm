@@ -120,6 +120,13 @@ const RUN_MS = 30_000
 const HEALTH_MS = 2_000
 const PANEL_HTTP_MS = 10_000
 const LAUNCH_PYTHONS: readonly (readonly string[])[] = [['py', '-3'], ['python3'], ['python']]
+const HALT_MS = 180_000
+const HALT_COMMANDS = {
+  'swarm-pause': { module: 'pause', hint: '[reason]', description: 'Pause the swarm run: each agent finishes its turn, then waits' },
+  'swarm-stop': { module: 'stop', hint: '[reason]', description: 'Stop every swarm session now so you can take over' },
+  'swarm-resume': { module: 'resume', hint: '', description: 'Resume a paused or stopped swarm run' },
+} as const
+type HaltCommand = keyof typeof HALT_COMMANDS
 const REPO_INPUT = {
   type: 'object',
   properties: { repo: { type: 'string', description: 'Absolute path of the host repo' } },
@@ -254,6 +261,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
+    for (const [name, command] of Object.entries(HALT_COMMANDS)) {
+      await $.command.register({ name, description: command.description, argumentHint: command.hint, immediate: true })
+    }
     await $.tool.register({
       name: 'open_panel',
       description:
@@ -285,6 +295,10 @@ export const register: Register = on => {
     if ((await active($)) !== null) keepSelfWake($)
     return next(e)
   })
+
+  for (const name of Object.keys(HALT_COMMANDS) as HaltCommand[]) {
+    on('command.run', { command: name }, async ($, e) => ({ text: await halt($, name, e.args.trim()) }))
+  }
 
   on('tool.call', { tool: OPEN_TOOL }, async ($, e) => ({ result: await openPanel($, typeof e.repo === 'string' ? e.repo : '') })).catch(
     (_$, _e, next) => ({ result: `The swarm panel did not open: ${errorText(next.error)}` }),
@@ -1176,6 +1190,48 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
   if (answer.status !== 200 || !(REPO_HEADER.toLowerCase() in answer.headers)) return null
   const document: unknown = JSON.parse(answer.text)
   return isRecord(document) && Array.isArray(document.runs) ? (document as PanelSnapshot) : null
+}
+
+// A command works from any folder of the repo, and the ledger takes the repo root.
+async function ledgerRoot($: EngineInterface): Promise<string> {
+  const cwd = await $.session.cwd()
+  for (let dir = cwd; dir !== ''; dir = dir.slice(0, Math.max(dir.lastIndexOf('/'), dir.lastIndexOf('\\'), 0))) {
+    if (await $.fs.read(`${dir}/${RECORDS}/server.json`).then(() => true, () => false)) return dir
+  }
+  return cwd
+}
+
+// Runs the ledger once: `launch` retries a failed exit with the next interpreter, which
+// would stop or pause a second time.
+async function halt($: EngineInterface, name: HaltCommand, reason: string): Promise<string> {
+  const { module } = HALT_COMMANDS[name]
+  const args = [module, '--repo', await ledgerRoot($), '--sender', 'the user']
+  if (reason !== '' && module !== 'resume') args.push('--reason', reason)
+  if (reason === '' && module === 'pause') args.push('--reason', 'the user paused the run')
+  for (const python of LAUNCH_PYTHONS) {
+    const argv = [...python, '-I', '-S', `${$.plugin.root}/mcp/launch/ledger.py`, ...args]
+    const ran = await $.process.run(argv, { timeoutMs: HALT_MS }).catch(() => undefined)
+    if (ran === undefined) continue
+    const answer = ran.stdout.trim().split('\n').pop() ?? ''
+    const error = ran.stderr.trim()
+    if (answer.startsWith('{')) return haltReport(module, answer)
+    if (ran.exitCode !== 0 && /^(cannot |the run )/m.test(error)) return error
+  }
+  return `/${name} did not run: no Python interpreter ran the ledger. Check with /sentinel-swarm:status.`
+}
+
+function haltReport(module: 'pause' | 'stop' | 'resume', answer: string): string {
+  if (module === 'pause') return 'Swarm run paused. Each agent finishes its current turn, then waits. /swarm-resume continues it.'
+  if (module === 'resume') return 'Swarm run resumed.'
+  const parsed: unknown = JSON.parse(answer)
+  const list = (key: string): string[] => (isRecord(parsed) && Array.isArray(parsed[key]) ? parsed[key].map(String) : [])
+  const failed = list('failed')
+  return [
+    failed.length === 0 ? 'Swarm run stopped.' : 'Swarm run paused, but some sessions did NOT stop:',
+    ...failed,
+    ...list('stopped'),
+    'Check git status before you edit: a file can be half-written. /swarm-resume continues the run.',
+  ].join('\n')
 }
 
 async function launch($: EngineInterface, launcher: string, args: readonly string[]): Promise<string> {

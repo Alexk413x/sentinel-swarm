@@ -54,7 +54,7 @@ from .identity import (
 from .issues import IssuesMixin
 from .messages import MessagesMixin
 from .oversight import OversightMixin
-from .queries import LIVE_RUN_STATES, UNPARK_SET, latest_live_oracle
+from .queries import LIVE_RUN_STATES, PARK_SET, UNPARK_SET, latest_live_oracle
 from .repo import RepoMixin
 from .report import ReportMixin
 from .review import ReviewMixin, live_agents, run_summary
@@ -330,6 +330,68 @@ class Ledger(
         left = procs.survivors(table, [(p.pid, p.created) for p in tree], protected)
         return sum(1 for proc in left if procs.terminate(proc))
 
+    def halt_sessions(self, run_id: int) -> tuple[list[str], list[str]]:
+        """Stops every session of the run at once and parks each stopped member agent.
+
+        Returns the outcomes to show and the failures. The Oracle goes last, so that a stop
+        run from its session still reaches the others.
+        """
+        stopped: list[str] = []
+        failed: list[str] = []
+        seen: set[str] = set()
+        # A second pass catches a session that a spawn or resume started during the first.
+        for _ in range(2):
+            listing = sessions.list_sessions(retry=True)
+            table = procs.snapshot()
+            own = procs.ancestors(table, os.getpid())
+            agents = self.conn.execute(
+                "SELECT * FROM agents WHERE run_id = ? AND ended_at IS NULL "
+                "ORDER BY role = 'oracle', started_at",
+                (run_id,),
+            ).fetchall()
+            for agent in agents:
+                ids = {agent["agent_id"], *rekey.prior_ids(agent["prior_session_ids"])}
+                for entry in listing:
+                    if entry.get("sessionId") not in ids and (
+                        not agent["bg_id"] or entry.get("id") != agent["bg_id"]
+                    ):
+                        continue
+                    key = str(entry.get("id") or entry.get("sessionId"))
+                    if key in seen:
+                        continue
+                    root = self._session_process(agent["agent_id"], table)
+                    if not sessions.stoppable(entry) or (root is not None and root[0] in own):
+                        if sessions.is_running(entry) and not sessions.is_stopped(entry):
+                            seen.add(key)
+                            if agent["role"] != "oracle":
+                                self.hold_stop(run_id, agent["agent_id"], pauses.USER_STOP_POINTER)
+                            stopped.append(f"{agent['name']}: left running, stop it yourself")
+                        continue
+                    seen.add(key)
+                    tree = procs.tool_tree(table, *root) if root is not None else []
+                    try:
+                        sessions.stop(str(entry["id"]))
+                    except LedgerError as exc:
+                        failed.append(f"{agent['name']}: session {entry['id']} not stopped: {exc}")
+                        continue
+                    killed = self._stop_tree(tree)
+                    note = f", {killed} tool process(es) stopped" if killed else ""
+                    stopped.append(f"{agent['name']}: session {entry['id']} stopped{note}")
+                    self._park_stopped(agent)
+        return stopped, failed
+
+    def _park_stopped(self, agent: sqlite3.Row) -> None:
+        with write_tx(self.conn) as conn:
+            if agent["role"] == "oracle":
+                self._log_event(conn, agent["agent_id"], None, "user_stopped", pauses.USER_STOPPED)
+                return
+            conn.execute(
+                f"UPDATE agents SET parked_at = {NOW}, park_reason = ?, {PARK_SET} "
+                "WHERE agent_id = ? AND ended_at IS NULL",
+                (pauses.USER_STOPPED, agent["agent_id"]),
+            )
+            self._log_event(conn, agent["agent_id"], None, "parked", pauses.USER_STOPPED)
+
     def _record_released_processes(
         self,
         conn: sqlite3.Connection,
@@ -560,6 +622,7 @@ class Ledger(
                 (run["run_id"],),
             )
             self._log_event(conn, session_id, "paused", "active", "resumed from pause")
+        pauses.owe_stopped_wakeups(conn, run["run_id"], session_id, utcnow())
         resumed = {
             "run": row_dict(conn, "runs", "run_id", run["run_id"]),
             "oracle": self._agent_dict(session_id),
@@ -1822,6 +1885,8 @@ class Ledger(
             return self._queued_result(queued)
         brief = self._spawn_brief(c, caller, child_name)
         self._require_spawnable(brief, child_name)
+        if self._run_paused(brief["run_id"]):
+            return self._queue_spawn(brief, c.agent_id, "the run is paused")
 
         session_name = self.session_name(brief["run_id"], child_name)
         try:
@@ -1881,6 +1946,10 @@ class Ledger(
             for key, value in spawned.items()
             if value is not None and key != "settings_json"
         }
+
+    def _run_paused(self, run_id: int | None) -> bool:
+        row = self.conn.execute("SELECT state FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        return row is not None and row["state"] == "paused"
 
     def _spawn_brief(self, c: Caller, caller: str, child_name: str) -> sqlite3.Row:
         brief = self.conn.execute(
@@ -2023,6 +2092,10 @@ class Ledger(
 
     def agent_resume(self, caller: str, agent_id: str, target_name: str) -> dict:
         c = resolve(self.conn, caller, agent_id)
+        if self._run_paused(c.run_id):
+            raise LedgerError(
+                "the run is paused; end your turn, and resume agents after it resumes"
+            )
         target = self.conn.execute(
             "SELECT * FROM agents WHERE run_id = ? AND name = ? AND ended_at IS NULL",
             (c.run_id, target_name),
@@ -2364,14 +2437,26 @@ class Ledger(
             )
         )
 
+    def hold_stop(self, run_id: int, agent_id: str, pointer: str) -> None:
+        with write_tx(self.conn) as conn:
+            pauses.owe_oracle_wakeup(
+                conn, run_id, agent_id, pauses.HELD_STOP_REASON, pointer, utcnow()
+            )
+
     def take_self_wakeups(self, agent_id: str) -> list[dict]:
         with write_tx(self.conn) as conn:
             owed = dict_rows(
                 conn.execute(
-                    "SELECT * FROM wakeups WHERE to_agent_id = ? AND sent_at IS NULL "
-                    "AND (from_agent_id = to_agent_id OR created_at <= "
+                    "SELECT w.* FROM wakeups w JOIN agents a ON a.agent_id = w.to_agent_id "
+                    "LEFT JOIN runs r ON r.run_id = a.run_id "
+                    "WHERE w.to_agent_id = ? AND w.sent_at IS NULL "
+                    "AND (w.from_agent_id = w.to_agent_id OR w.created_at <= "
                     f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECIPIENT_TAKES_AFTER_S} seconds')) "
-                    "ORDER BY wakeup_id",
+                    # A paused run holds every turn but the Oracle's own wake-ups, such as
+                    # a user's directive.
+                    "AND (r.state IS NOT 'paused' OR (a.role = 'oracle' "
+                    "AND w.from_agent_id = w.to_agent_id)) "
+                    "ORDER BY w.wakeup_id",
                     (agent_id,),
                 )
             )

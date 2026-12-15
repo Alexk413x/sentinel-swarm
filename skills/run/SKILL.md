@@ -84,7 +84,7 @@ no text. It prints each recent directive of the live run as JSON, with its `stat
 (`unread`, `seen`, `queued`, `needs_user`, or `resolved`), the time of that state, and
 the Oracle's note or outcome.
 
-## Pause and resume a live run
+## Pause, stop, and resume a live run
 
 To pause the run when you have to leave, without waiting for the Oracle's next safe
 point, run the pause command from the host repo root:
@@ -96,9 +96,20 @@ $python -I -S "${CLAUDE_PLUGIN_ROOT}/mcp/launch/ledger.py" pause --reason "<why>
 
 It pauses the run as the Oracle's `run_pause` does: the run becomes `paused`, the user
 gets the pause notification, and the Oracle finds a directive that names who paused it.
+Each agent finishes its current turn and starts no other one until the run resumes.
 It exits 1 with the ledger's reason when no run is active or the run is already paused.
+In any Claude Code session in the repo, a swarm session included, `/swarm-pause [reason]`
+runs the same command with no model turn.
 
-To continue, run the resume command:
+To take over now, stop the sessions instead. `ledger.py stop`, or `/swarm-stop`,
+pauses the run, stops every session in the middle of its turn with the processes its tools
+started, and prints which ones it stopped:
+
+```bash
+$python -I -S "${CLAUDE_PLUGIN_ROOT}/mcp/launch/ledger.py" stop --reason "<why>"
+```
+
+To continue, type `/swarm-resume`, or run the resume command:
 
 ```bash
 $python -I -S "${CLAUDE_PLUGIN_ROOT}/mcp/launch/ledger.py" resume --sender "<your name>"

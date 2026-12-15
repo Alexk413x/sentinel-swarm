@@ -55,6 +55,18 @@ role files, hooks, and skills remain unchanged. See the
 3. Watch the run in agent view: every role is its own session. `/sentinel-swarm:status`
    reads the run's state, and `/sentinel-swarm:resume` picks up a stopped run.
 
+To take back control, type one of these in any Claude Code session in the repo, a swarm
+session included. They run at once and use no tokens:
+
+| Command | What it does |
+|---|---|
+| `/swarm-pause` | Each agent finishes its current turn, then waits |
+| `/swarm-stop` | Stops every session now. The run stays resumable |
+| `/swarm-resume` | Continues the run |
+
+Closing sessions by hand does not stop a run: the watchdog starts them again. Pause or
+stop it first.
+
 The run and resume skills only run when you ask for them. The swarm works in your current
 working tree and commits nothing.
 

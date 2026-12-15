@@ -62,6 +62,10 @@ It sets the run back to `active`, starts the ledger server when it is not runnin
 files a watchdog directive that wakes the Oracle. `pause --reason "<why>"` is the
 matching command that pauses a run without the Oracle; see the `run` skill.
 
+After `ledger.py stop`, run the resume command. The watchdog starts the Oracle again, and
+the ledger resumes each stopped agent with a note that the user may have changed files. Do
+not call `agent_resume` for them.
+
 ## What run_start does on a resume
 
 The Oracle calls `run_start` in the new session, as it does for a new run.
