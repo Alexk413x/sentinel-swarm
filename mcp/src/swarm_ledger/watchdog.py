@@ -1840,12 +1840,18 @@ class Watchdog:
             if not self._owe_directive_wakeup(run, oracle, waiting, rows[0]["created_at"], now):
                 self._oracle_unreachable(run, oracle, entry, waiting, rows[0]["directive_id"])
             return
+        resumed_at = self.conn.execute(
+            "SELECT MAX(at) FROM agent_events WHERE agent_id = ? AND from_state = 'paused' "
+            "AND to_state = 'active'",
+            (oracle["agent_id"],),
+        ).fetchone()[0]
+        since = max(oracle["last_heartbeat_at"] or "", resumed_at or "")
         attempts = [
             parse_stamp(row["at"])
             for row in self.conn.execute(
                 "SELECT at FROM agent_events WHERE agent_id = ? AND to_state = ? AND at > ? "
                 "ORDER BY event_id",
-                (oracle["agent_id"], WAKE_STATE, oracle["last_heartbeat_at"] or ""),
+                (oracle["agent_id"], WAKE_STATE, since),
             )
         ]
         last = attempts[-1] if attempts else None

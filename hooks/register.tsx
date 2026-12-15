@@ -1196,13 +1196,14 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
 async function ledgerRoot($: EngineInterface): Promise<string> {
   const cwd = await $.session.cwd()
   for (let dir = cwd; dir !== ''; dir = dir.slice(0, Math.max(dir.lastIndexOf('/'), dir.lastIndexOf('\\'), 0))) {
-    if (await $.fs.read(`${dir}/${RECORDS}/server.json`).then(() => true, () => false)) return dir
+    // The server deletes server.json when it exits, so probe a file setup leaves.
+    if (await $.fs.read(`${dir}/${RECORDS}/hook.py`).then(() => true, () => false)) return dir
   }
   return cwd
 }
 
-// Runs the ledger once: `launch` retries a failed exit with the next interpreter, which
-// would stop or pause a second time.
+// Unlike `launch`, tries the next interpreter only when this one never ran, so a command
+// that failed partway does not stop or pause a second time.
 async function halt($: EngineInterface, name: HaltCommand, reason: string): Promise<string> {
   const { module } = HALT_COMMANDS[name]
   const args = [module, '--repo', await ledgerRoot($), '--sender', 'the user']
@@ -1211,11 +1212,11 @@ async function halt($: EngineInterface, name: HaltCommand, reason: string): Prom
   for (const python of LAUNCH_PYTHONS) {
     const argv = [...python, '-I', '-S', `${$.plugin.root}/mcp/launch/ledger.py`, ...args]
     const ran = await $.process.run(argv, { timeoutMs: HALT_MS }).catch(() => undefined)
-    if (ran === undefined) continue
+    // The Windows Store's python stub runs and exits without an interpreter.
+    if (ran === undefined || ran.stderr.startsWith('Python was not found')) continue
     const answer = ran.stdout.trim().split('\n').pop() ?? ''
-    const error = ran.stderr.trim()
     if (answer.startsWith('{')) return haltReport(module, answer)
-    if (ran.exitCode !== 0 && /^(cannot |the run )/m.test(error)) return error
+    return `/${name} failed: ${ran.stderr.trim() || `exit status ${ran.exitCode}`}`
   }
   return `/${name} did not run: no Python interpreter ran the ledger. Check with /sentinel-swarm:status.`
 }

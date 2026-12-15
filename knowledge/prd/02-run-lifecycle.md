@@ -762,6 +762,7 @@ user" in [04-agreements.md](04-agreements.md).
   first. It leaves an interactive session and its own session running and names them. It
   prints `stopped` and `failed`, and exits 1 when a stop failed, leaving that agent
   unparked, or when no run is live. A resume, by `ledger.py resume` or by `run_start`,
+  starts the Oracle's wake count again, and
   owes each agent it parked a `user_stop` wake-up that says the user may have changed
   files, so `resume_parked` brings it back. The watchdog resumes the stopped Oracle for
   the resume's directive.

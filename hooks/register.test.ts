@@ -32,6 +32,7 @@ function world(on: On, options: Options = {}) {
     const path = hostPath(e.path)
     if (path === `${CWD}/.sentinel-swarm/server.json`) return { value: JSON.stringify({ port: 47999 }) }
     if (path === `${CWD}/.sentinel-swarm/http-token`) return { value: `${TOKEN}\n` }
+    if (path === `${CWD}/.sentinel-swarm/hook.py`) return { value: '' }
     throw new Error(`ENOENT: ${e.path}`)
   })
   on('http.fetch', (_$, e) => {
@@ -1474,5 +1475,13 @@ describe('the pause and stop commands', () => {
     })
     on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'cannot pause the run: no active run' } as never }))
     expect(await run($, 'swarm-pause')).toContain('no active run')
+  })
+
+  test('a command that ran and crashed is not run again', async ($, on) => {
+    on('session.cwd', () => ({ value: CWD }))
+    const w = world(on, { shim: { exitCode: 1, stdout: '' } })
+    await start($)
+    expect(await run($, 'swarm-pause')).toContain('failed')
+    expect(w.shims.filter(argv => argv.includes('pause')).length).toBe(1)
   })
 })

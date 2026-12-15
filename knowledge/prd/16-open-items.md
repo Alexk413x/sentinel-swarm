@@ -73,6 +73,10 @@
   must show that a paused run's members end their turns and stay idle, that `ledger.py
   stop` ends every session and its tool processes, and that `resume` restarts the Oracle
   and the stopped members.
+- **Sessions the user closes by hand.** While a run is active, the watchdog and the
+  wake-up paths restart a closed session, so only `pause` or `stop` halts a run. A
+  proposal, not built: treat several sessions closed at once as the user taking over, and
+  pause the run.
 - **Report the `~/.claude.json` corruption upstream.** File a Claude Code issue with the
   2026-10-28 evidence: the parse errors from 07:49 UTC, the `.claude.json.corrupted.*`
   backups at 08:25, 08:44, and 08:55 UTC, and the file parsing again by about 14:30 UTC

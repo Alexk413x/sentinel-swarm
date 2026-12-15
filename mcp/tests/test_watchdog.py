@@ -2770,3 +2770,28 @@ def test_a_restart_finding_is_filed_once_and_again_only_for_another_restart(
     a_pass(again)
     a_pass(again + timedelta(seconds=30))
     assert directives() == 2
+
+
+@pytest.mark.parametrize("earlier_wakes", [0, 3])
+def test_the_watchdog_restarts_the_oracle_after_the_user_resumes_a_stopped_run(
+    ledger: Ledger, claude: FakeClaude, now: datetime, earlier_wakes: int
+) -> None:
+    run_id = _run_id(ledger)
+    claude.run(ORACLE, status="stopped")
+    for _ in range(earlier_wakes):
+        ledger.conn.execute(
+            "INSERT INTO agent_events (agent_id, from_state, to_state, reason, at) "
+            "VALUES (?, 'working', ?, 'woke', ?)",
+            (ORACLE, watchdog.WAKE_STATE, watchdog.stamp(now - timedelta(minutes=30))),
+        )
+    with write_tx(ledger.conn) as conn:
+        run = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        pauses.user_pause(conn, run, ORACLE, "mine", "alex", "skill", [], now)
+        run = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        pauses.user_resume(conn, run, ORACLE, "alex", now)
+    dog = _dog(ledger, Exits())
+
+    dog.tick(now + timedelta(minutes=1))
+
+    assert [agent for agent, _ in claude.resumed] == [ORACLE]
+    assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "active"
