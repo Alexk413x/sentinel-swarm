@@ -108,6 +108,23 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
 - Each refresh also makes the `swarm_status` check, so the pane knows whether a run is
   active.
 
+## Halt buttons and tabs
+
+While the pane's repo has a run that has not ended, the pane starts with the state and
+buttons of the swarm row. They act on the repo the pane reads.
+
+Below them, two tabs:
+
+- **Run** — the view the sections below describe.
+- **Tasks** — each agent's Claude task list, under `⌬ Swarm run N`. A card shows the
+  role, the name, and the in-progress, pending, and completed counts. It lists the tasks
+  in id order and starts open when one is in progress. Cards with a task in progress come
+  first.
+
+The snapshot carries each agent's list as `todos`, read from
+`<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.
+A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
+
 ## With no active run
 
 - When the repo's ledger server does not answer, a box above the runs says how to

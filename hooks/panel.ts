@@ -543,3 +543,39 @@ export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase'
   const stopped = liveAgents([live]).some(agent => agent.park_reason === USER_STOPPED)
   return { phase: stopped ? 'stopped' : 'paused', open }
 }
+
+export const TODO_MARK: Readonly<Record<PanelTodo['status'], string>> = { pending: '○', in_progress: '●', completed: '✓' }
+
+export type TodoCard = {
+  id: string
+  title: string
+  role: string
+  open: number
+  inProgress: number
+  done: number
+  todos: readonly PanelTodo[]
+}
+
+export function todoCards(view: PanelRunView): TodoCard[] {
+  const cards: TodoCard[] = []
+  const walk = (nodes: readonly PanelAgent[]): void => {
+    for (const node of nodes) {
+      const todos = node.todos ?? []
+      if (node.agent_id !== null && todos.length > 0) {
+        const count = (status: PanelTodo['status']) => todos.filter(todo => todo.status === status).length
+        cards.push({
+          id: node.agent_id,
+          title: `${node.role} ${node.name}`,
+          role: node.role,
+          open: count('pending'),
+          inProgress: count('in_progress'),
+          done: count('completed'),
+          todos,
+        })
+      }
+      walk(node.children)
+    }
+  }
+  walk(view.agents)
+  return cards.sort((a, b) => Number(b.inProgress > 0) - Number(a.inProgress > 0))
+}

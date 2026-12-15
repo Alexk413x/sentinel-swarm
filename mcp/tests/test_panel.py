@@ -792,3 +792,25 @@ def test_the_panel_route_needs_the_token_and_this_repo(
 
     assert _get(lean, host, "", token=False)[0] == 403
     assert _get(lean, host, "", repo=tmp_path / "elsewhere")[0] == 409
+
+
+def _write_todo(session_id: str, ident: int, subject: str, status: str) -> None:
+    folder = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "tasks" / session_id
+    folder.mkdir(parents=True, exist_ok=True)
+    body = {"id": str(ident), "subject": subject, "status": status}
+    (folder / f"{ident}.json").write_text(json.dumps(body), encoding="utf-8")
+
+
+def test_each_agent_carries_its_task_list_in_id_order(ledger: Ledger) -> None:
+    ctx = _build(ledger)
+    _write_todo(ctx["coder_id"], 10, "Run the tests", "pending")
+    _write_todo(ctx["coder_id"], 2, "Write the file", "in_progress")
+    (Path(os.environ["CLAUDE_CONFIG_DIR"]) / "tasks" / ctx["coder_id"] / "3.json").write_text("{")
+
+    coder = _node(_run_snapshot(ledger), "coder")
+
+    assert [(t["id"], t["status"]) for t in coder["todos"]] == [
+        ("2", "in_progress"),
+        ("10", "pending"),
+    ]
+    assert _node(_run_snapshot(ledger), "lead")["todos"] == []

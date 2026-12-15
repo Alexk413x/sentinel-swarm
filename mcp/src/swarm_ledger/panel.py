@@ -268,6 +268,29 @@ def _summary(body: str | None) -> str | None:
     return None
 
 
+def agent_todos(session_id: str, tasks_dir: Path | None = None) -> list[dict]:
+    folder = (tasks_dir or config_dir() / "tasks") / session_id
+    found: list[dict] = []
+    for path in folder.glob("*.json"):
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(entry, dict) or not isinstance(entry.get("subject"), str):
+            continue
+        if entry.get("status") not in ("pending", "in_progress", "completed"):
+            continue
+        found.append(
+            {"id": str(entry.get("id")), "subject": entry["subject"], "status": entry["status"]}
+        )
+
+    def order(todo: dict) -> tuple:
+        ident = todo["id"]
+        return (0, int(ident), "") if ident.isdigit() else (1, 0, ident)
+
+    return sorted(found, key=order)
+
+
 def _session_state(agent: dict, sessions: dict[str, dict], by_name: dict[str, dict]) -> str | None:
     if agent["ended_at"] is not None:
         return None
@@ -290,7 +313,21 @@ def snapshot(
         "SELECT * FROM runs WHERE ? IS NULL OR run_id = ? ORDER BY run_id DESC",
         (run_id, run_id),
     ).fetchall()
-    return {"runs": [_run_snapshot(conn, sessions, run, waiting, detail, brief) for run in rows]}
+    newest = conn.execute("SELECT MAX(run_id) FROM runs").fetchone()[0]
+    return {
+        "runs": [
+            _run_snapshot(
+                conn,
+                sessions,
+                run,
+                waiting,
+                detail,
+                brief,
+                todos=run["ended_at"] is None or run["run_id"] == newest,
+            )
+            for run in rows
+        ]
+    }
 
 
 def _run_snapshot(
@@ -300,6 +337,7 @@ def _run_snapshot(
     waiting: frozenset[str],
     detail: str | None,
     brief: str | None,
+    todos: bool,
 ) -> dict:
     run_id = run["run_id"]
     started = parse_stamp(run["started_at"])
@@ -362,6 +400,7 @@ def _run_snapshot(
             "unread": unread.get(agent["name"], 0),
             "task": own_task,
             "tasks": unowned,
+            "todos": agent_todos(agent["agent_id"]) if todos and not is_queued else [],
             "request": transcript.pending_request(path) if asks else None,
             "recent": transcript.recent_activity(path) if agent["agent_id"] == detail else None,
             "children": [],

@@ -1491,6 +1491,7 @@ describe('the swarm row and the control tool', () => {
   const call = async ($: Engine, action: string) =>
     JSON.stringify(await $.tool.call({ tool: 'mcp__sentinel-swarm__swarm_control', action } as never))
 
+  const PANE_PROPS_TASKS = { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} }
   const RAN = { shim: { exitCode: 0, stdout: '{"state": "paused"}' } }
   const BAND_PROPS = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 19 }, view: {} }
   const served = (state: string) => ({ '': { repo: CWD, generated_at: '', runs: [{ run: { run_id: 3, state, ended_at: null }, agents: [] }] } })
@@ -1552,6 +1553,22 @@ describe('the swarm row and the control tool', () => {
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'AbovePrompt', surface: 'terminal', props: BAND_PROPS } as never)
     expect(await ui.find({ key: 'swarm-row-resume' })).toBeDefined()
     expect(await ui.find({ key: 'swarm-row-pause' })).toBeUndefined()
+    await ui.unmount()
+  })
+
+  test('the pane lists each agent task list under its run, below the halt buttons', async ($, on) => {
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    const node = { agent_id: 'c1', name: 'coder-a', role: 'coder', task: null, tasks: [], children: [], todos: [{ id: '1', subject: 'Write the file', status: 'in_progress' }] }
+    const answers = { '': { repo: CWD, generated_at: '', runs: [{ run: { run_id: 3, state: 'active', ended_at: null }, agents: [node], counts: {} }] } }
+    const w = session(on, { ...RAN, answers })
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await w.clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS_TASKS } as never)
+    await ui.press({ key: 'tab-tasks' })
+    await w.clock.settle()
+    expect(await ui.find({ type: 'Text', text: /Swarm run 3/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Write the file/ })).toBeDefined()
+    expect(await ui.find({ key: 'swarm-row-pause' })).toBeDefined()
     await ui.unmount()
   })
 })

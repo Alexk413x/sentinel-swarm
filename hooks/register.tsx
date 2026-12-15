@@ -8,6 +8,7 @@ import {
   NO_LEDGER,
   ROLE_COLOR,
   SPANNING_ROLES,
+  TODO_MARK,
   TASK_MARK,
   WAIT_COLOR,
   WAIT_GLYPH,
@@ -23,6 +24,7 @@ import {
   inline,
   liveAgents,
   rowState,
+  todoCards,
   mark,
   markdown,
   openHint,
@@ -39,7 +41,7 @@ import {
   wrap,
 } from './panel'
 import type { AgentRow, Attention, GroupRow, HoldLedger, IsOpen, PanelQuery, Row, Segment, Span, TaskRow } from './panel'
-import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSnapshot, PanelTask, PanelRunView, SentinelSwarmSession, SwarmRow } from '../types'
+import type { PanelAgent, PanelAnswer, PanelFetch, PanelSessionWait, PanelSnapshot, PanelTab, PanelTask, PanelRunView, SentinelSwarmSession, SwarmRow } from '../types'
 
 type Answer = Record<string, unknown> | null
 type Owed = {
@@ -151,6 +153,11 @@ const swarmRow = atom(
   { phase: 'none', open: 0, confirmStop: false } as SwarmRow,
   { shape: 'row-1' },
 )
+const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-1' })
+const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
+  { id: 'run', label: 'Run' },
+  { id: 'tasks', label: 'Tasks' },
+]
 const ROW_MS = 15_000
 // With no server a row read spawns Python, so it reads every fourth tick.
 const ROW_SLOW_TICKS = 4
@@ -365,7 +372,6 @@ export const register: Register = on => {
     const row = await read($, swarmRow)
     if (row.phase === 'none' || e.props.hasSurvey || e.props.isCollapsed) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const press = (name: HaltCommand) => () => void pressHalt($, name)
     return (
       <Box flexDirection="row" gap={1}>
         <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
@@ -373,22 +379,7 @@ export const register: Register = on => {
             ⌬ SWARM{row.open > 0 ? ` ${row.open}` : ''}
           </Text>
         </Button>
-        {row.phase !== 'idle' && <Text dimColor>{row.phase}</Text>}
-        {row.phase === 'running' && (
-          <Button key="swarm-row-pause" onPress={press('swarm-pause')}>
-            pause
-          </Button>
-        )}
-        {(row.phase === 'paused' || row.phase === 'stopped') && (
-          <Button key="swarm-row-resume" onPress={press('swarm-resume')}>
-            resume
-          </Button>
-        )}
-        {row.phase !== 'idle' && row.phase !== 'stopped' && (
-          <Button key="swarm-row-stop" onPress={press('swarm-stop')}>
-            {row.confirmStop ? 'press again to stop' : 'stop'}
-          </Button>
-        )}
+        {haltButtons($, $.ui.resolve(e), row.phase, row.confirmStop)}
       </Box>
     )
   })
@@ -414,6 +405,9 @@ export const register: Register = on => {
     const withEnded = await read($, showEnded)
     const open = await read($, opened)
     const runs = snapshot?.runs ?? []
+    const tab = await read($, panelTab)
+    const { confirmStop } = await read($, swarmRow)
+    const repo = await repoOf($)
     const asks = runs.map(view => attention(view, sessions ?? []))
     const asksOf = (name: string, index: number) => (asks[index] ?? []).filter(item => item.agent === name)
     const shownTask = await read($, openTask)
@@ -865,8 +859,63 @@ export const register: Register = on => {
       </Box>
     )
 
+    const header = (
+      <Box flexDirection="column">
+        {haltButtons($, elements, rowState(runs).phase, confirmStop, repo)}
+        <Box flexDirection="row" gap={1}>
+          {PANEL_TABS.map(item => (
+            <Button key={`tab-${item.id}`} plain onPress={() => void act($, 'The tab did not open', () => update($, panelTab, () => item.id))}>
+              <Text bold={tab === item.id} inverse={tab === item.id}>
+                {' '}
+                {item.label}{' '}
+              </Text>
+            </Button>
+          ))}
+        </Box>
+      </Box>
+    )
+
+    if (tab === 'tasks') {
+      const listed = runs.map(view => ({ run: view.run.run_id, cards: todoCards(view) })).filter(entry => entry.cards.length > 0)
+      return (
+        <Box flexDirection="column">
+          {header}
+          {listed.length === 0 && <Text dimColor>No agent task lists.</Text>}
+          {listed.map(({ run, cards }) => (
+            <Box key={`todo-run:${run}`} flexDirection="column">
+              <Text dimColor bold>
+                ⌬ Swarm run {run}
+              </Text>
+              {cards.map(card => {
+                const key = `todo:${card.id}`
+                const shown = open[key] ?? card.inProgress > 0
+                return (
+                  <Box key={key} flexDirection="column">
+                    <Button key={key} plain onPress={() => toggle(key, card.inProgress > 0)}>
+                      <Text bold color={ROLE_COLOR[card.role]} wrap="truncate-end">
+                        {shown ? '▾ ' : '▸ '}
+                        {card.title} ● {card.inProgress} ○ {card.open} ✓ {card.done}
+                      </Text>
+                    </Button>
+                    {shown &&
+                      card.todos.map(todo => (
+                        <Text key={`${key}:${todo.id}`} dimColor={todo.status === 'completed'} wrap="truncate-end">
+                          {'  '}
+                          {TODO_MARK[todo.status]} {todo.subject}
+                        </Text>
+                      ))}
+                  </Box>
+                )
+              })}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column">
+        {header}
         {controls}
         {alerts}
         {waitingOnYou}
@@ -1305,8 +1354,39 @@ async function pollRow($: EngineInterface): Promise<void> {
   await readRow($)
 }
 
+function haltButtons(
+  $: EngineInterface,
+  { Box, Button, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Button' | 'Text'>,
+  phase: SwarmRow['phase'],
+  confirmStop: boolean,
+  repo?: string,
+) {
+  if (phase === 'none' || phase === 'idle') return null
+  const press = (name: HaltCommand) => () => void pressHalt($, name, repo)
+  return (
+    <Box flexDirection="row" gap={1}>
+      <Text dimColor>{phase}</Text>
+      {phase === 'running' && (
+        <Button key="swarm-row-pause" onPress={press('swarm-pause')}>
+          pause
+        </Button>
+      )}
+      {phase !== 'running' && (
+        <Button key="swarm-row-resume" onPress={press('swarm-resume')}>
+          resume
+        </Button>
+      )}
+      {phase !== 'stopped' && (
+        <Button key="swarm-row-stop" onPress={press('swarm-stop')}>
+          {confirmStop ? 'press again to stop' : 'stop'}
+        </Button>
+      )}
+    </Box>
+  )
+}
+
 // Stop takes two presses: a focused band arms digit keys for its buttons.
-async function pressHalt($: EngineInterface, name: HaltCommand): Promise<void> {
+async function pressHalt($: EngineInterface, name: HaltCommand, repo?: string): Promise<void> {
   await act($, 'The swarm run did not change', async () => {
     if (name === 'swarm-stop' && !(await read($, swarmRow)).confirmStop) {
       await update($, swarmRow, row => ({ ...row, confirmStop: true }))
@@ -1314,8 +1394,9 @@ async function pressHalt($: EngineInterface, name: HaltCommand): Promise<void> {
       return
     }
     await update($, swarmRow, row => ({ ...row, confirmStop: false }))
-    $.ui.toast(await halt($, name, ''))
+    $.ui.toast(await halt($, name, '', repo))
     await readRow($)
+    await refresh($, true)
   })
 }
 
@@ -1331,9 +1412,9 @@ async function ledgerRoot($: EngineInterface): Promise<string> {
 
 // Unlike `launch`, tries the next interpreter only when this one never ran, so a command
 // that failed partway does not stop or pause a second time.
-async function halt($: EngineInterface, name: HaltCommand, reason: string): Promise<string> {
+async function halt($: EngineInterface, name: HaltCommand, reason: string, repo?: string): Promise<string> {
   const { module } = HALT_COMMANDS[name]
-  const args = [module, '--repo', await ledgerRoot($), '--sender', 'the user']
+  const args = [module, '--repo', repo ?? (await ledgerRoot($)), '--sender', 'the user']
   if (reason !== '' && module !== 'resume') args.push('--reason', reason)
   if (reason === '' && module === 'pause') args.push('--reason', 'the user paused the run')
   for (const python of LAUNCH_PYTHONS) {
