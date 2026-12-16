@@ -17,6 +17,7 @@ type Options = {
   serverDown?: boolean
   shim?: { exitCode: number; stdout: string; stderr?: string }
   missing?: string
+  stub?: string
   send?: (to: string) => SessionSendResult | Promise<SessionSendResult>
   consume?: boolean
   sendAsTool?: boolean
@@ -49,6 +50,7 @@ function world(on: On, options: Options = {}) {
   on('process.run', (_$, e) => {
     shims.push([...e.argv])
     if (e.argv[0] === options.missing) throw new Error('not installed')
+    if (e.argv[0] === options.stub) return { value: { ...RAN_OK, exitCode: 9009, stdout: '', stderr: 'Python was not found; run without arguments to install from the Microsoft Store' } }
     const ran = options.shim ?? { exitCode: 1, stdout: '' }
     return { value: { ...RAN_OK, ...ran } }
   })
@@ -260,6 +262,14 @@ describe('gates', () => {
     const result = JSON.stringify(await $.tool.call({ tool: 'Write', file_path: 'a.txt', content: 'x' }))
     expect(result).toContain('python3 .sentinel-swarm/hook.py exited with status 1: the plugin install is missing')
     expect(result).not.toContain('no implementation for process.run')
+  })
+
+  test('the Windows Store python3 stub does not hide why python failed', async ($, on) => {
+    world(on, { serverDown: true, stub: 'python3', shim: { exitCode: 1, stdout: '', stderr: 'the plugin install is missing\n' } })
+    await start($)
+    const result = JSON.stringify(await $.tool.call({ tool: 'Write', file_path: 'a.txt', content: 'x' }))
+    expect(result).toContain('python .sentinel-swarm/hook.py exited with status 1: the plugin install is missing')
+    expect(result).not.toContain('Python was not found')
   })
 })
 
@@ -1264,6 +1274,7 @@ describe('the panel draws what waits on you', () => {
       launched.push([...e.argv])
       const refused = e.argv.includes('--deny')
       if (refused && e.argv[0] === 'python') throw new Error('not installed')
+      if (refused && e.argv[0] === 'py') return { value: { ...RAN_OK, exitCode: 9009, stdout: '', stderr: 'Python was not found' } }
       const stdout = e.argv[0] === 'claude' ? '[]' : e.argv.includes('permission') ? '{}' : JSON.stringify(snapshot)
       return { value: { ...RAN_OK, exitCode: refused ? 1 : 0, stdout, stderr: refused ? 'cannot answer the permission request: permission request 4 is allowed, not open\n' : '' } }
     })

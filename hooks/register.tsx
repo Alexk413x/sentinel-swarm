@@ -1155,6 +1155,10 @@ async function viaShim($: EngineInterface, s: SentinelSwarmSession, event: strin
         return undefined
       })
     if (ran === undefined) continue
+    if (isStoreStub(ran)) {
+      unstarted = exitText(`${python} ${SHIM}`, ran)
+      continue
+    }
     if (ran.exitCode === 0) return parse(ran.stdout)
     failed ||= exitText(`${python} ${SHIM}`, ran)
   }
@@ -1534,8 +1538,7 @@ async function halt($: EngineInterface, name: HaltCommand, reason: string, repo?
   for (const python of LAUNCH_PYTHONS) {
     const argv = [...python, '-I', '-S', `${$.plugin.root}/mcp/launch/ledger.py`, ...args]
     const ran = await $.process.run(argv, { timeoutMs: HALT_MS }).catch(() => undefined)
-    // The Windows Store's python stub runs and exits without an interpreter.
-    if (ran === undefined || ran.stderr.startsWith('Python was not found')) continue
+    if (ran === undefined || isStoreStub(ran)) continue
     const answer = ran.stdout.trim().split('\n').pop() ?? ''
     if (answer.startsWith('{')) return haltReport(module, answer)
     return `/${name} failed: ${ran.stderr.trim() || `exit status ${ran.exitCode}`}`
@@ -1566,6 +1569,10 @@ async function launch($: EngineInterface, launcher: string, args: readonly strin
       return undefined
     })
     if (ran === undefined) continue
+    if (isStoreStub(ran)) {
+      unstarted = exitText(python.join(' '), ran)
+      continue
+    }
     if (ran.exitCode !== 0) {
       failed ||= exitText(python.join(' '), ran)
       continue
@@ -1573,6 +1580,11 @@ async function launch($: EngineInterface, launcher: string, args: readonly strin
     return ran.stdout
   }
   throw new Error(failed || unstarted)
+}
+
+// The Windows Store's python stub runs and exits without an interpreter.
+function isStoreStub(ran: { stderr: string }): boolean {
+  return ran.stderr.startsWith('Python was not found')
 }
 
 function exitText(command: string, ran: { exitCode: number | null; stderr: string }): string {
