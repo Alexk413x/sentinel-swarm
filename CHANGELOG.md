@@ -2,6 +2,15 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.11.2] — 2026-12-16 — Python errors name the real failure
+
+### Fixed
+
+- When `python3` fails, the error shows its exit status and last stderr line. A missing
+  `python` command no longer replaces it with `Executable not found in $PATH: "python"`.
+- On Windows, the Microsoft Store's Python stub no longer replaces the error from an
+  interpreter that ran.
+
 ## [0.11.1] — 2026-12-15 — the row highlights only its text
 
 ### Fixed
