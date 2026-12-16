@@ -130,7 +130,9 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   then `python .sentinel-swarm/hook.py hook <event>`, which tries the server and then
   runs the hook through `mcp/launch/ledger.py` on the base interpreter. When neither
   answers, a gate denies with "sentinel-swarm cannot check this call: <reason>; run
-  /sentinel-swarm:setup". Each gate also carries a `.catch`
+  /sentinel-swarm:setup". The reason is the exit status and last stderr line of the first
+  interpreter that ran. It is a failed-to-start error only when no interpreter ran, so a
+  missing `python` does not hide why `python3` failed. Each gate also carries a `.catch`
   that denies when the hook throws or outruns its budget. The server's own answer to a
   gating event that crashed is the same deny (see "A broken gating hook denies" below),
   so the mod maps it to `{ deny }` like any other.

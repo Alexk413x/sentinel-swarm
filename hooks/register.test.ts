@@ -15,7 +15,8 @@ const RAN_OK = { stderr: '', isStdoutTruncated: false, isStderrTruncated: false 
 type Options = {
   answers?: Record<string, unknown | ((body: Record<string, unknown>) => unknown)>
   serverDown?: boolean
-  shim?: { exitCode: number; stdout: string }
+  shim?: { exitCode: number; stdout: string; stderr?: string }
+  missing?: string
   send?: (to: string) => SessionSendResult | Promise<SessionSendResult>
   consume?: boolean
   sendAsTool?: boolean
@@ -47,6 +48,7 @@ function world(on: On, options: Options = {}) {
   })
   on('process.run', (_$, e) => {
     shims.push([...e.argv])
+    if (e.argv[0] === options.missing) throw new Error('not installed')
     const ran = options.shim ?? { exitCode: 1, stdout: '' }
     return { value: { ...RAN_OK, ...ran } }
   })
@@ -250,6 +252,14 @@ describe('gates', () => {
     expect(JSON.stringify(result)).toContain('/sentinel-swarm:setup')
     expect(w.writes).toEqual([])
     expect(w.shims.filter(argv => argv[3] === 'pre_write').map(argv => argv[0])).toEqual(['python3', 'python'])
+  })
+
+  test('a missing python does not hide why python3 failed', async ($, on) => {
+    world(on, { serverDown: true, missing: 'python', shim: { exitCode: 1, stdout: '', stderr: 'the plugin install is missing\n' } })
+    await start($)
+    const result = JSON.stringify(await $.tool.call({ tool: 'Write', file_path: 'a.txt', content: 'x' }))
+    expect(result).toContain('python3 .sentinel-swarm/hook.py exited with status 1: the plugin install is missing')
+    expect(result).not.toContain('no implementation for process.run')
   })
 })
 
@@ -1253,6 +1263,7 @@ describe('the panel draws what waits on you', () => {
     on('process.run', (_$, e) => {
       launched.push([...e.argv])
       const refused = e.argv.includes('--deny')
+      if (refused && e.argv[0] === 'python') throw new Error('not installed')
       const stdout = e.argv[0] === 'claude' ? '[]' : e.argv.includes('permission') ? '{}' : JSON.stringify(snapshot)
       return { value: { ...RAN_OK, exitCode: refused ? 1 : 0, stdout, stderr: refused ? 'cannot answer the permission request: permission request 4 is allowed, not open\n' : '' } }
     })

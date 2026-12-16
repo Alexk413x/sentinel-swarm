@@ -1145,19 +1145,20 @@ async function postTo(
 }
 
 async function viaShim($: EngineInterface, s: SentinelSwarmSession, event: string, payload: Record<string, unknown>): Promise<Answer> {
-  let reason = 'no Python interpreter ran the shim'
+  let unstarted = 'no Python interpreter ran the shim'
+  let failed = ''
   for (const python of PYTHONS) {
     const ran = await $.process
       .run([python, SHIM, 'hook', event], { cwd: s.cwd, stdin: JSON.stringify(payload), timeoutMs: SHIM_MS })
       .catch((err: unknown) => {
-        reason = errorText(err)
+        unstarted = errorText(err)
         return undefined
       })
     if (ran === undefined) continue
     if (ran.exitCode === 0) return parse(ran.stdout)
-    reason = `${python} ${SHIM} exited with status ${ran.exitCode}`
+    failed ||= exitText(`${python} ${SHIM}`, ran)
   }
-  throw new Error(reason)
+  throw new Error(failed || unstarted)
 }
 
 async function serverPort($: EngineInterface, cwd: string): Promise<number> {
@@ -1557,20 +1558,26 @@ function haltReport(module: 'pause' | 'stop' | 'resume', answer: string): string
 }
 
 async function launch($: EngineInterface, launcher: string, args: readonly string[]): Promise<string> {
-  let reason = 'no Python interpreter ran the launcher'
+  let unstarted = 'no Python interpreter ran the launcher'
+  let failed = ''
   for (const python of LAUNCH_PYTHONS) {
     const ran = await $.process.run([...python, '-I', '-S', launcher, ...args], { timeoutMs: RUN_MS }).catch((err: unknown) => {
-      reason = err instanceof Error ? err.message : String(err)
+      unstarted = errorText(err)
       return undefined
     })
     if (ran === undefined) continue
     if (ran.exitCode !== 0) {
-      reason = `${python.join(' ')} exited with status ${ran.exitCode}: ${ran.stderr.trim().split('\n').pop() ?? ''}`
+      failed ||= exitText(python.join(' '), ran)
       continue
     }
     return ran.stdout
   }
-  throw new Error(reason)
+  throw new Error(failed || unstarted)
+}
+
+function exitText(command: string, ran: { exitCode: number | null; stderr: string }): string {
+  const detail = ran.stderr.trim().split('\n').pop()
+  return `${command} exited with status ${ran.exitCode}${detail ? `: ${detail}` : ''}`
 }
 
 async function waitingSessions($: EngineInterface): Promise<PanelSessionWait[]> {
