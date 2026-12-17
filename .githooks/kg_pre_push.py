@@ -759,6 +759,15 @@ def acknowledged(stale: list[str]) -> bool:
     return ack.isdigit() and int(ack) == len(stale)
 
 
+def blocks_on(refs: list[tuple[str, str, str, str]]) -> bool:
+    """Stale files block a push to main or master, and only warn on any other branch."""
+    if refs:
+        targets = [remote for _lr, local, remote, _rs in refs if not _is_zero(local)]
+    else:
+        targets = [_git("symbolic-ref", "--quiet", "HEAD").strip()]
+    return any(not t or t in ("refs/heads/main", "refs/heads/master") for t in targets)
+
+
 def main() -> int:
     """Run the check. Returns 1 only for unacknowledged stale mapped files.
 
@@ -819,7 +828,10 @@ def _run() -> int:
     # The repo-wide pass, over every anchored file rather than the change set.
     revs = push_tips(refs) or ["HEAD"]
     split = repo_staleness(graph, root, revs)
-    blocked = bool(split.stale) and not acknowledged(split.stale)
+    unacknowledged = bool(split.stale) and not acknowledged(split.stale)
+    blocked = unacknowledged and blocks_on(refs)
+    if unacknowledged and not blocked:
+        sys.stderr.write("[codebase-kg] Warning only: this push does not target main. Refresh the graph before the work merges.\n")
 
     if any(findings):
         _emit(findings, graph_rel, blocked=blocked)
