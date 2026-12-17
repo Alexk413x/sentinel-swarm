@@ -47,5 +47,8 @@ jobs:
           git checkout -B release
           git rm -r -q .claude AGENTS.md .gitattributes .githooks .github .gitignore evals knowledge plans scripts \
             hooks/register.test.ts mcp/tests mcp/src/swarm_ledger/server.py
-          git commit -q -m "Release build of ${GITHUB_SHA::7}"
-          git push -f origin release
+          tree=$(git write-tree)
+          parent=""
+          if git fetch -q origin +release:refs/remotes/origin/release; then parent="-p origin/release"; fi
+          commit=$(git commit-tree "$tree" $parent -m "Release build of ${GITHUB_SHA::7}")
+          git push origin "$commit:refs/heads/release"
