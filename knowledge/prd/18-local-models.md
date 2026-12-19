@@ -118,21 +118,23 @@ on parent roles can deadlock a run, because a parent waits for its children.
 
 ## Web search
 
-A local role needs web search. `WebSearch` runs on Anthropic's servers, so a local session
-needs a replacement. The provider is not chosen.
+`WebSearch` runs on Anthropic's servers, so a local session uses Exa's hosted MCP server,
+`https://mcp.exa.ai/mcp`, instead.
 
-| Option | Needs | Search queries go to |
-|---|---|---|
-| Exa hosted MCP, keyless (recommended) | Nothing. IPv4 only; the free rate limit is unpublished | Exa |
-| Self-hosted SearXNG | A local install with the `json` format turned on | The engines SearXNG queries |
-| A Claude helper that runs `WebSearch` | Nothing | Anthropic; spends Claude tokens |
-
-The recommended build adds the provider's server to `--mcp-config` for local sessions only
-and allows its search tool for the roles that list `WebSearch`. A setting turns it off.
+- Local sessions get the server in `--mcp-config`, and the roles that list `WebSearch` get
+  `mcp__exa__web_search_exa` in `--allowedTools`. Claude roles keep `WebSearch`.
+- It works with no key. When `EXA_API_KEY` is set, the session sends it as the `x-api-key`
+  header, for the higher limit of an Exa account.
+- The key never goes into a repo file or a command line. A `headersHelper` reads it when the
+  server connects.
+- A setting turns web search off.
 
 On 2026-12-19 a keyless `web_search_exa` call over IPv4 from the development Mac returned
-results. It is not verified from a Claude Code session. Exa's query retention for keyless
-use is not confirmed.
+results. Keyless use needs IPv4. Exa publishes no keyless rate limit, and its query
+retention for keyless use is not confirmed.
+
+Not verified: the call from a Claude Code session, and whether a background session
+receives `EXA_API_KEY`. Stage 2 tests both.
 
 ## Stages
 
