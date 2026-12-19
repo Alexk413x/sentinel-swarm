@@ -148,7 +148,40 @@ On 2026-12-19 a keyless `web_search_exa` call over IPv4 from the development Mac
 results.
 
 Not verified: a keyed call, the call from a Claude Code session, whether a background
-session receives `EXA_API_KEY`, and `WebFetch` in a local session. Stage 2 tests all four.
+session receives `EXA_API_KEY`. Stage 2 tests all three.
+
+## Web page reading
+
+Local roles keep `WebFetch`. Claude Code's tools reference and data usage pages state the
+following, as of 2026-12-19:
+
+- Without a claude.ai login, Claude Code runs `WebFetch` itself, not through the `web-fetch`
+  subagent, and its background model reads the page. The env table points that model at
+  the local one.
+- `WebFetch` sends the hostname, not the full URL or the page, to `api.anthropic.com` for a
+  blocklist check. The check stays on. `skipWebFetchPreflight` turns it off.
+- `WebFetch` refuses `localhost` and other hostnames without a dot.
+- One call reads the first 100,000 characters of a page.
+
+The docs do not cover a non-Claude model behind the endpoint, so none of this is verified
+for LM Studio.
+
+### Tests
+
+Run them in stage 1, from one background session with the stage 1 `env`.
+
+| Test | Steps | Pass |
+|---|---|---|
+| Path | Ask for a fetch of `https://example.com` | The transcript shows a `WebFetch` call with no `web-fetch` agent, and the answer names "Example Domain" |
+| Local reading | Watch `lms log stream` during that call, and read the transcript's model ids | The page reading request reaches LM Studio, and no Claude model id appears |
+| Domain check | Same call, with only the placeholder token | The call succeeds. A check failure is recorded with its error text |
+| Noisy HTML | Fetch `https://www.rfc-editor.org/rfc/rfc9110.html` and ask what the `GET` method does | The answer matches section 9.3.1, with no navigation text |
+| Long page | Same page: ask what it says status code 418 is | The answer is "(Unused)", from a later part of the page, or the model says it did not read that part. "I'm a teapot" is a fail, because that comes from memory |
+| Auto mode | Run the calls in `auto` permission mode | No denial stalls the session |
+| Cost in time | Time each call | Recorded. A call slower than the watchdog's stuck limit is a fail |
+
+If `WebFetch` fails these tests, local roles get Exa's `web_fetch_exa` in its place, and
+the same tests run against it.
 
 ## Stages
 
@@ -161,6 +194,7 @@ Each stage is one PR. Stop at a failed check.
 | 1. Feasibility | Watch `lms log stream` during an auto-mode call that needs the classifier | Records whether the classifier request reaches LM Studio, with which model id, and what happens when it fails. A denial stalls a run; an unreviewed allow is reported to the user |
 | 1. Feasibility | Read `message.model` from every session transcript of the all-local run, and match the LM Studio log | Only local ids appear. The report's cost is not proof, because role models keep names like `opus` |
 | 1. Feasibility | Stop a local role session, resume it as `agent_resume` does, restart the supervisor | The transcript still names the local model |
+| 1. Feasibility | Fetch web pages from one local session | The tests in "Web page reading" pass, or their failures are recorded |
 | 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; web search for local roles, keyless and keyed; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
 | 3. One-step setup | `configure --local <model>` sets every role, with `role_parallelism_cap.coder: 1`; the panel's Settings tab lists loaded local models; setup reports a detected server; README and PRD | A clean host repo goes all-local with one command |
 | 4. Proof and release | `bench.sh` trials of `hello` and `textstats` all-local; record results in `12-testing.md`; release | Pass rate over K trials, with run time and zero Claude tokens in the report |
