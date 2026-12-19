@@ -119,6 +119,10 @@
     `brief_create`'s in its result, that says to add it to `models.<role>` to approve it
     for future runs. The parent passes the warning up to the user.
 - `agent_spawn` passes the brief's model with `--model`.
+- **(needs implementation)** Every role, the Oracle included, can run on a local model
+  when the user picks it. The defaults stay Claude models. When the local endpoint or
+  model is unavailable, the start fails and says how to set it up; no role falls back to a
+  Claude model. The plan is `plans/local-and-external-models.md`.
 - The parent picks the child's model from the child role's list, by the complexity of
   the task, and the brief records the choice. Ideally, work reaches a Coder broken down
   far enough to run on the cheaper model.
