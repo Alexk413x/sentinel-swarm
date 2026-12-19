@@ -1,4 +1,5 @@
 
+- 2026-12-19: The local model build is on hold while LM Studio on the development Mac serves other work.
 - 2026-12-19: Running a whole swarm on local models, to spend no Claude tokens, comes before workers from other agent CLIs.
 - 2026-12-19: When a local endpoint or model is unavailable, the start fails and says how to set it up. A local role never falls back to a Claude model.
 - 2026-12-19: Every role, the Oracle included, can run on a local model when the user picks it. The defaults stay Claude models.

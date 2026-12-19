@@ -1,13 +1,16 @@
-# Run a swarm on local models
+# Local models
 
-Status: build plan. Nothing here is built.
+**(needs implementation)** Nothing here is built.
+
+**On hold since 2026-12-19.** LM Studio on the development Mac serves other work. Do not start
+a build stage, load a model, or send requests to LM Studio until Alex says to.
 
 ## Goal
 
 Run a whole swarm on a local model, so a run spends no Claude tokens. Any role can also stay
 on Claude, so mixed runs work. Saving Claude tokens matters most.
 
-Out of scope for this build: other agent CLIs (see [other-platforms.md](other-platforms.md)),
+Out of scope for this build: other agent CLIs (see [../../plans/other-platforms.md](../../plans/other-platforms.md)),
 endpoints on another host, and endpoints that need a real token.
 
 ## Decisions
@@ -76,9 +79,39 @@ names the fix, such as `lms server start` or `lms load <model> --context-length 
 ledger does not start the server or load a model. `_resume_options` and `_oracle_options`
 today drop all flags on an error; for a local model they refuse the resume instead.
 
-A role file's `model:` line keeps a name Claude Code resolves. `configure` writes
-`models[0]` into the Oracle role file today, so stage 2 stops it from writing an
-`lmstudio:` name there.
+### Model choice
+
+- The Oracle starts on its role file's `model`, over `models.oracle`. A local first entry of
+  `models.oracle` wins over the role file instead. The role file keeps a name Claude Code
+  resolves, so `configure` never writes an `lmstudio:` name there.
+- A parent picks a child's model from the child role's list by difficulty. A list that mixes
+  local and Claude models can spend Claude tokens, so `configure --local` replaces every
+  list with the local model alone.
+- One run uses one local model. A second one needs its own memory, and LM Studio swaps or
+  refuses it.
+
+### Environment a session inherits
+
+`sessions.child_env` passes `ANTHROPIC_*` variables to every child. A launch from a shell or
+session that points at LM Studio would send the Claude roles there too. When the inherited
+`ANTHROPIC_BASE_URL` is a local provider's, the ledger removes it and the related model and
+token variables before it starts a session.
+
+### While a run is live
+
+- A start check covers only starts. The watchdog also checks each provider in use. When the
+  server is down, the model is unloaded, or its loaded context shrinks, it pauses the run
+  with the fix and resumes no local session.
+- LM Studio unloads a model it loaded on demand after an idle TTL, and the next request
+  reloads it with default settings. The start check requires a model loaded with no TTL.
+- The watchdog's context check treats an unknown model as a 1M window, so it never fires for
+  a local model. It takes the window from the provider instead.
+
+### Cost and display
+
+`pricing._rates` and the run panel match a family word anywhere in a model name. A local
+model named like `...-opus-...` would be priced and shown as Claude. A model with a provider
+prefix, or its transcript id, costs 0 and shows its own name.
 
 To limit the queue on one model server, use the existing `role_parallelism_cap.coder`. A cap
 on parent roles can deadlock a run, because a parent waits for its children.
@@ -95,7 +128,7 @@ Each stage is one PR. Stop at a failed check.
 | 1. Feasibility | Read `message.model` from every session transcript of the all-local run, and match the LM Studio log | Only local ids appear. The report's cost is not proof, because role models keep names like `opus` |
 | 1. Feasibility | Stop a local role session, resume it as `agent_resume` does, restart the supervisor | The transcript still names the local model |
 | 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
-| 3. One-step setup | `configure --local <model>` sets every role; the panel's Settings tab lists loaded local models; setup reports a detected server; README and PRD | A clean host repo goes all-local with one command |
+| 3. One-step setup | `configure --local <model>` sets every role, with `role_parallelism_cap.coder: 1`; the panel's Settings tab lists loaded local models; setup reports a detected server; README and PRD | A clean host repo goes all-local with one command |
 | 4. Proof and release | `bench.sh` trials of `hello` and `textstats` all-local; record results in `12-testing.md`; release | Pass rate over K trials, with run time and zero Claude tokens in the report |
 
 Stage 1 answers whether a local model can follow the swarm's protocol in every role. If only
@@ -103,11 +136,18 @@ the coordinating roles fail, ship local Coders and keep those roles on Claude un
 passes.
 
 Files: `agentfiles.py`, `settings.py`, `ledger.py`, `watchdog.py`, `launch.py`,
-`configure.py`, `pricing.py`, `hooks/register.tsx`, `hooks/panel.ts`, and PRD 01, 05, 10,
+`configure.py`, `pricing.py`, `sessions.py`, `hooks/register.tsx`, `hooks/panel.ts`, and PRD 01, 05, 10,
 11 and 13.
 
 ## Risks
 
+- LM Studio may serve other work. A swarm competes with it, so a shared server needs low
+  `parallelism_cap` values.
+- `WebSearch` runs on Anthropic's servers, so a local role that lists it cannot use it.
+- The session that runs `/sentinel-swarm:run` spends Claude tokens when it is a Claude
+  session. `ledger.py launch` from a terminal does not.
+- With a 32 GB model loaded on a 64 GB Mac, memory admission can queue spawns. Stage 1
+  records the free memory and the queue.
 - One model serves every session. LM Studio runs 4 requests at once, so an all-local run is
   slower, and the watchdog's stuck limit can fire on a queued session.
 - A local session has no claude.ai login, so the advisor and connectors are off. Oracle
