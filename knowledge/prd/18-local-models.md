@@ -175,7 +175,7 @@ Run them in stage 1, from one background session with the stage 1 `env`.
 | Path | Ask for a fetch of `https://example.com` | The transcript shows a `WebFetch` call with no `web-fetch` agent, and the answer names "Example Domain" |
 | Local reading | Watch `lms log stream` during that call, and read the transcript's model ids | The page reading request reaches LM Studio, and no Claude model id appears |
 | Domain check | Same call, with only the placeholder token | The call succeeds. A check failure is recorded with its error text |
-| Noisy HTML | Fetch `https://www.rfc-editor.org/rfc/rfc9110.html` and ask what the `GET` method does | The answer matches section 9.3.1, with no navigation text |
+| Noisy HTML | Fetch `https://www.rfc-editor.org/rfc/rfc9110.html` and ask for the first sentence of the abstract | The answer quotes that sentence, with no navigation text |
 | Long page | Same page: ask what it says status code 418 is | The answer is "(Unused)", from a later part of the page, or the model says it did not read that part. "I'm a teapot" is a fail, because that comes from memory |
 | Auto mode | Run the calls in `auto` permission mode | No denial stalls the session |
 | Cost in time | Time each call | Recorded. A call slower than the watchdog's stuck limit is a fail |
