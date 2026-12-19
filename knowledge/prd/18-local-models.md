@@ -116,6 +116,24 @@ prefix, or its transcript id, costs 0 and shows its own name.
 To limit the queue on one model server, use the existing `role_parallelism_cap.coder`. A cap
 on parent roles can deadlock a run, because a parent waits for its children.
 
+## Web search
+
+A local role needs web search. `WebSearch` runs on Anthropic's servers, so a local session
+needs a replacement. The provider is not chosen.
+
+| Option | Needs | Search queries go to |
+|---|---|---|
+| Exa hosted MCP, keyless (recommended) | Nothing. IPv4 only; the free rate limit is unpublished | Exa |
+| Self-hosted SearXNG | A local install with the `json` format turned on | The engines SearXNG queries |
+| A Claude helper that runs `WebSearch` | Nothing | Anthropic; spends Claude tokens |
+
+The recommended build adds the provider's server to `--mcp-config` for local sessions only
+and allows its search tool for the roles that list `WebSearch`. A setting turns it off.
+
+On 2026-12-19 a keyless `web_search_exa` call over IPv4 from the development Mac returned
+results. It is not verified from a Claude Code session. Exa's query retention for keyless
+use is not confirmed.
+
 ## Stages
 
 Each stage is one PR. Stop at a failed check.
@@ -127,7 +145,7 @@ Each stage is one PR. Stop at a failed check.
 | 1. Feasibility | Watch `lms log stream` during an auto-mode call that needs the classifier | Records whether the classifier request reaches LM Studio, with which model id, and what happens when it fails. A denial stalls a run; an unreviewed allow is reported to the user |
 | 1. Feasibility | Read `message.model` from every session transcript of the all-local run, and match the LM Studio log | Only local ids appear. The report's cost is not proof, because role models keep names like `opus` |
 | 1. Feasibility | Stop a local role session, resume it as `agent_resume` does, restart the supervisor | The transcript still names the local model |
-| 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
+| 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; web search for local roles; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
 | 3. One-step setup | `configure --local <model>` sets every role, with `role_parallelism_cap.coder: 1`; the panel's Settings tab lists loaded local models; setup reports a detected server; README and PRD | A clean host repo goes all-local with one command |
 | 4. Proof and release | `bench.sh` trials of `hello` and `textstats` all-local; record results in `12-testing.md`; release | Pass rate over K trials, with run time and zero Claude tokens in the report |
 
@@ -143,9 +161,8 @@ Files: `agentfiles.py`, `settings.py`, `ledger.py`, `watchdog.py`, `launch.py`,
 
 - LM Studio may serve other work. A swarm competes with it, so a shared server needs low
   `parallelism_cap` values.
-- `WebSearch` runs on Anthropic's servers, so a local role that lists it cannot use it.
 - The session that runs `/sentinel-swarm:run` spends Claude tokens when it is a Claude
-  session. `ledger.py launch` from a terminal does not.
+  session. This is accepted. `ledger.py launch` from a terminal avoids it.
 - With a 32 GB model loaded on a 64 GB Mac, memory admission can queue spawns. Stage 1
   records the free memory and the queue.
 - One model serves every session. LM Studio runs 4 requests at once, so an all-local run is
