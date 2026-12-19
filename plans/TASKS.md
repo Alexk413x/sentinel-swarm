@@ -4,4 +4,10 @@
 
 ## Planned
 
+- Local models stage 1, feasibility (`plans/local-and-external-models.md`). Check: an all-local `hello` run finishes, a session past its window compacts or errors, and a resumed session keeps the local model.
+- Local models stage 2, core support. Check: unit tests for provider parsing, start checks, no-fallback resume and zero cost; all local checks pass.
+- Local models stage 3, one-step setup. Check: a clean host repo goes all-local with one command.
+- Local models stage 4, benchmark and release. Check: all-local `hello` and `textstats` pass rates recorded in `12-testing.md`, and the live version verified.
+- Fix two project-instruction drifts: `AGENTS.md` has a "Task state" section that `.claude/CLAUDE.md` lacks, and both say the release workflow force-pushes. Check: the two files are identical and match `release.yml`.
+
 ## Done

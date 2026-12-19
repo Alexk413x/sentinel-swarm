@@ -1,5 +1,7 @@
 # Open items
 
+- **Local models.** Not built: a role cannot run on a local model. See "Models" in
+  [01-roles.md](01-roles.md) and `plans/local-and-external-models.md`.
 - **Mod tests on Linux.** `hooks/register.test.ts` builds Windows-style host paths, so 15 of
   its 18 tests fail on Ubuntu and CI skips `claude plugin test .`. Make the paths
   platform-neutral, then add the command to the `validate` job in `ci.yml`.

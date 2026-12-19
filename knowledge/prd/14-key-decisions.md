@@ -1,4 +1,7 @@
 
+- 2026-12-19: Running a whole swarm on local models, to spend no Claude tokens, comes before workers from other agent CLIs.
+- 2026-12-19: When a local endpoint or model is unavailable, the start fails and says how to set it up. A local role never falls back to a Claude model.
+- 2026-12-19: Every role, the Oracle included, can run on a local model when the user picks it. The defaults stay Claude models.
 - 2026-12-14: Setup runs again by itself after a plugin update, at the next launch or resume.
 - 2026-12-14: The run panel has a Settings tab for role models, effort, and the session cap. It edits the settings file in place and stops an idle ledger server so the next run reads it.
 - 2026-12-14: The mod draws its own swarm row with pause, stop, and resume, and an agent halts the run only when the user asks it to. The swarm features of the-index move into sentinel-swarm; the-index drops them after the new ones work.
