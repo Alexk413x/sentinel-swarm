@@ -11,3 +11,5 @@
 - Fix two project-instruction drifts: `AGENTS.md` has a "Task state" section that `.claude/CLAUDE.md` lacks, and both say the release workflow force-pushes. Check: the two files are identical and match `release.yml`.
 
 ## Done
+
+- 2026-12-19 10:28 Local models build plan: PR #51. Evidence: pytest 2149 passed, pyright, ruff, plugin test and validate clean, `kg_validate` ok.
