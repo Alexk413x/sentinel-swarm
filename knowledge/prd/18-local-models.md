@@ -123,18 +123,32 @@ on parent roles can deadlock a run, because a parent waits for its children.
 
 - Local sessions get the server in `--mcp-config`, and the roles that list `WebSearch` get
   `mcp__exa__web_search_exa` in `--allowedTools`. Claude roles keep `WebSearch`.
-- It works with no key. When `EXA_API_KEY` is set, the session sends it as the `x-api-key`
-  header, for the higher limit of an Exa account.
+- Both ways of connecting are supported: keyless, and with the API key of an Exa account.
+  A free account is enough. When `EXA_API_KEY` is set, the session sends it as the
+  `x-api-key` header. When it is not set, the session connects without a key.
 - The key never goes into a repo file or a command line. A `headersHelper` reads it when the
   server connects.
+- Setup says which of the two is in use and how to get a free key. It checks only that the
+  variable is set, and never prints its value.
+- An error from Exa reaches the role as a tool error. The session does not switch between
+  keyless and keyed.
 - A setting turns web search off.
 
-On 2026-12-19 a keyless `web_search_exa` call over IPv4 from the development Mac returned
-results. Keyless use needs IPv4. Exa publishes no keyless rate limit, and its query
-retention for keyless use is not confirmed.
+| | Keyless | With a key |
+|---|---|---|
+| Rate limit | Not published; 429 over the limit | 10 searches a second on the free plan, 25 or more on pay-as-you-go; 429 over the limit |
+| Cost | Free | From the account's credits. The free plan gives $10 each month, and unused credit does not carry over |
+| Network | Direct IPv4 only, otherwise 403 | No such limit stated |
+| Out of credits | Does not apply | 402 |
 
-Not verified: the call from a Claude Code session, and whether a background session
-receives `EXA_API_KEY`. Stage 2 tests both.
+The figures are from Exa's MCP, pricing, and rate limit pages on 2026-12-19. The pages
+state no query retention for keyless, free, or pay-as-you-go use.
+
+On 2026-12-19 a keyless `web_search_exa` call over IPv4 from the development Mac returned
+results.
+
+Not verified: a keyed call, the call from a Claude Code session, whether a background
+session receives `EXA_API_KEY`, and `WebFetch` in a local session. Stage 2 tests all four.
 
 ## Stages
 
@@ -147,7 +161,7 @@ Each stage is one PR. Stop at a failed check.
 | 1. Feasibility | Watch `lms log stream` during an auto-mode call that needs the classifier | Records whether the classifier request reaches LM Studio, with which model id, and what happens when it fails. A denial stalls a run; an unreviewed allow is reported to the user |
 | 1. Feasibility | Read `message.model` from every session transcript of the all-local run, and match the LM Studio log | Only local ids appear. The report's cost is not proof, because role models keep names like `opus` |
 | 1. Feasibility | Stop a local role session, resume it as `agent_resume` does, restart the supervisor | The transcript still names the local model |
-| 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; web search for local roles; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
+| 2. Core | Provider parsing; `MODEL_NAME` accepts `provider:org/model`; `env` in `session_options`; web search for local roles, keyless and keyed; start checks; no fallback on resume; local responses cost 0 | Unit tests for each; the four `mcp/` checks, `claude plugin test .` and `validate` pass |
 | 3. One-step setup | `configure --local <model>` sets every role, with `role_parallelism_cap.coder: 1`; the panel's Settings tab lists loaded local models; setup reports a detected server; README and PRD | A clean host repo goes all-local with one command |
 | 4. Proof and release | `bench.sh` trials of `hello` and `textstats` all-local; record results in `12-testing.md`; release | Pass rate over K trials, with run time and zero Claude tokens in the report |
 
