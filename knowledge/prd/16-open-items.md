@@ -77,9 +77,6 @@
   install and on a version change, and `swarm_control` stopping a paused run with no
   sessions. A live run must still show a halt with working sessions and the Tasks tab
   listing real task lists. The desktop app is untried.
-- **Panel snapshot load.** Every session of a set-up repo reads the full `GET /panel`
-  snapshot every 15 seconds while the server answers, task lists included. A query flag
-  that reads task lists only for the Tasks tab would cut most of it.
 - **Session-start Python process on Windows.** The row's first read and the automatic
   setup can start Python at session start. Whether that shows a console window on Windows
   is unchecked.
@@ -87,10 +84,6 @@
   other plugin drops its `⌬ SWARM` segment, its status poll, and its Task List grouping.
   Until then both rows show. `swarm_status` and `open_panel` stay while a released
   the-index calls them.
-- **Role sessions start 16 s slowly.** No role file lists `open_panel` or `swarm_status`,
-  so each `$.tool.register` of those waits 8 s for the tool to appear before it resolves.
-  Seen in `claude -p --agent` debug logs on Claude Code 2.1.347. A fix is to skip or not
-  await those two in a role session.
 - **Sessions the user closes by hand.** While a run is active, the watchdog and the
   wake-up paths restart a closed session, so only `pause` or `stop` halts a run. A
   proposal, not built: treat several sessions closed at once as the user taking over, and
@@ -114,10 +107,19 @@
 - **Config retry, live.** No live run has shown the retry riding out a truncated
   `~/.claude.json`, or the mod's `session.send` refusal text for one; the mod matches
   "JSON Parse error" and "`.claude.json` is corrupted".
-- **A wake-up during a deliberate park.** A wake-up sent while a park is claimed stays
-  owed, and `resume_parked` carries it. A wake-up sent between a session's stop and the
-  next sessions listing can still be lost. The `wake_unsent` finding reports it after
-  `unsent_wakeup_minutes`.
+- **Ledger-written wake texts, live.** The Oracle may send a waiting agent that is not its
+  child only a text the ledger recorded for that agent (see "Ledger-written wake texts" in
+  [05-sessions.md](05-sessions.md)). Unit-tested only: no run has shown an Oracle send a
+  recorded text, or a Manager or Lead follow a relayed instruction. Three gaps stay: a
+  recorded text never expires, so the Oracle can resend an old one; a `stuck`, `blocked`,
+  or `stalled` call to a target the Oracle also owes settles those debts without their
+  pointers; and `hook_unreachable` for an agent whose parent ended gives the Oracle the
+  advice for its own session.
+- **A wake-up to a stopped session, live.** The ledger owes again a wake-up sent to a
+  session it later finds gone (see "Parked agents" in [05-sessions.md](05-sessions.md)).
+  Unit-tested only: no run has shown whether Claude Code reports a send to a stopped
+  session as delivered. Two cases stay lost: a send recorded before the session's last
+  hook, and a send to a stopped Oracle, which no parking pass checks.
 - **The npm launcher on Windows.** The ledger looks for
   `node_modules/@anthropic-ai/claude-code/bin/claude.exe` beside a `claude.cmd` shim. No
   npm install has been checked for that layout; the plain-text rewrite covers the case
@@ -145,10 +147,6 @@
   marks the request `withdrawn`.
 - **Other platforms.** An exploration of running a Coder on a non-Claude CLI through
   ide-agent-tabs, not a build. The plan is `plans/other-platforms.md`.
-- **The Oracle's wake of a waiting agent.** `pre_send_message` lets the Oracle wake any
-  live agent of its run that is not working, because its Stop hook names such agents.
-  The text of that `SendMessage` is not checked, so it can carry direction past a
-  Manager.
 
 ## Proposals not built
 

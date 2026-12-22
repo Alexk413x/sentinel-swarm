@@ -25,6 +25,7 @@ import {
   liveAgents,
   rowState,
   todoCards,
+  todosUnread,
   mark,
   markdown,
   openHint,
@@ -318,30 +319,33 @@ export const register: Register = on => {
       },
       isDeferred: false,
     })
-    await $.tool.register({
-      name: 'open_panel',
-      description:
-        "Opens the sentinel-swarm side panel, which shows a repo's swarm runs, past and active, with each run's agents as a " +
-        'tree (Oracle, Managers, Leads, Coders), their status, and the phases, modules, and files they work on. With no ' +
-        'active run it shows how to start one. Call it when the user asks to see the swarm, its agents, its past runs, or ' +
-        "the run's hierarchy. Pass repo to read another repo; leave it out to keep the repo the panel already reads, or " +
-        'the session folder.',
-      inputSchema: REPO_INPUT,
-      isDeferred: true,
-    })
-    await $.tool.register({
-      name: 'swarm_status',
-      description:
-        'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string, ' +
-        '"tasks": {"open": number, "done": number} | null, "agents": [{"session_id": string, "name": string, "role": string, ' +
-        '"run_id": number, "ended": boolean}]}. running is true while the ledger server of the repo answers. tasks counts the ' +
-        'phases, modules, and files of the ledger in active runs, each once: done are those with status done, open are the rest. ' +
-        'agents lists every started agent of the active runs, ended ones included; session_id is the Claude Code session id ' +
-        'of the agent, which names its task list folder under ~/.claude/tasks. With no active run, tasks is null and agents is ' +
-        'empty; tasks is also null when the ledger snapshot cannot be read. Leave repo out for the session folder.',
-      inputSchema: REPO_INPUT,
-      isDeferred: true,
-    })
+    // A role's `tools` allowlist omits these two, and registering a tool it cannot see blocks for 8 s.
+    if ((await active($)) === null) {
+      await $.tool.register({
+        name: 'open_panel',
+        description:
+          "Opens the sentinel-swarm side panel, which shows a repo's swarm runs, past and active, with each run's agents as a " +
+          'tree (Oracle, Managers, Leads, Coders), their status, and the phases, modules, and files they work on. With no ' +
+          'active run it shows how to start one. Call it when the user asks to see the swarm, its agents, its past runs, or ' +
+          "the run's hierarchy. Pass repo to read another repo; leave it out to keep the repo the panel already reads, or " +
+          'the session folder.',
+        inputSchema: REPO_INPUT,
+        isDeferred: true,
+      })
+      await $.tool.register({
+        name: 'swarm_status',
+        description:
+          'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string, ' +
+          '"tasks": {"open": number, "done": number} | null, "agents": [{"session_id": string, "name": string, "role": string, ' +
+          '"run_id": number, "ended": boolean}]}. running is true while the ledger server of the repo answers. tasks counts the ' +
+          'phases, modules, and files of the ledger in active runs, each once: done are those with status done, open are the rest. ' +
+          'agents lists every started agent of the active runs, ended ones included; session_id is the Claude Code session id ' +
+          'of the agent, which names its task list folder under ~/.claude/tasks. With no active run, tasks is null and agents is ' +
+          'empty; tasks is also null when the ledger snapshot cannot be read. Leave repo out for the session folder.',
+        inputSchema: REPO_INPUT,
+        isDeferred: true,
+      })
+    }
     void autoSetup($).catch(err => $.ui.log(`sentinel-swarm: setup did not run: ${errorText(err)}`, { to: 'debug' }))
     void pollRow($).catch(() => undefined)
     $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
@@ -402,7 +406,7 @@ export const register: Register = on => {
   on('tool.call', { tool: STATUS_TOOL }, async ($, e) => {
     const repo = (typeof e.repo === 'string' && e.repo.trim()) || (await $.session.cwd())
     if (!(await isRunning($, repo))) return { result: JSON.stringify({ running: false, repo, tasks: null, agents: [] }) }
-    const snapshot = await fetchSnapshot($, repo, { waiting: [], detail: '', brief: '' }).catch(() => null)
+    const snapshot = await fetchSnapshot($, repo, { waiting: [], detail: '', brief: '', todos: false }).catch(() => null)
     const summary = snapshot === null ? { tasks: null, agents: [] } : swarmSummary(snapshot.runs)
     return { result: JSON.stringify({ running: true, repo, ...summary }) }
   }).catch((_$, _e, next) => ({ result: `The swarm status is unknown: ${errorText(next.error)}` }))
@@ -869,6 +873,7 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
+                  if (item.id === 'tasks') await refresh($, true)
                 })
               }
             >
@@ -941,7 +946,11 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {header}
-          {listed.length === 0 && <Text dimColor>No agent task lists.</Text>}
+          {listed.length === 0 && (
+            <Text dimColor>
+              {snapshot === null || todosUnread(runs) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
+            </Text>
+          )}
           {listed.map(({ run, cards }) => (
             <Box key={`todo-run:${run}`} flexDirection="column">
               <Text dimColor bold>
@@ -1074,7 +1083,7 @@ async function adopt(
 async function active($: EngineInterface): Promise<SentinelSwarmSession | null> {
   if (session === undefined) {
     const held = await $.state.get(sessionRef).catch(() => undefined)
-    session = held?.value ?? null
+    if (session === undefined) session = held?.value ?? null
   }
   return session
 }
@@ -1377,6 +1386,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       waiting: sessions.flatMap(wait => [wait.sessionId, ...(wait.name ? [wait.name] : [])]),
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
+      todos: (await read($, panelTab)) === 'tasks',
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),
@@ -1424,7 +1434,7 @@ async function readRow($: EngineInterface): Promise<void> {
     if (held.phase !== next.phase || held.open !== next.open) await update($, swarmRow, row => ({ ...row, ...next }))
   }
   if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0 })
-  const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '' })
+  const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
 }
 

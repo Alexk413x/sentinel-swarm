@@ -255,7 +255,10 @@ def test_a_running_agent_with_no_activity_is_stuck(
 
     assert _kinds(findings) == [("quiet", "stuck"), ("silent", "stuck")]
     assert "no activity for 20 minutes" in findings[0].detail
-    assert 'SendMessage(to="host-r1-quiet")' in findings[0].next_step
+    assert (
+        'SendMessage(to="host-r1-quiet", message="Wake-up from the ledger: you have shown no '
+        "activity"
+    ) in findings[0].next_step
     assert "agent_resume refuses a running session" in findings[0].next_step
     assert _kinds(_scan(ledger, claude, now, stuck_minutes=30)) == []
 
@@ -372,7 +375,10 @@ def test_a_blocked_session_with_no_request_goes_to_its_parent_once_quiet(
         "its session host-r1-coder-1 ended its turn blocked on its work, with no permission "
         "prompt or tool request pending, and has shown no activity for 20 minutes"
     )
-    assert findings[0].next_step.startswith('Wake lead-1 (SendMessage(to="host-r1-lead-1")')
+    assert findings[0].next_step.startswith(
+        'Wake lead-1 (SendMessage(to="host-r1-lead-1", message="Wake-up from the ledger: your '
+        "agent coder-1 is blocked"
+    )
     assert "blocked" not in watchdog.USER_KINDS
     assert _scan(ledger, claude, now, stuck_minutes=30) == []
 
@@ -724,7 +730,9 @@ def test_live_sessions_that_all_sit_idle_with_pending_work_are_stalled(
 
     assert _kinds(findings) == [("oracle", "stalled")]
     assert findings[0].detail.startswith("no agent of the run has worked for 2 minutes")
-    assert 'SendMessage(to="host-r1-lead-1")' in findings[0].next_step
+    assert (
+        'SendMessage(to="host-r1-lead-1", message="Wake-up from the ledger: you have 1 unread'
+    ) in findings[0].next_step
 
     assert _scan(ledger, claude, now + timedelta(minutes=1)) == []
     fresh = (later - timedelta(seconds=30)).timestamp()

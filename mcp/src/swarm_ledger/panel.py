@@ -308,6 +308,7 @@ def snapshot(
     waiting: frozenset[str] = frozenset(),
     detail: str | None = None,
     brief: str | None = None,
+    todos: bool = False,
 ) -> dict:
     rows = conn.execute(
         "SELECT * FROM runs WHERE ? IS NULL OR run_id = ? ORDER BY run_id DESC",
@@ -323,7 +324,8 @@ def snapshot(
                 waiting,
                 detail,
                 brief,
-                todos=run["ended_at"] is None or run["run_id"] == newest,
+                todos=todos,
+                read_todos=run["ended_at"] is None or run["run_id"] == newest,
             )
             for run in rows
         ]
@@ -338,6 +340,7 @@ def _run_snapshot(
     detail: str | None,
     brief: str | None,
     todos: bool,
+    read_todos: bool,
 ) -> dict:
     run_id = run["run_id"]
     started = parse_stamp(run["started_at"])
@@ -400,7 +403,11 @@ def _run_snapshot(
             "unread": unread.get(agent["name"], 0),
             "task": own_task,
             "tasks": unowned,
-            "todos": agent_todos(agent["agent_id"]) if todos and not is_queued else [],
+            "todos": None
+            if not todos
+            else agent_todos(agent["agent_id"])
+            if read_todos and not is_queued
+            else [],
             "request": transcript.pending_request(path) if asks else None,
             "recent": transcript.recent_activity(path) if agent["agent_id"] == detail else None,
             "children": [],
@@ -556,6 +563,7 @@ def document(
     waiting: frozenset[str] = frozenset(),
     detail: str | None = None,
     brief: str | None = None,
+    todos: bool = False,
 ) -> dict:
     path = ledger_path(repo_root)
     base = {"repo": str(repo_root), "generated_at": stamp(utcnow())}
@@ -570,7 +578,7 @@ def document(
             error = str(exc)
             continue
         try:
-            return {**base, **snapshot(conn, sessions, run_id, waiting, detail, brief)}
+            return {**base, **snapshot(conn, sessions, run_id, waiting, detail, brief, todos)}
         except sqlite3.Error as exc:
             error = str(exc)
         finally:
@@ -613,6 +621,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="a task id (such as file_id:12) whose brief to carry; the others carry has_brief only",
     )
+    parser.add_argument(
+        "--todos",
+        action="store_true",
+        help="carry each agent's Claude task list; else todos is null",
+    )
     args = parser.parse_args(argv)
     doc = document(
         (args.repo or Path.cwd()).resolve(),
@@ -620,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
         waiting=frozenset(args.waiting),
         detail=args.detail,
         brief=args.brief,
+        todos=args.todos,
     )
     sys.stdout.write(json.dumps(doc))
     return 0

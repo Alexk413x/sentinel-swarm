@@ -489,6 +489,15 @@ CREATE TABLE IF NOT EXISTS agent_events (
     at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+-- The messages the ledger wrote for a session the Oracle may message only with them.
+CREATE TABLE IF NOT EXISTS wake_texts (
+    wake_text_id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES runs (run_id) ON DELETE RESTRICT,
+    session_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    UNIQUE (run_id, session_name, text)
+);
+
 CREATE TABLE IF NOT EXISTS wakeups (
     wakeup_id INTEGER PRIMARY KEY,
     run_id INTEGER REFERENCES runs (run_id) ON DELETE RESTRICT,
@@ -499,7 +508,8 @@ CREATE TABLE IF NOT EXISTS wakeups (
     reason TEXT NOT NULL,
     pointer TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    sent_at TEXT
+    sent_at TEXT,
+    paid_by_send INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_wakeups_owed

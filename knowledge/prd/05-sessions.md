@@ -348,9 +348,14 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   wake-ups across levels, such as `cr_open` to a file's Coder, `cr_verify` by the
   nearest live ancestor, issue escalations, and disputes. The Oracle may also wake any
   live agent of the run that is not working, because its Stop hook names such agents
-  when the run stalls. The text of a `SendMessage` is not checked. The hook reads the
-  caller's row, and so its parent, from the ledger on every call; nothing about the
-  relation is cached at spawn, so a re-pointed child reaches its new parent at once.
+  when the run stalls. Such a send, to an agent that is not the Oracle's child and that
+  the Oracle owes no wake-up, carries only a message the ledger wrote for that agent.
+  The gate compares `message`, after it trims surrounding whitespace, with the texts
+  recorded for that session name in the run (table `wake_texts`), and accepts an exact
+  match only. See "Ledger-written wake texts" below. The text of any other
+  `SendMessage` is not checked. The hook reads the caller's row, and so its parent,
+  from the ledger on every call; nothing about the relation is cached at spawn, so a
+  re-pointed child reaches its new parent at once.
 - A change request is not direction: `cr_open` from a Manager or the Oracle routes to
   the file's live Coder, and owes it the wake-up.
 - `message_inbox()` returns `messages` and `remaining`. It takes the caller's unread
@@ -383,6 +388,34 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   the ledger checks the recipient, and the mod delivers the wake-up by session id at
   delivery time, so it reaches the live session even after a resume moved it to a new
   id. The role templates say so.
+
+### Ledger-written wake texts
+
+- Every wake call that the Oracle's Stop hook, a watchdog step, or an `agent_resume`
+  refusal names carries a message that starts "Wake-up from the ledger:", says what
+  waits, and names the tool to call: the handoff, change request, or issue id, the file
+  path, `agent_spawn(child_name=...)`, or the owed wake-up's pointer. Where nothing
+  more specific exists it says "call message_inbox, then continue the work that waits
+  on you." The ledger records each text for its target when it names the call.
+- A recorded text holds only ids, paths, ledger names, and tool names. A wake-up's
+  pointer is used only for the reasons whose pointer holds to that rule, listed in
+  `wake.py`. A `file_wait` pointer quotes the waiter's reason, and the Driver's
+  pointers quote its own words, so neither is used. A path is the string a Lead or
+  Manager claimed.
+- A target the Oracle owes a wake-up takes any text, and one send settles every
+  wake-up the Oracle owes it. A `wake_unsent` call therefore carries the pointers of
+  all of them, under the same rule about which pointers it uses.
+- When the target works and is not the Oracle's child, the gate refuses any send to
+  it. The step then names the call to its nearest ancestor that passes, with a text
+  that says what to tell the target.
+- The denial names the recorded calls for the target, and the nearest live child of the
+  Oracle above it, which takes direction through `message_post`. With no live agent
+  there, it says to brief and spawn a Manager under the ended Manager's name. When an
+  agent between that live agent and the target has ended, the denial says to ask it
+  to brief and spawn a replacement under the ended name, because it may not post to
+  the target itself.
+- `agent_resume` on a running agent that is `working` and is not the Oracle's child
+  names no call: it says no wake-up is needed.
 
 ### Session names and SendMessage
 
@@ -647,6 +680,17 @@ than keep an alias.
 - A wake-up owed to an agent whose park is claimed (`parked_at` set) while its session still
   runs is not sent: the session is about to be stopped, so the wake-up stays owed and the
   resume of the parked agent carries it.
+- A send can also reach a session that stopped before the listing showed it. The ledger
+  cannot see that at send time. When it later finds the session gone, it owes again each
+  wake-up that `post_any` or `wake_sent` marked sent after the agent's last heartbeat,
+  and records a `wake_reowed` event. A completed tool call (`post_any`, `post_activity`),
+  `stop`, and `session_end` set the heartbeat, and no other hook does, so a wake-up sent
+  before the last of them counts as received.
+  It checks this for a Manager, Lead, or Coder in each pass that finds its session not
+  running, and for any role inside a resume. A `sent_at` set without a send, such as a
+  cancelled or superseded wake-up, stays. One send is owed again at most once. An agent
+  that handled a wake-up and completed no tool call before its session died is resumed
+  with it again, and so is one whose whole turn ended before the send was recorded.
 - A resume fits when free memory, less the memory reserved for sessions still starting,
   minus the role's estimate stays at or above `memory.headroom_mb`. Unknown free memory
   fits. No other condition lets a resume through, and a run whose every session is
