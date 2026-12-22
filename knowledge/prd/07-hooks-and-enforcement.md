@@ -280,8 +280,8 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   reason. Within the run, it allows the caller's parent, children, and siblings, a
   session the caller owes an unsent wake-up, and, for the Oracle, any live agent that
   is not working; it denies any other target and lists the allowed ones. An Oracle send
-  to an agent that only the last rule allows is denied unless `message` is the ledger's
-  wake text, and the denial gives that call. See
+  to an agent that only the last rule allows is denied unless `message` is one the
+  ledger wrote for that agent, and the denial names the recorded calls. See
   "Messages" in [05-sessions.md](05-sessions.md). A caller the registry does not know,
   or one with no run yet, passes. While the run is paused, it denies every send.
 - `pre_skill`: a mod gate on the `Skill` tool that applies to the Driver role only.
@@ -464,7 +464,7 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
 | The Oracle never grants itself a write or shell override | `override_grant` refuses a `target_agent_name` that names the Oracle |
 | Look in the graph before writing | codebase-kg's own search gate hook |
 | A message goes to an agent of the run | `message_post`; `pre_send_message` for `SendMessage` itself |
-| A Manager directs a Coder only through its Lead, and the Oracle a Lead or Coder only through its Manager | `message_post` allows only the caller's parent, children, and siblings; `pre_send_message` allows those, owed wake-ups, and the Oracle's wake text to its waiting agents |
+| A Manager directs a Coder only through its Lead, and the Oracle a Lead or Coder only through its Manager | `message_post` allows only the caller's parent, children, and siblings; `pre_send_message` allows those, owed wake-ups, and the Oracle's sends of ledger-written texts to its waiting agents |
 | Helpers and contracts come before the files and modules that use them | `claim_file` and `module_add` record `depends_on`; `brief_create` refuses a dependent's brief until each dependency's latest brief has a contract; `brief_get` returns the contracts |
 | A new Coder for a running module comes through its Manager and Lead | `brief_create` scope checks: a Manager briefs a Lead only for a module of its phase, a Lead a Coder only for a file its module claimed for that name |
 | Names follow the patterns | `phase_add` prefixes the ordinal; `module_add` refuses a non-slug; `brief_create` and `claim_file` refuse a name off the pattern |

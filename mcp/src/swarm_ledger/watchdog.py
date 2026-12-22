@@ -84,6 +84,7 @@ class Finding:
     kind: str
     detail: str
     next_step: str
+    wake_texts: tuple[tuple[str, str], ...] = ()
 
 
 def _log(message: str) -> None:
@@ -133,9 +134,9 @@ def scan(
             waiting = _waits_on_work(conn, run["run_id"], agent_id)
             if agent_id in blocked:
                 if not waiting:
-                    findings += _blocked_findings(agent, now, settings, by_id)
+                    findings += _blocked_findings(agent, now, settings, by_id, by_session)
             elif agent_id not in user_waits:
-                found = _session_findings(conn, agent, entry, now, settings)
+                found = _session_findings(conn, agent, entry, now, settings, by_id, by_session)
                 findings += [f for f in found if not (waiting and f.kind == "stuck")]
             spin = _spinning(conn, agent, settings)
             if spin is not None:
@@ -150,7 +151,7 @@ def scan(
                     )
                 )
         elif agent["role"] == "driver" and agent_id not in user_waits:
-            findings += _driver_findings(conn, agent, entry, now)
+            findings += _driver_findings(conn, agent, entry, now, by_id, by_session)
         context = _context_high(agent, settings)
         if context is not None:
             findings.append(_finding(agent, "context_high", context, _context_step(agent, names)))
@@ -251,7 +252,11 @@ def _waits_on_work(conn: sqlite3.Connection, run_id: int, agent_id: str) -> bool
 
 
 def _blocked_findings(
-    agent: dict, now: datetime, settings: WatchdogSettings, by_id: dict[str, dict]
+    agent: dict,
+    now: datetime,
+    settings: WatchdogSettings,
+    by_id: dict[str, dict],
+    by_session: dict[str, dict],
 ) -> list[Finding]:
     if agent["state"] != "working":
         return []
@@ -259,20 +264,37 @@ def _blocked_findings(
     if last is None or now - last < timedelta(minutes=settings.stuck_minutes):
         return []
     session = agent["session_name"] or agent["name"]
-    label = json.dumps(session)
     parent = by_id.get(agent["parent_agent_id"] or "")
+    texts: list[tuple[str, str]] = []
     if parent is None or parent["role"] == "oracle":
-        step = (
-            f"Ask it what blocks it with SendMessage(to={label}), then unblock it, or have it "
-            "call issue_escalate, or release it."
+        what = (
+            "you are blocked on your work; report what blocks you with message_post, or call "
+            "issue_escalate."
         )
+        call = _wake_call(agent, by_session, texts, what)
+        step = f"Ask it what blocks it: {call}. Then unblock it or release it."
     else:
-        call = wake.wake_call(parent["session_name"] or parent["name"])
-        step = (
-            f"Wake {parent['name']} ({call}) to unblock {agent['name']}: "
-            "answer its question, return_work with new direction, or release it."
-            f"{_detail_route(parent, by_id)}"
+        what = (
+            f"your agent {agent['name']} is blocked on its work; answer what blocks it, return "
+            "its work with new direction, or release it."
         )
+        carrier = _carrier(parent, by_id, by_session)
+        if carrier is None:
+            step = _refused(parent, carrier)
+        elif carrier is parent:
+            call = _wake_call(parent, by_session, texts, what)
+            step = (
+                f"Wake {parent['name']} ({call}) to unblock {agent['name']}."
+                f"{_detail_route(parent, by_id)}"
+            )
+        else:
+            call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+            step = (
+                f"{_refused(parent, carrier)} Wake {carrier['name']} ({call}), which passes it "
+                f"on.{_detail_route(carrier, by_id)}"
+            )
+    if "SendMessage(" in step:
+        step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
     return [
         _finding(
             agent,
@@ -281,6 +303,7 @@ def _blocked_findings(
             f"prompt or tool request pending, and has shown no activity for "
             f"{_minutes(now - last)} minutes",
             step,
+            texts,
         )
     ]
 
@@ -403,26 +426,35 @@ def _landed_wait_findings(
     conn: sqlite3.Connection, run_id: int, agents: list[dict], by_session: dict[str, dict]
 ) -> list[Finding]:
     by_id = {a["agent_id"]: a for a in agents}
-    waits: dict[str, list[str]] = {}
+    waits: dict[str, list[dict]] = {}
     for wait in landed_waits(conn, run_id):
-        waits.setdefault(wait["agent_id"], []).append(
-            f"{wait['path']} ({wait['file_state']}; waiting for: {wait['reason']})"
+        waits.setdefault(wait["agent_id"], []).append(wait)
+    findings: list[Finding] = []
+    for agent_id, landed in waits.items():
+        agent = by_id.get(agent_id)
+        if agent is None:
+            continue
+        paths = ", ".join(w["path"] for w in landed)
+        detail = ", ".join(
+            f"{w['path']} ({w['file_state']}; waiting for: {w['reason']})" for w in landed
         )
-    return [
-        _finding(
-            by_id[agent_id],
-            "wait_landed",
-            f"it still waits on {', '.join(paths)}",
-            f"Wake it: {_wake_call(by_id[agent_id], by_session)}.",
-        )
-        for agent_id, paths in waits.items()
-        if agent_id in by_id
-    ]
+        what = f"you waited on {paths}, which has landed; carry on with that work."
+        texts: list[tuple[str, str]] = []
+        carrier = _carrier(agent, by_id, by_session)
+        if carrier is None:
+            step = _refused(agent, carrier)
+        elif carrier is agent:
+            step = f"Wake it: {_wake_call(agent, by_session, texts, what)}."
+        else:
+            call = _wake_call(carrier, by_session, texts, _relayed(agent, what))
+            step = f"{_refused(agent, carrier)} Wake {carrier['name']}: {call}."
+        findings.append(_finding(agent, "wait_landed", f"it still waits on {detail}", step, texts))
+    return findings
 
 
 def _relay_parent(target: dict, by_id: dict[str, dict]) -> dict | None:
-    # hooks pre_send_message lets the Oracle message its children, and send the wake text to any
-    # agent that does not work, so the first ancestor that passes that gate carries the wake-up.
+    # hooks pre_send_message lets the Oracle message its children, and send a ledger-written text
+    # to any agent that does not work, so the first ancestor that passes it carries the wake-up.
     if target["state"] != "working":
         return None
     seen = {target["agent_id"]}
@@ -445,10 +477,47 @@ def _child_of_oracle(agent: dict, by_id: dict[str, dict]) -> bool:
 def _detail_route(agent: dict, by_id: dict[str, dict]) -> str:
     if agent["role"] == "oracle" or _child_of_oracle(agent, by_id):
         return ""
+    seen = {agent["agent_id"]}
+    above = by_id.get(agent["parent_agent_id"] or "")
+    while above is not None and above["agent_id"] not in seen:
+        if _child_of_oracle(above, by_id):
+            return (
+                f" Send {agent['name']} that call as written; put any detail in message_post to "
+                f"{json.dumps(above['name'])}, which passes it down."
+            )
+        seen.add(above["agent_id"])
+        above = by_id.get(above["parent_agent_id"] or "")
     return (
-        f" The text to {agent['name']} is fixed: send any detail with message_post to its "
-        "Manager, which passes it down."
+        f" Send {agent['name']} that call as written. No live Manager is above it: to direct it, "
+        "brief and spawn a Manager for its phase, which takes over its children."
     )
+
+
+def _carrier(target: dict, by_id: dict[str, dict], by_session: dict[str, dict]) -> dict | None:
+    """Who the Oracle's call goes to: the target, or an ancestor when the gate refuses it."""
+    entry = by_session.get(target["agent_id"])
+    if (
+        target["state"] != "working"
+        or _child_of_oracle(target, by_id)
+        or entry is None
+        or not sessions.is_running(entry)
+    ):
+        return target
+    return _relay_parent(target, by_id)
+
+
+def _refused(target: dict, carrier: dict | None) -> str:
+    refused = (
+        f"The Oracle's SendMessage to {target['name']} is refused: it is working and is not "
+        "the Oracle's child."
+    )
+    if carrier is None:
+        return f"{refused} No live agent above it can carry a call; check again when it is idle."
+    return refused
+
+
+def _relayed(target: dict, what: str) -> str:
+    return f"wake your agent {target['name']} and tell it: {what}"
 
 
 def _unsent_findings(
@@ -482,22 +551,9 @@ def _unsent_findings(
             continue
         seen.add(row["to_agent_id"])
         pointer = " ".join(str(row["pointer"]).split())
-        call = _wake_call(target, by_session)
-        step = f"Wake it: {call}."
-        parent = None if row["from_role"] == "oracle" else _relay_parent(target, by_id)
-        if parent is not None and "SendMessage(" in call:
-            call = _wake_call(parent, by_session)
-            step = (
-                f"The Oracle's SendMessage to {target['name']} is refused: it is working and is "
-                f"not the Oracle's child. Wake its parent {parent['name']}: {call}. The parent "
-                f"can message {target['name']}.{_detail_route(parent, by_id)}"
-            )
-        elif target.get("parked_at"):
-            step = (
-                f"The ledger resumes it itself once memory allows ({target['park_reason']}). "
-                f"To wake it now: {call}."
-            )
-        if "SendMessage(" in call:
+        texts: list[tuple[str, str]] = []
+        step = _unsent_step(row, target, by_id, by_session, texts)
+        if "SendMessage(" in step:
             step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
         findings.append(
             _finding(
@@ -506,9 +562,59 @@ def _unsent_findings(
                 f"{row['from_name']} has owed it a wake-up for {_minutes(now - owed)} minutes: "
                 f"{pointer}",
                 step,
+                texts,
             )
         )
     return findings
+
+
+def _unsent_step(
+    row: sqlite3.Row,
+    target: dict,
+    by_id: dict[str, dict],
+    by_session: dict[str, dict],
+    texts: list[tuple[str, str]],
+) -> str:
+    if target["role"] == "oracle":
+        return (
+            "It is owed to you: read what it names with directive_inbox, message_inbox, and "
+            "status_tree."
+        )
+    what = wake.pointer_of(row) or (
+        f"{row['from_name']} owes you a wake-up; call message_inbox and run_status, then carry on."
+    )
+    if row["from_role"] == "oracle":
+        # The gate passes any text to a target the Oracle owes, and the send settles the debt,
+        # so the call carries the pointer itself.
+        owed = " ".join(str(row["pointer"]).split())
+        entry = by_session.get(target["agent_id"])
+        call = wake.route_wakeup(
+            {
+                "to_agent_id": target["agent_id"],
+                "to_name": target["name"],
+                "to_session_name": target["session_name"],
+                "pointer": owed,
+            },
+            live=entry is not None and sessions.is_running(entry),
+        ).next
+        carrier: dict | None = target
+    else:
+        carrier = _carrier(target, by_id, by_session)
+        if carrier is None:
+            return _refused(target, carrier)
+        if carrier is not target:
+            call = _wake_call(carrier, by_session, texts, _relayed(target, what))
+            return (
+                f"{_refused(target, carrier)} Wake {carrier['name']}, which passes it on: "
+                f"{call}.{_detail_route(carrier, by_id)}"
+            )
+        call = _wake_call(target, by_session, texts, what)
+    if target.get("parked_at"):
+        return (
+            f"The ledger resumes it itself once memory allows ({target['park_reason']}). "
+            f"To wake it now: {call}."
+        )
+    return f"Wake it: {call}."
 
 
 def _hook_fallback_findings(
@@ -533,18 +639,35 @@ def _hook_fallback_findings(
         if len(hooks) < HOOK_FALLBACK_LIMIT:
             continue
         parent = by_id.get(agent["parent_agent_id"])
+        texts: list[tuple[str, str]] = []
         if parent is None:
             step = (
                 "Call ledger_info() to confirm the ledger server answers. When the finding "
                 "comes back, tell the user with user_ask that this session's hooks do not "
                 "reach the ledger server."
             )
-        else:
+        elif parent["role"] == "oracle":
             step = (
-                f"Wake its parent {parent['name']}: {_wake_call(parent, by_session)}. The parent "
-                "checks that it still makes progress, and replaces it when it does not."
-                f"{_detail_route(parent, by_id)}"
+                "Check with status_tree() that it still makes progress, and replace it when it "
+                "does not."
             )
+        else:
+            what = (
+                f"the hooks of your agent {agent['name']} do not reach the ledger server; check "
+                "that it still makes progress, and replace it when it does not."
+            )
+            carrier = _carrier(parent, by_id, by_session)
+            if carrier is None:
+                step = _refused(parent, carrier)
+            elif carrier is parent:
+                call = _wake_call(parent, by_session, texts, what)
+                step = f"Wake its parent {parent['name']}: {call}.{_detail_route(parent, by_id)}"
+            else:
+                call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+                step = (
+                    f"{_refused(parent, carrier)} Wake {carrier['name']}, which passes it on: "
+                    f"{call}.{_detail_route(carrier, by_id)}"
+                )
         findings.append(
             _finding(
                 agent,
@@ -553,6 +676,7 @@ def _hook_fallback_findings(
                 f"the ledger server in the last {settings.interval_seconds} seconds and ran "
                 "through the fallback",
                 step,
+                texts,
             )
         )
     return findings
@@ -674,12 +798,29 @@ def _unstarted_brief_findings(
         if parent is None or created is None or now - created < after:
             continue
         child = json.dumps(brief["child_name"])
-        step = (
-            f"Call agent_spawn(child_name={child}) to start it."
-            if parent["role"] == "oracle"
-            else f"Wake {parent['name']} ({_wake_call(parent, by_session)}) to call "
-            f"agent_spawn(child_name={child}).{_detail_route(parent, by_id)}"
-        )
+        texts: list[tuple[str, str]] = []
+        if parent["role"] == "oracle":
+            step = f"Call agent_spawn(child_name={child}) to start it."
+        else:
+            what = (
+                f"your brief for {brief['child_name']} has no agent; call "
+                f"agent_spawn(child_name={child})."
+            )
+            carrier = _carrier(parent, by_id, by_session)
+            if carrier is None:
+                step = _refused(parent, carrier)
+            elif carrier is parent:
+                call = _wake_call(parent, by_session, texts, what)
+                step = (
+                    f"Wake {parent['name']} ({call}) to call agent_spawn(child_name={child})."
+                    f"{_detail_route(parent, by_id)}"
+                )
+            else:
+                call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+                step = (
+                    f"{_refused(parent, carrier)} Wake {carrier['name']}, which passes it on: "
+                    f"{call}.{_detail_route(carrier, by_id)}"
+                )
         if "SendMessage(" in step:
             step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
         findings.append(
@@ -690,6 +831,7 @@ def _unstarted_brief_findings(
                 f"unacknowledged for {_minutes(now - created)} minutes: no agent runs under "
                 "that name and no spawn is queued for it",
                 step,
+                texts,
             )
         )
     return findings
@@ -815,7 +957,13 @@ def stop_command(pids: list[int], platform: str) -> str:
     return "kill " + " ".join(str(pid) for pid in pids)
 
 
-def _finding(agent: dict, kind: str, detail: str, next_step: str) -> Finding:
+def _finding(
+    agent: dict,
+    kind: str,
+    detail: str,
+    next_step: str,
+    texts: Sequence[tuple[str, str]] = (),
+) -> Finding:
     return Finding(
         agent_id=agent["agent_id"],
         name=agent["name"],
@@ -823,6 +971,7 @@ def _finding(agent: dict, kind: str, detail: str, next_step: str) -> Finding:
         kind=kind,
         detail=detail,
         next_step=next_step,
+        wake_texts=tuple(texts),
     )
 
 
@@ -909,12 +1058,27 @@ def _crashed(
     ]
 
 
-def _ask_step(agent: dict, alternative: str) -> str:
-    label = json.dumps(agent["session_name"] or agent["name"])
-    return (
-        f"Message it with SendMessage(to={label}) and ask what blocks it, or {alternative} "
-        "agent_resume refuses a running session."
-    )
+def _ask_step(
+    agent: dict,
+    alternative: str,
+    by_id: dict[str, dict],
+    by_session: dict[str, dict],
+    texts: list[tuple[str, str]],
+    what: str,
+) -> str:
+    carrier = _carrier(agent, by_id, by_session)
+    if carrier is None:
+        return f"{_refused(agent, carrier)} Or {alternative}"
+    if carrier is agent:
+        call = _wake_call(agent, by_session, texts, what)
+        step = f"Message it and ask what blocks it: {call}. Or {alternative}"
+    else:
+        call = _wake_call(carrier, by_session, texts, _relayed(agent, what))
+        step = (
+            f"{_refused(agent, carrier)} Wake {carrier['name']}, which passes it on: {call}."
+            f"{_detail_route(carrier, by_id)} Or {alternative}"
+        )
+    return f"{step} agent_resume refuses a running session. {wake.AMBIGUOUS_NAME_RULE}"
 
 
 def _release_step(agent_id: str) -> str:
@@ -930,6 +1094,8 @@ def _session_findings(
     entry: dict | None,
     now: datetime,
     settings: WatchdogSettings,
+    by_id: dict[str, dict],
+    by_session: dict[str, dict],
 ) -> list[Finding]:
     if not sessions.agent_running(entry, agent):
         return _crashed(agent, entry, now, _resume_history(conn, agent, now, settings))
@@ -940,22 +1106,34 @@ def _session_findings(
     if last is None or now - last < timedelta(minutes=settings.stuck_minutes):
         return []
     activity = agent["current_activity"] or "none recorded"
+    texts: list[tuple[str, str]] = []
+    step = _ask_step(
+        agent,
+        "have its parent replace it with a fresh agent that continues from the ledger.",
+        by_id,
+        by_session,
+        texts,
+        "you have shown no activity; report what blocks you with message_post, or carry on.",
+    )
     return [
         _finding(
             agent,
             "stuck",
             f"its session runs, but it has shown no activity for {_minutes(now - last)} minutes "
             f"(last activity: {activity})",
-            _ask_step(
-                agent,
-                "have its parent replace it with a fresh agent that continues from the ledger.",
-            ),
+            step,
+            texts,
         )
     ]
 
 
 def _driver_findings(
-    conn: sqlite3.Connection, agent: dict, entry: dict | None, now: datetime
+    conn: sqlite3.Connection,
+    agent: dict,
+    entry: dict | None,
+    now: datetime,
+    by_id: dict[str, dict],
+    by_session: dict[str, dict],
 ) -> list[Finding]:
     running = entry is not None and sessions.is_running(entry)
     if not running:
@@ -984,13 +1162,23 @@ def _driver_findings(
     last = parse_stamp(request["last_checkin_at"]) or parse_stamp(request["opened_at"])
     if last is None or now - last < DRIVER_CHECKIN_INTERVAL + DRIVER_CHECKIN_GRACE:
         return []
+    texts: list[tuple[str, str]] = []
+    step = _ask_step(
+        agent,
+        "stop it and start a fix for whatever blocked it.",
+        by_id,
+        by_session,
+        texts,
+        f"exploration {request['request_id']} is overdue for a check-in; call drive_checkin.",
+    )
     return [
         _finding(
             agent,
             "driver_overdue",
             f"exploration {request['request_id']} has had no check-in for "
             f"{_minutes(now - last)} minutes",
-            _ask_step(agent, "stop it and start a fix for whatever blocked it."),
+            step,
+            texts,
         )
     ]
 
@@ -1230,24 +1418,28 @@ def _stalled(
         pending.append(f"{directives} open directive(s)")
 
     by_id = {a["agent_id"]: a for a in members}
-    targets: list[str] = []
+    targets: dict[str, str] = {}
     for handoff in handoffs:
         reviewer = by_id.get(handoff["reviewer_id"])
-        if reviewer is not None and reviewer["name"] not in targets:
-            targets.append(reviewer["name"])
+        if reviewer is not None:
+            targets.setdefault(reviewer["name"], wake.review_waits(handoff))
     for agent in members:
-        if unread_count(conn, run_id, agent["name"]) and agent["name"] not in targets:
-            targets.append(agent["name"])
+        unread = unread_count(conn, run_id, agent["name"])
+        if unread:
+            targets.setdefault(agent["name"], wake.unread_waits(unread))
     for issue in conn.execute(
-        "SELECT coder.parent_agent_id AS lead_id FROM issues i "
+        "SELECT i.issue_id, coder.parent_agent_id AS lead_id FROM issues i "
         "JOIN files f ON f.file_id = i.file_id "
         "LEFT JOIN agents coder ON coder.name = f.owner_agent_id AND coder.run_id = i.run_id "
         "WHERE i.run_id = ? AND i.state = 'open'",
         (run_id,),
     ).fetchall():
         lead = by_id.get(issue["lead_id"])
-        if lead is not None and lead["name"] not in targets:
-            targets.append(lead["name"])
+        if lead is not None:
+            targets.setdefault(
+                lead["name"],
+                f"issue {issue['issue_id']} of your module is open; read it with issue_list.",
+            )
 
     if live:
         where = f"no agent of the run has worked for {_minutes(IDLE_STALL)} minutes"
@@ -1257,9 +1449,21 @@ def _stalled(
         detail = f"{where}, and work is pending: {', '.join(pending)}"
     else:
         detail = f"{where}, and the run is not finished"
+    texts: list[tuple[str, str]] = []
     if targets:
         by_name = {a["name"]: a for a in members}
-        calls = ", ".join(_wake_call(by_name[t], by_session) for t in targets)
+        everyone = {a["agent_id"]: a for a in agents}
+        made: list[str] = []
+        for name, what in targets.items():
+            target = by_name[name]
+            carrier = _carrier(target, everyone, by_session)
+            if carrier is None:
+                made.append(_refused(target, carrier))
+            elif carrier is target:
+                made.append(_wake_call(target, by_session, texts, what))
+            else:
+                made.append(_wake_call(carrier, by_session, texts, _relayed(target, what)))
+        calls = ", ".join(made)
         step = f"Wake the agent whose work is pending: {calls}."
         if "SendMessage(" in calls:
             step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
@@ -1267,17 +1471,25 @@ def _stalled(
         step = "Continue the plan: resume or spawn the agent that owns the pending work."
     else:
         step = "Continue the plan, or call run_finish."
-    return _finding(oracle, "stalled", detail, step)
+    return _finding(oracle, "stalled", detail, step, texts)
 
 
-def _wake_call(agent: dict, by_session: dict[str, dict]) -> str:
+def _wake_call(
+    agent: dict,
+    by_session: dict[str, dict],
+    texts: list[tuple[str, str]] | None = None,
+    what: str | None = None,
+) -> str:
+    text = wake.WAKE_TEXT if what is None else wake.ledger_text(what)
+    if texts is not None and agent["session_name"]:
+        texts.append((agent["session_name"], text))
     entry = by_session.get(agent["agent_id"])
     return wake.route_wakeup(
         {
             "to_agent_id": agent["agent_id"],
             "to_name": agent["name"],
             "to_session_name": agent["session_name"],
-            "pointer": wake.WAKE_TEXT,
+            "pointer": text,
         },
         live=entry is not None and sessions.is_running(entry),
     ).next
@@ -1409,6 +1621,9 @@ def record(
     at = stamp(now)
     due: list[tuple[Finding, int]] = []
     with write_tx(conn):
+        for finding in findings:
+            for session_name, text in finding.wake_texts:
+                wake.allow_text(conn, run_id, session_name, text)
         live = {
             _identity(row["kind"], row["agent_id"], row["agent_name"]): dict(row)
             for row in conn.execute(

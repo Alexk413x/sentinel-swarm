@@ -349,12 +349,10 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   nearest live ancestor, issue escalations, and disputes. The Oracle may also wake any
   live agent of the run that is not working, because its Stop hook names such agents
   when the run stalls. Such a send, to an agent that is not the Oracle's child and that
-  the Oracle owes no wake-up, carries only the ledger's wake text: "Wake-up from the
-  ledger: call message_inbox, then continue the work that waits on you." The gate
-  compares `message` to it exactly, after it trims surrounding whitespace, and the
-  denial gives the call to make. The Oracle gives such an agent direction through its
-  Manager with `message_post`. Every wake call the Oracle's Stop hook and the watchdog
-  name without a pointer of its own carries the wake text. The text of any other
+  the Oracle owes no wake-up, carries only a message the ledger wrote for that agent.
+  The gate compares `message`, after it trims surrounding whitespace, with the texts
+  recorded for that session name in the run (table `wake_texts`), and accepts an exact
+  match only. See "Ledger-written wake texts" below. The text of any other
   `SendMessage` is not checked. The hook reads the caller's row, and so its parent,
   from the ledger on every call; nothing about the relation is cached at spawn, so a
   re-pointed child reaches its new parent at once.
@@ -390,6 +388,28 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   the ledger checks the recipient, and the mod delivers the wake-up by session id at
   delivery time, so it reaches the live session even after a resume moved it to a new
   id. The role templates say so.
+
+### Ledger-written wake texts
+
+- Every wake call that the Oracle's Stop hook, a watchdog step, or an `agent_resume`
+  refusal names carries a message that starts "Wake-up from the ledger:", says what
+  waits, and names the tool to call: the handoff, change request, or issue id, the file
+  path, `agent_spawn(child_name=...)`, or the owed wake-up's pointer. Where nothing
+  more specific exists it says "call message_inbox, then continue the work that waits
+  on you." The ledger records each text for its target when it names the call.
+- A recorded text holds only ids, paths, ledger names, and tool names. A wake-up's
+  pointer is used only for the reasons whose pointer holds to that rule, listed in
+  `wake.py`. A `file_wait` pointer quotes the waiter's reason, and the Driver's
+  pointers quote its own words, so neither is used. A path is the string a Lead or
+  Manager claimed.
+- A target the Oracle owes a wake-up takes any text, and the call carries that
+  wake-up's pointer as written.
+- When the target works and is not the Oracle's child, the gate refuses any send to
+  it. The step then names the call to its nearest ancestor that passes, with a text
+  that says what to tell the target.
+- The denial names the recorded calls for the target, and the nearest live child of the
+  Oracle above it, which takes direction through `message_post`. With no live agent
+  there, it says to brief and spawn a Manager under the ended Manager's name.
 
 ### Session names and SendMessage
 

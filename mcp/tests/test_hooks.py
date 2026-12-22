@@ -22,7 +22,7 @@ from helpers import (
     spawn_coder,
 )
 
-from swarm_ledger import notify, wake
+from swarm_ledger import notify
 from swarm_ledger.clock import stamp, utcnow
 from swarm_ledger.db import write_tx
 from swarm_ledger.hooks import HANDLERS as _HANDLERS
@@ -1268,9 +1268,9 @@ def test_stop_tells_the_oracle_to_send_message_to_a_live_idle_session(
     result = events.handle_stop(ledger, {"session_id": ctx["oracle_id"]})
     assert result is not None
     assert (
-        f"waits on lead-p1-module-1, which is idle; wake it with {wake.wake_call('host-r1-lead-1')}"
-        in result["reason"]
-    )
+        'waits on lead-p1-module-1, which is idle; wake it with SendMessage(to="host-r1-lead-1", '
+        'message="Wake-up from the ledger: handoff 1 for src/mine.py waits for your review'
+    ) in result["reason"]
 
 
 def test_stop_tells_the_oracle_to_resume_a_stopped_session(ledger: Ledger) -> None:

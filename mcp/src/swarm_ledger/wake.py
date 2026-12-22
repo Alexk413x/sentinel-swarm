@@ -21,8 +21,73 @@ AMBIGUOUS_NAME_RULE = (
     'to="<name> [<ref>]", the ref of the session listed on this machine, never a Remote '
     "Control one."
 )
-# pre_send_message compares it exactly, so it carries no time signal.
-WAKE_TEXT = "Wake-up from the ledger: call message_inbox, then continue the work that waits on you."
+# A rule for every text below and every one stored in wake_texts: ids, paths, ledger names, and
+# tool names only. Text an agent wrote would let the Oracle send its own direction through it.
+_FROM_LEDGER = "Wake-up from the ledger: "
+WAKE_TEXT = f"{_FROM_LEDGER}call message_inbox, then continue the work that waits on you."
+# The wake-up reasons whose pointer holds to that rule.
+_LEDGER_POINTER_REASONS = frozenset(
+    {
+        "attempt_record",
+        "cr_accept",
+        "cr_complete",
+        "cr_open",
+        "cr_verify",
+        "deferral_propose",
+        "departure_decide",
+        "handoff_submit",
+        "issue_escalate",
+        "message_post",
+        "module_review",
+        "phase_review",
+        "return_work",
+    }
+)
+
+
+def ledger_text(what: str) -> str:
+    return f"{_FROM_LEDGER}{what}"
+
+
+def review_waits(handoff: Mapping[str, Any] | sqlite3.Row) -> str:
+    return (
+        f"handoff {handoff['handoff_id']} for {handoff['path']} waits for your review; score it "
+        "with score_record, then approve or return_work it."
+    )
+
+
+def unread_waits(count: int) -> str:
+    return f"you have {count} unread message(s); call message_inbox."
+
+
+def pointer_of(wakeup: Mapping[str, Any] | sqlite3.Row) -> str | None:
+    if wakeup["reason"] not in _LEDGER_POINTER_REASONS:
+        return None
+    return " ".join(str(wakeup["pointer"]).split())
+
+
+def allow_text(conn: sqlite3.Connection, run_id: int, session_name: str, text: str) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO wake_texts (run_id, session_name, text) VALUES (?, ?, ?)",
+        (run_id, session_name, text),
+    )
+
+
+def text_allowed(conn: sqlite3.Connection, run_id: int, session_name: str, text: str) -> bool:
+    found = conn.execute(
+        "SELECT 1 FROM wake_texts WHERE run_id = ? AND session_name = ? AND text = ?",
+        (run_id, session_name, text),
+    ).fetchone()
+    return found is not None
+
+
+def latest_texts(conn: sqlite3.Connection, run_id: int, session_name: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT text FROM wake_texts WHERE run_id = ? AND session_name = ? "
+        "ORDER BY wake_text_id DESC LIMIT 3",
+        (run_id, session_name),
+    ).fetchall()
+    return [row["text"] for row in rows]
 
 
 @dataclass(frozen=True)
@@ -80,13 +145,14 @@ def _calls(wakeup: Mapping[str, Any], signal: str | None = None) -> tuple[str | 
     send = None
     if session_name:
         pointer = timed(str(wakeup.get("pointer") or ""), signal)
-        message = f", message={json.dumps(pointer)}" if pointer else ""
+        message = f", message={json.dumps(pointer, ensure_ascii=False)}" if pointer else ""
         send = f"SendMessage(to={json.dumps(session_name)}{message})"
     return send, f"agent_resume(target_name={json.dumps(wakeup['to_name'])})"
 
 
-def wake_call(session_name: str) -> str:
-    return f"SendMessage(to={json.dumps(session_name)}, message={json.dumps(WAKE_TEXT)})"
+def wake_call(session_name: str, text: str = WAKE_TEXT) -> str:
+    message = json.dumps(text, ensure_ascii=False)
+    return f"SendMessage(to={json.dumps(session_name)}, message={message})"
 
 
 def mod_step(wakeup: Mapping[str, Any]) -> str:
