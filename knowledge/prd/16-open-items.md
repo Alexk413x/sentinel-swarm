@@ -110,6 +110,14 @@
 - **Config retry, live.** No live run has shown the retry riding out a truncated
   `~/.claude.json`, or the mod's `session.send` refusal text for one; the mod matches
   "JSON Parse error" and "`.claude.json` is corrupted".
+- **Ledger-written wake texts, live.** The Oracle may send a waiting agent that is not its
+  child only a text the ledger recorded for that agent (see "Ledger-written wake texts" in
+  [05-sessions.md](05-sessions.md)). Unit-tested only: no run has shown an Oracle send a
+  recorded text, or a Manager or Lead follow a relayed instruction. Three gaps stay: a
+  recorded text never expires, so the Oracle can resend an old one; a `stuck`, `blocked`,
+  or `stalled` call to a target the Oracle also owes settles those debts without their
+  pointers; and `hook_unreachable` for an agent whose parent ended gives the Oracle the
+  advice for its own session.
 - **A wake-up to a stopped session, live.** The ledger owes again a wake-up sent to a
   session it later finds gone (see "Parked agents" in [05-sessions.md](05-sessions.md)).
   Unit-tested only: no run has shown whether Claude Code reports a send to a stopped
