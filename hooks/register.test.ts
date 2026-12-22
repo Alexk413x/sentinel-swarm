@@ -1,7 +1,7 @@
 import type { On, SessionSendResult } from 'claude-code'
 import { describe, expect, mock, test, type Engine } from 'claude-code/testing'
 
-import { ALLOWED_REASON, DENIED_REASON, agentFacts, attention, dimmed, directiveLine, flatten, holdForPanel, mark, parseWaiting, startHint, stepLines, taskDetail } from './panel'
+import { ALLOWED_REASON, DENIED_REASON, agentFacts, attention, dimmed, directiveLine, flatten, holdForPanel, mark, panelArgs, parseWaiting, startHint, stepLines, taskDetail } from './panel'
 import type { PanelAgent, PanelDirective, PanelPermission, PanelRequest, PanelRunView, PanelSessionWait, PanelSnapshot, PanelTask } from '../types'
 
 // The test engine resolves a path on the host system before the fs handlers below receive it:
@@ -25,6 +25,7 @@ type Options = {
 
 function world(on: On, options: Options = {}) {
   const posts: { event: string; body: Record<string, unknown> }[] = []
+  const urls: string[] = []
   const sends: { to: string; text: string }[] = []
   const shims: string[][] = []
   const writes: Record<string, unknown>[] = []
@@ -39,6 +40,7 @@ function world(on: On, options: Options = {}) {
   })
   on('http.fetch', (_$, e) => {
     if (options.serverDown) throw new Error('connection refused')
+    urls.push(e.url)
     const event = e.url.split('/hook/')[1] ?? ''
     const body = JSON.parse(e.init?.body ?? '{}') as Record<string, unknown>
     posts.push({ event, body })
@@ -75,7 +77,7 @@ function world(on: On, options: Options = {}) {
     ledger.push({ ...e })
     return { result: { content: [{ type: 'text', text: '{}' }] } } as never
   })
-  return { clock, posts, sends, shims, writes, ledger, events: () => posts.map(p => p.event) }
+  return { clock, urls, posts, sends, shims, writes, ledger, events: () => posts.map(p => p.event) }
 }
 
 async function start($: Engine, agentType = 'swarm-lead', sessionId = 'sess-lead') {
@@ -92,6 +94,65 @@ describe('which sessions the mod acts in', () => {
     await $.classic.Stop({ stop_hook_active: false } as never)
     expect(w.posts).toEqual([])
     expect(w.writes.length).toBe(1)
+  })
+})
+
+describe('the tools registered at session start', () => {
+  async function registered($: Engine, on: On, agentType: string) {
+    const names: string[] = []
+    on('session.cwd', () => ({ value: CWD }))
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('command.register', () => ({ value: undefined }))
+    on('tool.register', (_$, e) => {
+      names.push(e.name)
+      return { value: undefined }
+    })
+    world(on)
+    await start($, agentType)
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    return names
+  }
+
+  test('a swarm role session registers only the tool its role can call', async ($, on) => {
+    expect(await registered($, on, 'swarm-lead')).toEqual(['swarm_control'])
+  })
+
+  test('any other session registers all three', async ($, on) => {
+    expect(await registered($, on, 'general-purpose')).toEqual(['swarm_control', 'open_panel', 'swarm_status'])
+  })
+})
+
+describe('a session.start that overlaps classic.SessionStart', () => {
+  test('a state read that began before the role was adopted does not clear it', async ($, on) => {
+    let release: () => void = () => undefined
+    const adopting = new Promise<void>(resolve => {
+      release = resolve
+    })
+    let reads = 0
+    on('session.cwd', () => ({ value: CWD }))
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('command.register', () => ({ value: undefined }))
+    on('tool.register', async (_$, e) => {
+      if (e.name === 'swarm_control') await adopting
+      return { value: undefined }
+    })
+    on('state.get', async (_$, e, next) => {
+      reads += 1
+      const first = reads === 1
+      const held = await next(e)
+      if (first) {
+        release()
+        for (let i = 0; i < 200 && reads < 2; i += 1) await Promise.resolve()
+      }
+      return held
+    })
+    world(on)
+    const starting = $.session.start({ cwd: CWD, source: 'startup' } as never)
+    for (let i = 0; i < 50; i += 1) await Promise.resolve()
+    await Promise.all([starting, start($)])
+    expect(reads).toBeGreaterThan(1)
+    const asked = await $.classic.Elicitation({ mcp_server_name: 'other', message: 'Approve?', mode: 'form', requested_schema: {} } as never).catch(String)
+    expect(JSON.stringify(asked)).toContain('refuses an MCP elicitation')
   })
 })
 
@@ -1306,7 +1367,7 @@ describe('the panel draws what waits on you', () => {
     value: { status: 200, ok: true, headers, text },
   })
 
-  type Launch = (argv: readonly string[]) => { exitCode: number; stdout: string }
+  type Launch = (argv: readonly string[]) => { exitCode: number; stdout: string; stderr?: string }
 
   function withServer(
     on: On,
@@ -1392,6 +1453,74 @@ describe('the panel draws what waits on you', () => {
     expect(urls.slice(before).filter(url => url.startsWith(ROUTE)).every(url => !url.includes('brief='))).toBe(true)
     expect(await ui.find({ key: 'run:3/oracle/coder-a#task:0' })).toBeUndefined()
     await ui.unmount()
+  })
+
+  test('task lists are asked for only while the Tasks tab is open', async ($, on) => {
+    const view = (todos: PanelAgent['todos']): PanelRunView => {
+      const oracle = runView().agents[0] as PanelAgent
+      return runView({ agents: [{ ...oracle, todos, children: [agent({ todos })] }] })
+    }
+    const { clock, urls } = withServer(on, url =>
+      served(
+        JSON.stringify({
+          repo: CWD,
+          generated_at: '',
+          runs: [view(url.includes('todos=1') ? [{ id: '1', subject: 'Write the file', status: 'in_progress' }] : null)],
+        }),
+      ),
+    )
+    const reads = (since: number) => urls.slice(since).filter(url => url.startsWith(ROUTE))
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await clock.settle()
+    expect(reads(0).length).toBeGreaterThan(0)
+    expect(reads(0).some(url => url.includes('todos'))).toBe(false)
+
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
+    let before = urls.length
+    await ui.press({ key: 'tab-tasks' })
+    await clock.settle()
+    expect(reads(before).some(url => url.includes('todos=1'))).toBe(true)
+    expect((await ui.findAll({ type: 'Text', text: /Write the file/ })).length).toBeGreaterThan(0)
+
+    await ui.press({ key: 'tab-run' })
+    before = urls.length
+    await ui.press({ key: 'refresh' })
+    await clock.settle()
+    expect(reads(before).length).toBeGreaterThan(0)
+    expect(reads(before).some(url => url.includes('todos'))).toBe(false)
+    await ui.unmount()
+  })
+
+  test('the Tasks tab says it is reading until the lists arrive, and shows why a read failed', async ($, on) => {
+    const unread = { ...runView(), agents: [agent({ todos: null })] }
+    let fails = false
+    const { clock } = withServer(
+      on,
+      () => {
+        if (fails) return { value: { status: 404, ok: false, headers: {}, text: 'Not Found' } }
+        return served(JSON.stringify({ repo: CWD, generated_at: '', runs: [unread] }))
+      },
+      () => ({ exitCode: 1, stdout: '', stderr: 'no ledger reader\n' }),
+    )
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
+    await ui.press({ key: 'tab-tasks' })
+    await clock.settle()
+    expect(await ui.find({ type: 'Text', text: /Reading the task lists/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /No agent task lists/ })).toBeUndefined()
+
+    fails = true
+    await ui.press({ key: 'tab-tasks' })
+    await clock.settle()
+    expect(await ui.find({ type: 'Text', text: /Reading the task lists/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /no ledger reader/ })).toBeDefined()
+    await ui.unmount()
+  })
+
+  test('the launcher is asked for task lists with a flag', () => {
+    expect(panelArgs({ waiting: [], detail: '', brief: '', todos: true })).toEqual(['--todos'])
+    expect(panelArgs({ waiting: [], detail: '', brief: '', todos: false })).toEqual([])
   })
 
   test('a task whose brief has not arrived says so, and one with no brief says none', () => {
@@ -1571,6 +1700,14 @@ describe('the swarm row and the control tool', () => {
       await ui.unmount()
     })
   }
+
+  test('the row reads the snapshot without task lists', async ($, on) => {
+    const w = session(on, { ...RAN, answers: served('active') })
+    await $.command.run({ command: 'swarm-pause', args: '' } as never)
+    await w.clock.settle()
+    expect(w.urls.some(url => url.includes('/panel'))).toBe(true)
+    expect(w.urls.some(url => url.includes('todos'))).toBe(false)
+  })
 
   test('a paused run offers resume and no pause', async ($, on) => {
     const w = session(on, { ...RAN, answers: served('paused') })

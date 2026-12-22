@@ -81,6 +81,26 @@ def test_status_reads_a_claude_run_without_changing_records(ledger: Ledger, caps
     assert "\n".join(ledger.conn.iterdump()) == before
 
 
+@pytest.mark.usefixtures("claude_sessions")
+def test_status_carries_each_agent_task_list(ledger: Ledger, capsys) -> None:
+    bootstrap_module(ledger)
+    folder = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "tasks" / "lead-agent"
+    folder.mkdir(parents=True)
+    todo = {"id": "1", "subject": "Write the file", "status": "pending"}
+    (folder / "1.json").write_text(json.dumps(todo), encoding="utf-8")
+
+    assert copilot.main(["status", "--repo", str(ledger.repo_root), "--run", "1"]) == 0
+
+    nodes = json.loads(capsys.readouterr().out)["runs"][0]["agents"]
+    todos = {}
+    while nodes:
+        node = nodes.pop()
+        todos[node["role"]] = node["todos"]
+        nodes.extend(node["children"])
+    assert todos["lead"] == [todo]
+    assert todos["manager"] == []
+
+
 def test_status_empty_ledger_is_not_a_completed_run(ledger: Ledger, capsys) -> None:
     assert copilot.main(["status", "--repo", str(ledger.repo_root)]) == 0
     doc = json.loads(capsys.readouterr().out)
@@ -117,7 +137,13 @@ def test_status_connection_rejects_writes_and_closes_after_read(
 ) -> None:
     connections: list[sqlite3.Connection] = []
 
-    def snapshot(conn: sqlite3.Connection, sessions: dict, run_id: int | None, brief: str | None):
+    def snapshot(
+        conn: sqlite3.Connection,
+        sessions: dict,
+        run_id: int | None,
+        brief: str | None,
+        todos: bool,
+    ):
         connections.append(conn)
         with pytest.raises(sqlite3.OperationalError, match="readonly"):
             conn.execute("DELETE FROM runs")

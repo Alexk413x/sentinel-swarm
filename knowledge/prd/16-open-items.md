@@ -80,9 +80,6 @@
   install and on a version change, and `swarm_control` stopping a paused run with no
   sessions. A live run must still show a halt with working sessions and the Tasks tab
   listing real task lists. The desktop app is untried.
-- **Panel snapshot load.** Every session of a set-up repo reads the full `GET /panel`
-  snapshot every 15 seconds while the server answers, task lists included. A query flag
-  that reads task lists only for the Tasks tab would cut most of it.
 - **Session-start Python process on Windows.** The row's first read and the automatic
   setup can start Python at session start. Whether that shows a console window on Windows
   is unchecked.
@@ -90,10 +87,6 @@
   other plugin drops its `⌬ SWARM` segment, its status poll, and its Task List grouping.
   Until then both rows show. `swarm_status` and `open_panel` stay while a released
   the-index calls them.
-- **Role sessions start 16 s slowly.** No role file lists `open_panel` or `swarm_status`,
-  so each `$.tool.register` of those waits 8 s for the tool to appear before it resolves.
-  Seen in `claude -p --agent` debug logs on Claude Code 2.1.347. A fix is to skip or not
-  await those two in a role session.
 - **Sessions the user closes by hand.** While a run is active, the watchdog and the
   wake-up paths restart a closed session, so only `pause` or `stop` halts a run. A
   proposal, not built: treat several sessions closed at once as the user taking over, and
@@ -110,6 +103,10 @@
   release stops a long `pytest` a Coder started, and that no shared MCP server stops.
 - **Machine-wide admission, live.** Two runs on one machine must show each run's
   spawns queued against the other's starting sessions, with no low-memory retirements.
+- **Re-claim churn (watch only).** In the 2026-11-14 run on 0.7.1, about 15 files were
+  superseded mid-phase, mostly from command templates the shell gate denied and from a
+  reboot. Both causes are fixed. Count the superseded files in the next live run. No fix
+  is planned unless the churn recurs.
 - **Config retry, live.** No live run has shown the retry riding out a truncated
   `~/.claude.json`, or the mod's `session.send` refusal text for one; the mod matches
   "JSON Parse error" and "`.claude.json` is corrupted".
@@ -190,7 +187,8 @@ Each item below is marked **(needs implementation)** in its document.
   interactive Oracle should still be allowed the dialog.
 - **A panel answer wakes the Oracle, live.** A typed answer in the run panel owes the
   Oracle a self wake-up, which its mod's 15-second poll submits. Unit-tested; no live run
-  has shown an idle Oracle wake on a panel answer, or the answer field take focus.
+  has shown an idle Oracle wake on a panel answer, the answer field take focus, a failed
+  action show its error, or an agent's name open its detail card.
 - **An idle Oracle's wake-up, live.** For a running, idle Oracle with no listener, the
   watchdog owes it a self wake-up, which its mod's `self_owed` poll submits. Built and
   unit-tested; no live run has shown the poll start a turn in an idle Oracle.

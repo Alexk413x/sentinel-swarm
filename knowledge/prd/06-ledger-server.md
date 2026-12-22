@@ -178,8 +178,9 @@
   [07-hooks-and-enforcement.md](07-hooks-and-enforcement.md).
 - The panel route: `GET /panel` returns the document `mcp/launch/ledger.py panel`
   prints, as JSON, on the request's own thread. The query carries `waiting` (repeatable),
-  `detail`, `brief`, and `run`, the inputs of the launcher's `--waiting`, `--detail`,
-  `--brief`, and `--run`. It passes the access checks above, answers 409 unless the
+  `detail`, `brief`, `run`, and `todos=1`, the inputs of the launcher's `--waiting`,
+  `--detail`, `--brief`, `--run`, and `--todos`. Without `todos=1` the snapshot reads no
+  agent task list and each agent's `todos` is `null`. It passes the access checks above, answers 409 unless the
   `X-Sentinel-Swarm-Repo` header names this server's repo root, and answers 200 with
   that header. The run panel reads its snapshot here while the server runs and falls
   back to the launcher otherwise; see [17-run-panel.md](17-run-panel.md).
