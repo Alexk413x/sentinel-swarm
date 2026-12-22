@@ -56,7 +56,10 @@ Each fact was verified on the date shown, on Windows 11 unless noted.
 - Inside an agent-file hook, `CLAUDE_PLUGIN_ROOT` points at an unrelated plugin.
   `CLAUDE_PROJECT_DIR` is correct. (2026-09-23)
 - A background session refuses to start in an untrusted folder. Trust is stored per
-  folder path and does not pass down from a trusted parent. (2026-09-23)
+  folder path. A git repo does not take the trust of a folder above it: a host with its
+  own `.git` inside a trusted repo is refused until its own prompt is accepted. A folder
+  without `.git` inside a trusted repo takes that repo's trust, and Claude Code shows no
+  prompt there. (2026-09-23; the two git cases on 2.1.355, 2026-12-22)
 - Without `worktree.bgIsolation: "none"`, a background session moves into its own git
   worktree and branch before it writes. With it, two sessions write in one working tree
   without trouble. (2026-09-23)

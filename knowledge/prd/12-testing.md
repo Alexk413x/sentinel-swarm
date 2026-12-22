@@ -65,7 +65,8 @@ run `/reload-plugins`.
   `runs/hello/marketplace`, where the next run's teardown and `--results` read it. Every
   ledger step runs `python -I -S <plugin>/mcp/launch/ledger.py <module>`, so the run
   needs no venv.
-- No flag opens an interactive Oracle. `--bg` checks trust first, then starts a
+- No flag opens an interactive Oracle. `--bg` makes the host folder a git repo, so the
+  trust command it prints shows the prompt, checks trust, then starts a
   background session; `bash scripts/smoke.sh --results` prints the results and then the
   automated checklist below, with a non-zero exit if a check fails. `--headless` checks trust
   too, then runs `claude -p` and writes `runs/hello/transcript.jsonl` and `runs/hello/stderr.txt`.

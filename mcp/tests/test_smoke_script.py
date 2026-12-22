@@ -36,3 +36,10 @@ def test_smoke_sh_results_runs_the_checklist(repo_root: Path) -> None:
     checklist_at = text.index('ledger_at "$root" checklist')
     exit_at = text.index('exit "$rc"')
     assert results_at < checklist_at < exit_at
+
+
+def test_smoke_sh_makes_the_host_a_git_repo_before_the_trust_check(repo_root: Path) -> None:
+    text = (repo_root / "scripts" / "smoke.sh").read_text(encoding="utf-8")
+    init_at = text.index('[ -e "$host/.git" ] || git init -q -b main "$host"')
+    check_at = text.index("setup --check-trust")
+    assert init_at < check_at
