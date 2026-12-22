@@ -47,7 +47,7 @@ export type Attention = {
   permissionId: number | null
 }
 export type PanelVerdict = { decision: 'allow' | 'deny'; reason: string }
-export type PanelQuery = { waiting: readonly string[]; detail: string; brief: string }
+export type PanelQuery = { waiting: readonly string[]; detail: string; brief: string; todos: boolean }
 export type HoldLedger = {
   open: () => Promise<Record<string, unknown> | null>
   wait: (requestId: number) => Promise<Record<string, unknown> | null>
@@ -64,6 +64,7 @@ export function panelArgs(query: PanelQuery): string[] {
     ...query.waiting.map(wait => `--waiting=${wait}`),
     ...(query.detail !== '' ? [`--detail=${query.detail}`] : []),
     ...(query.brief !== '' ? [`--brief=${query.brief}`] : []),
+    ...(query.todos ? ['--todos'] : []),
   ]
 }
 
@@ -72,6 +73,7 @@ export function panelUrl(port: number, query: PanelQuery): string {
     ...query.waiting.map(wait => `waiting=${encodeURIComponent(wait)}`),
     ...(query.detail !== '' ? [`detail=${encodeURIComponent(query.detail)}`] : []),
     ...(query.brief !== '' ? [`brief=${encodeURIComponent(query.brief)}`] : []),
+    ...(query.todos ? ['todos=1'] : []),
   ]
   return `http://127.0.0.1:${port}/panel${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`
 }
@@ -554,6 +556,11 @@ export type TodoCard = {
   inProgress: number
   done: number
   todos: readonly PanelTodo[]
+}
+
+export function todosUnread(views: readonly PanelRunView[]): boolean {
+  const unread = (nodes: readonly PanelAgent[]): boolean => nodes.some(node => node.todos === null || unread(node.children))
+  return views.some(view => unread(view.agents))
 }
 
 export function todoCards(view: PanelRunView): TodoCard[] {

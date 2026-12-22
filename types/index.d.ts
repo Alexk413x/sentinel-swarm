@@ -44,7 +44,7 @@ export type PanelAgent = {
   unread: number
   task: PanelTask | null
   tasks: PanelTask[]
-  todos?: PanelTodo[]
+  todos?: PanelTodo[] | null
   request: PanelRequest | null
   recent: PanelStep[] | null
   children: PanelAgent[]

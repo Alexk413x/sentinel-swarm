@@ -79,7 +79,8 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
   interpreter with `-I -S`. Both run `panel.py`, which reads the ledger read-only and
   Claude Code's session files for each session's state, and return one JSON document.
   The route and the launcher take the same inputs: `waiting` (a session id or name,
-  repeatable), `detail` (an agent id), and `brief` (a task id).
+  repeatable), `detail` (an agent id), `brief` (a task id), and `todos` (`todos=1` on
+  the route, `--todos` on the launcher).
 - The document carries no brief body. Each task has `has_brief` (a brief or goal
   exists) and its one-sentence `summary`; `brief` is `null`, except on the one task the
   `brief` input names. This keeps a refresh small: every brief used to ride along, about
@@ -125,9 +126,12 @@ Below them, three tabs, shown with or without a run:
 - **Settings** — the models and effort of each role and the session cap; see "Changing
   settings from the panel" in [11-setup-and-settings.md](11-setup-and-settings.md).
 
-The snapshot carries each agent's list as `todos`, read from
+When asked with `todos`, the snapshot carries each agent's list as `todos`, read from
 `<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.
-A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
+Without it, `todos` is `null` and no task list file is read. The mod asks only while the
+Tasks tab is open; the row and `swarm_status` never ask. Opening the tab starts a refresh,
+and the tab says "Reading the task lists..." until the lists arrive, or shows why the
+read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
 
 ## With no active run
 
