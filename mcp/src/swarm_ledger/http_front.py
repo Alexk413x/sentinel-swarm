@@ -12,8 +12,8 @@ era (`initialize`, then calls); any other version gets -32022. A notification ge
 GET and DELETE get 405, since the server opens no stream.
 
 `GET /panel` answers the document `ledger.py panel` prints, for the query's `waiting`,
-`detail`, `brief`, and `run`, and 409 unless the `X-Sentinel-Swarm-Repo` header names this
-server's repo.
+`detail`, `brief`, `run`, and `todos=1`, and 409 unless the `X-Sentinel-Swarm-Repo` header
+names this server's repo.
 
 A POST to `/shutdown` stops the server when it has a shutdown callback and answers 404 when it
 has none.
@@ -301,6 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 waiting=frozenset(query.get("waiting", [])),
                 detail=one("detail"),
                 brief=one("brief"),
+                todos=one("todos") == "1",
             )
         except (OSError, ValueError) as exc:
             self._text(500, f"the panel snapshot failed: {exc}")

@@ -31,7 +31,9 @@ def status(repo: Path, run_id: int | None = None) -> dict:
             conn.row_factory = sqlite3.Row
             return {
                 **base,
-                **panel.snapshot(conn, panel.live_sessions(), run_id, brief=panel.ALL_BRIEFS),
+                **panel.snapshot(
+                    conn, panel.live_sessions(), run_id, brief=panel.ALL_BRIEFS, todos=True
+                ),
             }
     except (OSError, sqlite3.Error) as exc:
         return {**base, "runs": [], "error": str(exc)}

@@ -342,7 +342,10 @@ class CapacityMixin(LedgerHost):
                         )
                         self._log_event(conn, agent["agent_id"], None, "unparked", "running")
                 continue
-            if agent["parked_at"] is not None or self._resuming(agent):
+            if self._resuming(agent):
+                continue
+            if agent["parked_at"] is not None:
+                self.reowe_unreceived(agent["agent_id"])
                 continue
             started = parse_stamp(agent["started_at"])
             if started is not None and (now - started).total_seconds() < grace_seconds:
@@ -355,6 +358,7 @@ class CapacityMixin(LedgerHost):
             else:
                 reason = f"its session is not running (state {entry.get('state')})"
             self._park(agent["agent_id"], reason, now)
+            self.reowe_unreceived(agent["agent_id"])
             parked.append(agent | {"park_reason": reason})
         return parked
 
@@ -402,6 +406,27 @@ class CapacityMixin(LedgerHost):
             )
             if cur.rowcount:
                 self._log_event(conn, agent_id, None, "parked", reason)
+
+    def reowe_unreceived(self, agent_id: str) -> None:
+        # Call it only for a session that is gone. A send that the target ran no hook after
+        # may have gone to a session that had already stopped. A sent_at with no send, such
+        # as a cancelled wake-up, stays.
+        with write_tx(self.conn) as conn:
+            cur = conn.execute(
+                "UPDATE wakeups SET sent_at = NULL, paid_by_send = 0 "
+                "WHERE to_agent_id = ? AND paid_by_send = 1 AND sent_at > "
+                "(SELECT COALESCE(last_heartbeat_at, started_at) FROM agents "
+                "WHERE agent_id = ?)",
+                (agent_id, agent_id),
+            )
+            if cur.rowcount:
+                self._log_event(
+                    conn,
+                    agent_id,
+                    None,
+                    "wake_reowed",
+                    f"{cur.rowcount} wake-up(s) sent after its last hook, and its session is gone",
+                )
 
     def wake_stopped_targets(self, target_ids: list[str]) -> set[str]:
         if not target_ids:
