@@ -21,6 +21,9 @@ jobs:
       - name: Validate the plugin
         run: claude plugin validate --strict .claude-plugin/plugin.json
 
+      - name: Test the mod
+        run: claude plugin test .
+
   test:
     runs-on: ${{ matrix.os }}
     env:
