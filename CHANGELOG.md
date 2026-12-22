@@ -415,8 +415,8 @@ All notable changes to the `sentinel-swarm` plugin.
 ## [0.5.0] — 2026-10-30 — fixes for the stalls in the 0.4.0 runs
 
 Fixes every issue that the two 0.4.0 runs of 2026-10-28 and 2026-10-29 found. See
-`plans/swarm-run-issues.md` for the evidence and `knowledge/prd/16-open-items.md` for
-what still needs a live run.
+`plans/swarm-run-issues.md` at the `sentinel-swarm--v0.5.0` tag for the evidence and
+`knowledge/prd/16-open-items.md` for what still needs a live run.
 
 ### Added
 

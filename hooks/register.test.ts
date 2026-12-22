@@ -122,6 +122,40 @@ describe('the tools registered at session start', () => {
   })
 })
 
+describe('a session.start that overlaps classic.SessionStart', () => {
+  test('a state read that began before the role was adopted does not clear it', async ($, on) => {
+    let release: () => void = () => undefined
+    const adopting = new Promise<void>(resolve => {
+      release = resolve
+    })
+    let reads = 0
+    on('session.cwd', () => ({ value: CWD }))
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('command.register', () => ({ value: undefined }))
+    on('tool.register', async (_$, e) => {
+      if (e.name === 'swarm_control') await adopting
+      return { value: undefined }
+    })
+    on('state.get', async (_$, e, next) => {
+      reads += 1
+      const first = reads === 1
+      const held = await next(e)
+      if (first) {
+        release()
+        for (let i = 0; i < 200 && reads < 2; i += 1) await Promise.resolve()
+      }
+      return held
+    })
+    world(on)
+    const starting = $.session.start({ cwd: CWD, source: 'startup' } as never)
+    for (let i = 0; i < 50; i += 1) await Promise.resolve()
+    await Promise.all([starting, start($)])
+    expect(reads).toBeGreaterThan(1)
+    const asked = await $.classic.Elicitation({ mcp_server_name: 'other', message: 'Approve?', mode: 'form', requested_schema: {} } as never).catch(String)
+    expect(JSON.stringify(asked)).toContain('refuses an MCP elicitation')
+  })
+})
+
 describe('an MCP elicitation', () => {
   const ASKED = { mcp_server_name: 'other', message: 'Approve?', mode: 'form', requested_schema: {} } as never
 

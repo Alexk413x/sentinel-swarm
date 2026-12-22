@@ -103,6 +103,10 @@
   release stops a long `pytest` a Coder started, and that no shared MCP server stops.
 - **Machine-wide admission, live.** Two runs on one machine must show each run's
   spawns queued against the other's starting sessions, with no low-memory retirements.
+- **Re-claim churn (watch only).** In the 2026-11-14 run on 0.7.1, about 15 files were
+  superseded mid-phase, mostly from command templates the shell gate denied and from a
+  reboot. Both causes are fixed. Count the superseded files in the next live run. No fix
+  is planned unless the churn recurs.
 - **Config retry, live.** No live run has shown the retry riding out a truncated
   `~/.claude.json`, or the mod's `session.send` refusal text for one; the mod matches
   "JSON Parse error" and "`.claude.json` is corrupted".
@@ -187,7 +191,8 @@ Each item below is marked **(needs implementation)** in its document.
   interactive Oracle should still be allowed the dialog.
 - **A panel answer wakes the Oracle, live.** A typed answer in the run panel owes the
   Oracle a self wake-up, which its mod's 15-second poll submits. Unit-tested; no live run
-  has shown an idle Oracle wake on a panel answer, or the answer field take focus.
+  has shown an idle Oracle wake on a panel answer, the answer field take focus, a failed
+  action show its error, or an agent's name open its detail card.
 - **An idle Oracle's wake-up, live.** For a running, idle Oracle with no listener, the
   watchdog owes it a self wake-up, which its mod's `self_owed` poll submits. Built and
   unit-tested; no live run has shown the poll start a turn in an idle Oracle.
