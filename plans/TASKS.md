@@ -2,9 +2,8 @@
 
 ## In progress
 
-- Make the mod tests platform-neutral and run them in CI (`knowledge/prd/16-open-items.md`, "Mod tests on Linux"): branch `fix/mod-tests-posix`. Check: `claude plugin test .` passes on macOS and in the Ubuntu `validate` job.
+- Make the mod tests platform-neutral and run them in CI (`knowledge/prd/16-open-items.md`, "Mod tests on Linux"): branch `fix/mod-tests-posix`, local only: the push needs a `gh` token with the `workflow` scope. The tests pass on Ubuntu 24.04 in a container (118 pass). Check: `claude plugin test .` passes on macOS and in the Ubuntu `validate` job.
 - Check the text of the Oracle's wake of a waiting agent ("The Oracle's wake of a waiting agent"): branch `fix/oracle-wake-text`. Check: a unit test shows `pre_send_message` refuses an Oracle `SendMessage` to an agent that is not its child when the text carries more than the wake text.
-- Stop role sessions waiting 16 s on `open_panel` and `swarm_status` ("Role sessions start 16 s slowly"): branch `fix/role-tool-wait`. Check: a mod test shows a role session's `session.start` does not wait on those two registrations, and `claude plugin test .` passes.
 
 ## Planned
 
@@ -17,6 +16,7 @@
 
 ## Done
 
+- 2026-12-21 23:55 Stop role sessions waiting 16 s on `open_panel` and `swarm_status`: PR #60. Evidence: a role session registers only `swarm_control`, and that test fails on the old source; an ordinary session registers all three; a test that overlaps `session.start` and `classic.SessionStart` fails 3 of 3 runs without the guard in `active` and passes 3 of 3 with it; pytest 2149 passed, 121 mod tests pass. The coder measured a `-p` role start at 17 s before and under 1 s after, against a fake API server.
 - 2026-12-21 23:05 Fix two project-instruction drifts: PR #59. Evidence: `diff AGENTS.md .claude/CLAUDE.md` prints nothing; `release.yml` pushes `release` with `git push origin "$commit:refs/heads/release"`, no force flag; `.claude/CLAUDE.md` gains the "Task state" section.
 - 2026-12-21 22:40 Delete the finished plans `swarm-run-issues.md` and `live-run-bugs.md`: PR #58. Evidence: all 12 open items of the first are in `16-open-items.md`; re-claim churn and the panel detail card moved there; PRs #38 and #43 are merged; five searches outside the repo passed the codebase-kg gate; `kg_validate` ok.
 - 2026-12-19 10:28 Local models build plan: PR #51. Evidence: pytest 2149 passed, pyright, ruff, plugin test and validate clean, `kg_validate` ok.

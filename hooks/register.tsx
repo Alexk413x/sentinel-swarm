@@ -1077,7 +1077,7 @@ async function adopt(
 async function active($: EngineInterface): Promise<SentinelSwarmSession | null> {
   if (session === undefined) {
     const held = await $.state.get(sessionRef).catch(() => undefined)
-    session = held?.value ?? null
+    if (session === undefined) session = held?.value ?? null
   }
   return session
 }
