@@ -30,6 +30,12 @@ def _run_snapshot(ledger: Ledger) -> dict:
     return runs[0]
 
 
+def _snapshot_with_todos(ledger: Ledger) -> dict:
+    runs = panel.snapshot(ledger.conn, {}, todos=True)["runs"]
+    assert len(runs) == 1
+    return runs[0]
+
+
 def _snapshot_with_brief(ledger: Ledger, task_id: str) -> dict:
     runs = panel.snapshot(ledger.conn, {}, brief=task_id)["runs"]
     assert len(runs) == 1
@@ -807,10 +813,55 @@ def test_each_agent_carries_its_task_list_in_id_order(ledger: Ledger) -> None:
     _write_todo(ctx["coder_id"], 2, "Write the file", "in_progress")
     (Path(os.environ["CLAUDE_CONFIG_DIR"]) / "tasks" / ctx["coder_id"] / "3.json").write_text("{")
 
-    coder = _node(_run_snapshot(ledger), "coder")
+    coder = _node(_snapshot_with_todos(ledger), "coder")
 
     assert [(t["id"], t["status"]) for t in coder["todos"]] == [
         ("2", "in_progress"),
         ("10", "pending"),
     ]
-    assert _node(_run_snapshot(ledger), "lead")["todos"] == []
+    assert _node(_snapshot_with_todos(ledger), "lead")["todos"] == []
+
+
+def test_the_snapshot_reads_no_task_list_until_asked(
+    ledger: Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _build(ledger)
+    read: list[str] = []
+    monkeypatch.setattr(panel, "agent_todos", lambda session_id: read.append(session_id) or [])
+
+    assert _node(_run_snapshot(ledger), "coder")["todos"] is None
+    assert read == []
+
+    assert _node(_snapshot_with_todos(ledger), "coder")["todos"] == []
+    assert read != []
+
+
+def test_the_panel_route_carries_task_lists_only_for_todos_1(
+    ledger: Ledger, host: Path, lean: int
+) -> None:
+    ctx = _build(ledger)
+    _write_todo(ctx["coder_id"], 1, "Write the file", "pending")
+
+    def coder_todos(query: str) -> object:
+        status, _, body = _get(lean, host, query)
+        assert status == 200
+        return _node(json.loads(body)["runs"][0], "coder")["todos"]
+
+    assert coder_todos("") is None
+    assert coder_todos("?todos=1") == [
+        {"id": "1", "subject": "Write the file", "status": "pending"}
+    ]
+
+
+def test_the_panel_command_prints_task_lists_with_the_todos_flag(
+    ledger: Ledger, host: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ctx = _build(ledger)
+    _write_todo(ctx["coder_id"], 1, "Write the file", "pending")
+
+    def coder_todos(*flags: str) -> object:
+        assert panel.main(["--repo", str(host), *flags]) == 0
+        return _node(json.loads(capsys.readouterr().out)["runs"][0], "coder")["todos"]
+
+    assert coder_todos() is None
+    assert coder_todos("--todos") == [{"id": "1", "subject": "Write the file", "status": "pending"}]

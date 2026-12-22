@@ -25,6 +25,7 @@ import {
   liveAgents,
   rowState,
   todoCards,
+  todosUnread,
   mark,
   markdown,
   openHint,
@@ -405,7 +406,7 @@ export const register: Register = on => {
   on('tool.call', { tool: STATUS_TOOL }, async ($, e) => {
     const repo = (typeof e.repo === 'string' && e.repo.trim()) || (await $.session.cwd())
     if (!(await isRunning($, repo))) return { result: JSON.stringify({ running: false, repo, tasks: null, agents: [] }) }
-    const snapshot = await fetchSnapshot($, repo, { waiting: [], detail: '', brief: '' }).catch(() => null)
+    const snapshot = await fetchSnapshot($, repo, { waiting: [], detail: '', brief: '', todos: false }).catch(() => null)
     const summary = snapshot === null ? { tasks: null, agents: [] } : swarmSummary(snapshot.runs)
     return { result: JSON.stringify({ running: true, repo, ...summary }) }
   }).catch((_$, _e, next) => ({ result: `The swarm status is unknown: ${errorText(next.error)}` }))
@@ -872,6 +873,7 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
+                  if (item.id === 'tasks') await refresh($, true)
                 })
               }
             >
@@ -944,7 +946,11 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {header}
-          {listed.length === 0 && <Text dimColor>No agent task lists.</Text>}
+          {listed.length === 0 && (
+            <Text dimColor>
+              {snapshot === null || todosUnread(runs) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
+            </Text>
+          )}
           {listed.map(({ run, cards }) => (
             <Box key={`todo-run:${run}`} flexDirection="column">
               <Text dimColor bold>
@@ -1380,6 +1386,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       waiting: sessions.flatMap(wait => [wait.sessionId, ...(wait.name ? [wait.name] : [])]),
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
+      todos: (await read($, panelTab)) === 'tasks',
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),
@@ -1427,7 +1434,7 @@ async function readRow($: EngineInterface): Promise<void> {
     if (held.phase !== next.phase || held.open !== next.open) await update($, swarmRow, row => ({ ...row, ...next }))
   }
   if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0 })
-  const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '' })
+  const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
 }
 
