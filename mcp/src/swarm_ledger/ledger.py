@@ -2222,6 +2222,8 @@ class Ledger(
                 "has a transcript. Release it with agent_release and brief a replacement "
                 "under the same name"
             )
+        if listing is not None:
+            self.reowe_unreceived(old_id)
         short = self._reserve(target["role"])
         if short is not None:
             raise ResumeDeferred(short)
@@ -2488,7 +2490,7 @@ class Ledger(
     def wakeups_sent(self, agent_id: str, to_session_name: str) -> int:
         with write_tx(self.conn) as conn:
             cur = conn.execute(
-                f"UPDATE wakeups SET sent_at = {NOW} WHERE from_agent_id = ? "
+                f"UPDATE wakeups SET sent_at = {NOW}, paid_by_send = 1 WHERE from_agent_id = ? "
                 "AND to_session_name = ? AND sent_at IS NULL",
                 (agent_id, to_session_name),
             )
@@ -2501,7 +2503,7 @@ class Ledger(
             return 0
         with write_tx(self.conn) as conn:
             cur = conn.execute(
-                f"UPDATE wakeups SET sent_at = {NOW} WHERE from_agent_id = ? "
+                f"UPDATE wakeups SET sent_at = {NOW}, paid_by_send = 1 WHERE from_agent_id = ? "
                 f"AND sent_at IS NULL AND wakeup_id IN ({in_clause(wakeup_ids)})",
                 (agent_id, *wakeup_ids),
             )

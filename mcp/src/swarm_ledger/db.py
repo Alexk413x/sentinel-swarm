@@ -27,6 +27,7 @@ ADDED_COLUMNS = (
     ("agents", "prior_session_ids", "TEXT"),
     ("files", "no_test_reason", "TEXT"),
     ("briefs", "voided_at", "TEXT"),
+    ("wakeups", "paid_by_send", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

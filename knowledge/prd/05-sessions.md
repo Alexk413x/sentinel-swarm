@@ -674,6 +674,17 @@ than keep an alias.
 - A wake-up owed to an agent whose park is claimed (`parked_at` set) while its session still
   runs is not sent: the session is about to be stopped, so the wake-up stays owed and the
   resume of the parked agent carries it.
+- A send can also reach a session that stopped before the listing showed it. The ledger
+  cannot see that at send time. When it later finds the session gone, it owes again each
+  wake-up that `post_any` or `wake_sent` marked sent after the agent's last heartbeat,
+  and records a `wake_reowed` event. A completed tool call (`post_any`, `post_activity`),
+  `stop`, and `session_end` set the heartbeat, and no other hook does, so a wake-up sent
+  before the last of them counts as received.
+  It checks this for a Manager, Lead, or Coder in each pass that finds its session not
+  running, and for any role inside a resume. A `sent_at` set without a send, such as a
+  cancelled or superseded wake-up, stays. One send is owed again at most once. An agent
+  that handled a wake-up and completed no tool call before its session died is resumed
+  with it again, and so is one whose whole turn ended before the send was recorded.
 - A resume fits when free memory, less the memory reserved for sessions still starting,
   minus the role's estimate stays at or above `memory.headroom_mb`. Unknown free memory
   fits. No other condition lets a resume through, and a run whose every session is

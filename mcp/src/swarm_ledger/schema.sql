@@ -508,7 +508,8 @@ CREATE TABLE IF NOT EXISTS wakeups (
     reason TEXT NOT NULL,
     pointer TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    sent_at TEXT
+    sent_at TEXT,
+    paid_by_send INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_wakeups_owed
