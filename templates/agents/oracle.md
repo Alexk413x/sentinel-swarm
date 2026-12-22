@@ -214,8 +214,9 @@ that has something waiting: a Lead with a handoff to review, an agent with unrea
 messages, or an agent none of whose children is working.
 
 - Wake each named agent with the `SendMessage` or `agent_resume` call the hook
-  names. The message is one line that points at the ledger record, for example
-  "Handoff 1 for hello.py is waiting in the ledger."
+  names, as written. The gate refuses any other text to an agent that is not your
+  child and that you owe no wake-up. Send what you have to say with `message_post`,
+  through its Manager.
 - Then end your turn. The agent's message wakes you.
 
 ## Review what a Manager hands up

@@ -2795,3 +2795,62 @@ def test_the_watchdog_restarts_the_oracle_after_the_user_resumes_a_stopped_run(
 
     assert [agent for agent, _ in claude.resumed] == [ORACLE]
     assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "active"
+
+
+def _under_a_manager(ledger: Ledger, claude: FakeClaude, now: datetime, agent_id: str) -> None:
+    _agent(ledger, "sess-mgr-0", "manager", "working", started=now, heartbeat=now)
+    claude.run("sess-mgr-0")
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE agents SET parent_agent_id = 'sess-mgr-0' WHERE agent_id = ?", (agent_id,)
+        )
+
+
+def _detail_note(name: str) -> str:
+    return f"The text to {name} is fixed: send any detail with message_post to its Manager"
+
+
+@pytest.mark.parametrize("kind", ["blocked", "wake_unsent", "hook_unreachable"])
+def test_a_step_that_wakes_a_parent_below_a_manager_sends_the_detail_through_it(
+    ledger: Ledger, claude: FakeClaude, now: datetime, kind: str
+) -> None:
+    _run_id(ledger)
+    _oracle_running(claude)
+    old = now - timedelta(minutes=20)
+    blocked = kind == "blocked"
+    lead_state = "idle" if kind == "wake_unsent" else "working"
+    _agent(ledger, "sess-lead-1", "lead", lead_state, started=old, heartbeat=now)
+    claude.run("sess-lead-1")
+    _under_a_manager(ledger, claude, now, "sess-lead-1")
+    _agent(
+        ledger,
+        "sess-coder-1",
+        "coder",
+        "working",
+        started=old,
+        heartbeat=old if blocked else now,
+        parent="sess-lead-1",
+    )
+    claude.run("sess-coder-1", **({"status": "idle", "state": "blocked"} if blocked else {}))
+    if kind == "wake_unsent":
+        _wake_row(ledger, "sess-lead-1", "sess-coder-1", "coder-1", "host-r1-coder-1", now)
+    if kind == "hook_unreachable":
+        _hook_fallbacks(ledger, "sess-coder-1", now, ["pre_write", "post_any", "post_any"])
+
+    later = {"blocked": 0, "wake_unsent": 600, "hook_unreachable": 5}[kind]
+    findings = _scan(ledger, claude, now + timedelta(seconds=later))
+
+    [finding] = [f for f in findings if f.kind == kind]
+    assert wake.wake_call("host-r1-lead-1") in finding.next_step
+    assert _detail_note("lead-1") in finding.next_step
+
+
+def test_the_brief_report_for_a_parent_below_a_manager_sends_the_detail_through_it(
+    ledger: Ledger, claude: FakeClaude, now: datetime
+) -> None:
+    _brief_scenario(ledger, claude, now)
+    _under_a_manager(ledger, claude, now, "sess-mgr-1")
+
+    (found,) = _unstarted(ledger, claude, now)
+
+    assert _detail_note("mgr-1") in found.next_step

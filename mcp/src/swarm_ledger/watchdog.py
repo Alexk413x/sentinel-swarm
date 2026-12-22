@@ -543,6 +543,7 @@ def _hook_fallback_findings(
             step = (
                 f"Wake its parent {parent['name']}: {_wake_call(parent, by_session)}. The parent "
                 "checks that it still makes progress, and replaces it when it does not."
+                f"{_detail_route(parent, by_id)}"
             )
         findings.append(
             _finding(
