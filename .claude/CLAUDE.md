@@ -60,7 +60,7 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `plans/` — plans for work not built yet, such as `a11y-relay-smoke-test.md`.
 - `.github/workflows/` — `ci.yml`, the backup checks, and `release.yml`, which runs only when started by hand
   (`gh workflow run release.yml --ref main`), never on a merge. It tags
-  `sentinel-swarm--v<version>` when the tag is missing and force-pushes the `release` branch only
+  `sentinel-swarm--v<version>` when the tag is missing and pushes the `release` branch only
   when that branch holds another version than `main`. The release branch holds `main` without
   `.claude`, `AGENTS.md`, `.gitattributes`, `.githooks`, `.github`, `.gitignore`, `evals`,
   `knowledge`, `plans`, `scripts`, `hooks/register.test.ts`, `mcp/tests`, and
@@ -113,3 +113,13 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `mcp/tests/test_plugin_surface.py` guards the surface contract described here:
   the role templates' frontmatter, `hooks.json` naming only the mod, and the plugin
   manifest fields, and that the ledger imports only the standard library.
+
+## Task state
+
+`plans/TASKS.md` is the task list for this repo, for any agent or CLI. Read it before you start. It has three sections, in order:
+
+- `## In progress`: one line per task, with the branch.
+- `## Planned`: ordered. Each line states the check that proves it is done.
+- `## Done`: newest first. Each line has the date and time, the commit or PR, and the evidence.
+
+Update it in the same commit as the work. Do not re-verify a Done item unless its code changed. When you find work outside your task, add it to Planned and do it in its own PR.
