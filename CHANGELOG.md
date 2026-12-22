@@ -2,6 +2,31 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.12.0] — 2026-12-21 — the Oracle wakes agents with the ledger's words
+
+### Upgrading
+
+- An existing ledger gains the `wake_texts` table and the `wakeups.paid_by_send` column when
+  it opens. Nothing needs to be run.
+
+### Changed
+
+- The Oracle can send a waiting agent that is not its child only a text the ledger wrote for
+  that agent. Each wake call the ledger names says what waits and which tool to call.
+  Direction for such an agent goes through its Manager.
+- `ledger.py panel` and `GET /panel` carry agent task lists only with `--todos` or `todos=1`.
+  Without it, each agent's `todos` is `null`.
+
+### Fixed
+
+- A swarm role session no longer waits 16 s at its start for two panel tools that no role
+  can call.
+- A role session keeps its role, and so its gates, when its two start events overlap.
+- A wake-up sent to a session that had already stopped is owed again when the ledger finds
+  the session gone.
+- Sessions of a set-up repo no longer read every agent's task list every 15 seconds. The
+  panel reads them while the Tasks tab is open.
+
 ## [0.11.2] — 2026-12-16 — Python errors name the real failure
 
 ### Fixed
