@@ -2,9 +2,6 @@
 
 - **Local models (on hold).** Not built: a role cannot run on a local model. Held because
   LM Studio serves other work. See [18-local-models.md](18-local-models.md).
-- **Mod tests on Linux.** `hooks/register.test.ts` builds Windows-style host paths, so 15 of
-  its 18 tests fail on Ubuntu and CI skips `claude plugin test .`. Make the paths
-  platform-neutral, then add the command to the `validate` job in `ci.yml`.
 - **Asynchronous test runs, live.** Built and unit-tested, including a real detached
   runner that records its own row. No live run has shown a full suite of 25 minutes or
   more finish under the runner while role sessions come and go, nor a recorded result
