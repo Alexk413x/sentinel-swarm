@@ -70,7 +70,10 @@ def test_a_wake_up_sent_after_a_stop_the_listing_has_not_shown_yet_is_resent(
 ) -> None:
     ctx, ids = _owe_the_manager(ledger, claude)
     _stop(ledger, ctx)
-    pay(ledger, ctx, ids)
+    answer = events.handle_owed(ledger, {"session_id": ctx.lead[1]})
+    assert answer is not None
+    assert [w["wakeup_ids"] for w in answer["wakeups"]] == [ids]
+    pay(ledger, ctx, answer["wakeups"][0]["wakeup_ids"])
     assert ledger.owed_wakeups(ctx.lead[1]) == []
 
     resumed = _next_pass(ledger, claude, ctx)
