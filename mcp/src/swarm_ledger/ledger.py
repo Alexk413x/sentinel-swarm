@@ -2115,11 +2115,7 @@ class Ledger(
             raise self.pause_for_config(exc) from exc
         own = sessions.find_session(listing, target["agent_id"])
         if sessions.agent_running(own, dict(target)):
-            label = target["session_name"] or target["agent_id"]
-            raise LedgerError(
-                f"{target_name!r} is still running as {label!r}; wake it with "
-                f"SendMessage(to={json.dumps(label)}) instead"
-            )
+            raise LedgerError(self._still_running(target))
         others = [e for e in listing if e.get("sessionId") != target["agent_id"]]
         moved = sessions.resumed_entry(others, None, target["session_name"])
         if moved is not None:
@@ -2130,6 +2126,16 @@ class Ledger(
             return self._defer_resume(target, str(exc))
         except NoConversation as exc:
             raise LedgerError(str(exc)) from exc
+
+    def _still_running(self, target: sqlite3.Row) -> str:
+        label = target["session_name"] or target["agent_id"]
+        running = f"{target['name']!r} is still running as {label!r}"
+        parent = self._row(target["parent_agent_id"] or "")
+        if target["state"] == "working" and (parent is None or parent["role"] != "oracle"):
+            return f"{running} and is working; no wake-up is needed"
+        with write_tx(self.conn) as conn:
+            wake.allow_text(conn, target["run_id"], label, wake.WAKE_TEXT)
+        return f"{running}; wake it with {wake.wake_call(label)} instead"
 
     def _adopted_result(self, old_id: str, new_id: str) -> dict:
         current = self.adopt_resumed(old_id, new_id)
@@ -2203,12 +2209,8 @@ class Ledger(
         except LedgerError:
             listing = None
         if listing is not None:
-            label = target["session_name"] or old_id
             if sessions.agent_running(sessions.find_session(listing, old_id), dict(target)):
-                raise ResumeClaimed(
-                    f"{target['name']!r} is still running as {label!r}; wake it with "
-                    f"SendMessage(to={json.dumps(label)}) instead"
-                )
+                raise ResumeClaimed(self._still_running(target))
             others = [e for e in listing if e.get("sessionId") != old_id]
             moved = sessions.resumed_entry(others, None, target["session_name"])
             if moved is not None:

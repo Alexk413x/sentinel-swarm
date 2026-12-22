@@ -151,8 +151,7 @@ def test_the_wake_hint_routes_through_the_switch(ledger: Ledger, listing: list[d
     _bootstrap(ledger, listing)
     manager = _agent(ledger, MANAGER)
     assert (
-        events._wake_hint(manager, {MANAGER})
-        == f"wake it with SendMessage(to={json.dumps(MANAGER_SESSION)})"
+        events._wake_hint(manager, {MANAGER}) == f"wake it with {wake.wake_call(MANAGER_SESSION)}"
     )
     assert "its session is not running" in events._wake_hint(manager, set())
 
@@ -162,7 +161,7 @@ def test_the_watchdog_wake_call_routes_through_the_switch(ledger: Ledger, listin
     manager = _agent(ledger, MANAGER)
     running = {MANAGER: {"pid": 1, "sessionId": MANAGER, "status": "idle"}}
     call = watchdog._wake_call(manager, running)
-    assert call == f"SendMessage(to={json.dumps(MANAGER_SESSION)})"
+    assert call == wake.wake_call(MANAGER_SESSION)
     assert watchdog._wake_call(manager, {}) == 'agent_resume(target_name="mgr-p1-phase-1")'
 
 
