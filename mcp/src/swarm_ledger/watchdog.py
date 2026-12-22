@@ -288,7 +288,7 @@ def _blocked_findings(
                 f"{_detail_route(parent, by_id)}"
             )
         else:
-            call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+            call = _wake_call(carrier, by_session, texts, _relayed(parent, carrier, by_id, what))
             step = (
                 f"{_refused(parent, carrier)} Wake {carrier['name']} ({call}), which passes it "
                 f"on.{_detail_route(carrier, by_id)}"
@@ -446,7 +446,7 @@ def _landed_wait_findings(
         elif carrier is agent:
             step = f"Wake it: {_wake_call(agent, by_session, texts, what)}."
         else:
-            call = _wake_call(carrier, by_session, texts, _relayed(agent, what))
+            call = _wake_call(carrier, by_session, texts, _relayed(agent, carrier, by_id, what))
             step = f"{_refused(agent, carrier)} Wake {carrier['name']}: {call}."
         findings.append(_finding(agent, "wait_landed", f"it still waits on {detail}", step, texts))
     return findings
@@ -516,8 +516,15 @@ def _refused(target: dict, carrier: dict | None) -> str:
     return refused
 
 
-def _relayed(target: dict, what: str) -> str:
-    return f"wake your agent {target['name']} and tell it: {what}"
+def _relayed(target: dict, carrier: dict, by_id: dict[str, dict], what: str) -> str:
+    # The carrier may message only its own children, so a deeper target goes through one.
+    hop = target
+    while hop["parent_agent_id"] != carrier["agent_id"] and hop["parent_agent_id"] in by_id:
+        hop = by_id[hop["parent_agent_id"]]
+    wake_it = f"wake your agent {target['name']} and tell it: {what}"
+    if hop["agent_id"] == target["agent_id"]:
+        return wake_it
+    return f"use message_post to tell your agent {hop['name']} to {wake_it}"
 
 
 def _unsent_findings(
@@ -603,7 +610,7 @@ def _unsent_step(
         if carrier is None:
             return _refused(target, carrier)
         if carrier is not target:
-            call = _wake_call(carrier, by_session, texts, _relayed(target, what))
+            call = _wake_call(carrier, by_session, texts, _relayed(target, carrier, by_id, what))
             return (
                 f"{_refused(target, carrier)} Wake {carrier['name']}, which passes it on: "
                 f"{call}.{_detail_route(carrier, by_id)}"
@@ -663,7 +670,9 @@ def _hook_fallback_findings(
                 call = _wake_call(parent, by_session, texts, what)
                 step = f"Wake its parent {parent['name']}: {call}.{_detail_route(parent, by_id)}"
             else:
-                call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+                call = _wake_call(
+                    carrier, by_session, texts, _relayed(parent, carrier, by_id, what)
+                )
                 step = (
                     f"{_refused(parent, carrier)} Wake {carrier['name']}, which passes it on: "
                     f"{call}.{_detail_route(carrier, by_id)}"
@@ -816,7 +825,9 @@ def _unstarted_brief_findings(
                     f"{_detail_route(parent, by_id)}"
                 )
             else:
-                call = _wake_call(carrier, by_session, texts, _relayed(parent, what))
+                call = _wake_call(
+                    carrier, by_session, texts, _relayed(parent, carrier, by_id, what)
+                )
                 step = (
                     f"{_refused(parent, carrier)} Wake {carrier['name']}, which passes it on: "
                     f"{call}.{_detail_route(carrier, by_id)}"
@@ -1073,7 +1084,7 @@ def _ask_step(
         call = _wake_call(agent, by_session, texts, what)
         step = f"Message it and ask what blocks it: {call}. Or {alternative}"
     else:
-        call = _wake_call(carrier, by_session, texts, _relayed(agent, what))
+        call = _wake_call(carrier, by_session, texts, _relayed(agent, carrier, by_id, what))
         step = (
             f"{_refused(agent, carrier)} Wake {carrier['name']}, which passes it on: {call}."
             f"{_detail_route(carrier, by_id)} Or {alternative}"
@@ -1462,7 +1473,11 @@ def _stalled(
             elif carrier is target:
                 made.append(_wake_call(target, by_session, texts, what))
             else:
-                made.append(_wake_call(carrier, by_session, texts, _relayed(target, what)))
+                made.append(
+                    _wake_call(
+                        carrier, by_session, texts, _relayed(target, carrier, everyone, what)
+                    )
+                )
         calls = ", ".join(made)
         step = f"Wake the agent whose work is pending: {calls}."
         if "SendMessage(" in calls:

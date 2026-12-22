@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
@@ -361,6 +362,46 @@ def test_a_stuck_coders_call_passes(ledger: Ledger, ctx: dict, lead_works: bool,
     sent = _passing(ledger, ctx, step, to)
     assert CODER not in _calls(step)
     assert (ctx["coder_name"] if lead_works else "shown no activity") in sent
+
+
+def _stuck_step(ledger: Ledger, ctx: dict) -> str:
+    _quiet(ledger, ctx["coder"]["agent_id"])
+    return _scanned(ledger, ctx, "stuck").next_step
+
+
+def _unsent_step(ledger: Ledger, ctx: dict) -> str:
+    ledger.message_post("lead-p1-module-1", "lead-agent", ctx["coder_name"], "x")
+    _working(ledger, ctx["coder"]["agent_id"])
+    return _scanned(ledger, ctx, "wake_unsent", after=600).next_step
+
+
+def _landed_step(ledger: Ledger, ctx: dict) -> str:
+    other = _coder(ledger, ctx["claims"], "dep", "src/dep.py")
+    ledger.wait_for(ctx["coder_name"], ctx["coder"]["agent_id"], "src/dep.py", "x")
+    _sql(ledger, "UPDATE files SET state = 'approved' WHERE file_id = ?", other["file_id"])
+    _working(ledger, ctx["coder"]["agent_id"])
+    return _scanned(ledger, ctx, "wait_landed").next_step
+
+
+@pytest.mark.parametrize("make", [_stuck_step, _unsent_step, _landed_step])
+def test_a_relay_two_levels_up_sends_the_manager_through_its_own_lead(
+    ledger: Ledger, ctx: dict, make: Callable[[Ledger, dict], str]
+) -> None:
+    _working(ledger, "lead-agent", "mgr-agent")
+    sent = _passing(ledger, ctx, make(ledger, ctx), MANAGER)
+    lead = ctx["lead"]["name"]
+    assert f"use message_post to tell your agent {lead} to wake your agent" in sent
+    assert ledger.message_post("mgr-p1-phase-1", "mgr-agent", lead, sent)
+    with pytest.raises(LedgerError):
+        ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], sent)
+
+
+def test_the_resume_that_finds_a_running_session_names_a_call_that_passes(
+    ledger: Ledger, ctx: dict
+) -> None:
+    with pytest.raises(LedgerError) as refused:
+        ledger.resume_agent(ledger._row("lead-agent"), "test")
+    _passing(ledger, ctx, str(refused.value), LEAD)
 
 
 def test_a_stalled_runs_calls_pass_and_name_the_work(ledger: Ledger, ctx: dict) -> None:
