@@ -95,6 +95,31 @@ describe('which sessions the mod acts in', () => {
   })
 })
 
+describe('the tools registered at session start', () => {
+  async function registered($: Engine, on: On, agentType: string) {
+    const names: string[] = []
+    on('session.cwd', () => ({ value: CWD }))
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('command.register', () => ({ value: undefined }))
+    on('tool.register', (_$, e) => {
+      names.push(e.name)
+      return { value: undefined }
+    })
+    world(on)
+    await start($, agentType)
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    return names
+  }
+
+  test('a swarm role session registers only the tool its role can call', async ($, on) => {
+    expect(await registered($, on, 'swarm-lead')).toEqual(['swarm_control'])
+  })
+
+  test('any other session registers all three', async ($, on) => {
+    expect(await registered($, on, 'general-purpose')).toEqual(['swarm_control', 'open_panel', 'swarm_status'])
+  })
+})
+
 describe('an MCP elicitation', () => {
   const ASKED = { mcp_server_name: 'other', message: 'Approve?', mode: 'form', requested_schema: {} } as never
 
