@@ -2,9 +2,15 @@
 
 ## In progress
 
+- Make the mod tests platform-neutral and run them in CI (`knowledge/prd/16-open-items.md`, "Mod tests on Linux"): branch `fix/mod-tests-posix`. Check: `claude plugin test .` passes on macOS and in the Ubuntu `validate` job.
+- Check the text of the Oracle's wake of a waiting agent ("The Oracle's wake of a waiting agent"): branch `fix/oracle-wake-text`. Check: a unit test shows `pre_send_message` refuses an Oracle `SendMessage` to an agent that is not its child when the text carries more than the wake text.
+- Stop role sessions waiting 16 s on `open_panel` and `swarm_status` ("Role sessions start 16 s slowly"): branch `fix/role-tool-wait`. Check: a mod test shows a role session's `session.start` does not wait on those two registrations, and `claude plugin test .` passes.
+
 ## Planned
 
 - Fix two project-instruction drifts: `AGENTS.md` has a "Task state" section that `.claude/CLAUDE.md` lacks, and both say the release workflow force-pushes. Check: the two files are identical and match `release.yml`.
+- Read task lists in `GET /panel` only for the Tasks tab ("Panel snapshot load"). Check: unit tests show the snapshot omits task lists without the query flag, and the mod sends the flag only while the Tasks tab is open.
+- Close the window where a wake-up sent between a session's stop and the next sessions listing is lost ("A wake-up during a deliberate park"). Check: a test reproduces the lost wake-up and passes with the fix. If no test can reproduce it, record why in the open item.
 - On hold until Alex says go. Local models stage 1, feasibility (`knowledge/prd/18-local-models.md`). Check: an all-local `hello` run finishes, a session past its window compacts or errors, a resumed session keeps the local model, and the `WebFetch` tests pass or their failures are recorded.
 - On hold until Alex says go. Local models stage 2, core support. Check: unit tests for provider parsing, start checks, no-fallback resume and zero cost; all local checks pass.
 - On hold until Alex says go. Local models stage 3, one-step setup. Check: a clean host repo goes all-local with one command.
@@ -12,4 +18,5 @@
 
 ## Done
 
+- 2026-12-21 22:40 Delete the finished plans `swarm-run-issues.md` and `live-run-bugs.md`: PR #58. Evidence: all 12 open items of the first are in `16-open-items.md`; re-claim churn and the panel detail card moved there; PRs #38 and #43 are merged; five searches outside the repo passed the codebase-kg gate; `kg_validate` ok.
 - 2026-12-19 10:28 Local models build plan: PR #51. Evidence: pytest 2149 passed, pyright, ruff, plugin test and validate clean, `kg_validate` ok.
