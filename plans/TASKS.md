@@ -2,7 +2,6 @@
 
 ## In progress
 
-- Make the mod tests platform-neutral and run them in CI (`knowledge/prd/16-open-items.md`, "Mod tests on Linux"): branch `fix/mod-tests-posix`, local only: the push needs a `gh` token with the `workflow` scope. The tests pass on Ubuntu 24.04 in a container (118 pass). Check: `claude plugin test .` passes on macOS and in the Ubuntu `validate` job.
 
 ## Planned
 
@@ -16,6 +15,7 @@
 
 ## Done
 
+- 2026-12-22 10:07 Run the mod tests in the CI `validate` job: PR #65. The tests needed no change; the "Mod tests on Linux" open item was out of date. Evidence: the hosted Ubuntu `validate` job passed with the "Test the mod" step (run 51131007920); an Ubuntu 24.04 container gave 125 pass, 0 fail, and exit 1 with one failing test added; macOS pytest 2214 passed, pyright, ruff, 125 mod tests and validate clean.
 - 2026-12-21 23:55 Bump to 0.12.0 with its changelog entry: PR #64. Evidence: `test_versions_match` passes; pytest 2214 passed, pyright, ruff, 125 mod tests and validate clean. Earlier lines of this date first carried guessed times; they now hold each PR's merge time.
 - 2026-12-21 23:46 Let the Oracle send a waiting agent that is not its child only a text the ledger wrote: PR #63. Evidence: two Opus reviews; the first refused a fixed wake text because woken agents lost what waits on them, the second found the reworked gate fit after three leftover cases, now fixed with tests; each emitter's call passes the real gate in `test_wake_gate.py`; the coder's 24 and 7 mutations each failed a test; pytest 2214 passed. Not run in a live swarm.
 - 2026-12-21 23:19 Owe again a wake-up sent to a session that had stopped: PR #62. Evidence: `test_wake_stop_window.py` reproduces the loss; the reviewer disabled the fix and 5 of 8 tests failed, and each guard test failed with its guard removed; an older ledger gains `wakeups.paid_by_send`, checked with old and new versions on one database; pytest 2161 passed. Not shown live: whether Claude Code reports a send to a stopped session as delivered.
