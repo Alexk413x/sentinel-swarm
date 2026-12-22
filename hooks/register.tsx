@@ -318,30 +318,33 @@ export const register: Register = on => {
       },
       isDeferred: false,
     })
-    await $.tool.register({
-      name: 'open_panel',
-      description:
-        "Opens the sentinel-swarm side panel, which shows a repo's swarm runs, past and active, with each run's agents as a " +
-        'tree (Oracle, Managers, Leads, Coders), their status, and the phases, modules, and files they work on. With no ' +
-        'active run it shows how to start one. Call it when the user asks to see the swarm, its agents, its past runs, or ' +
-        "the run's hierarchy. Pass repo to read another repo; leave it out to keep the repo the panel already reads, or " +
-        'the session folder.',
-      inputSchema: REPO_INPUT,
-      isDeferred: true,
-    })
-    await $.tool.register({
-      name: 'swarm_status',
-      description:
-        'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string, ' +
-        '"tasks": {"open": number, "done": number} | null, "agents": [{"session_id": string, "name": string, "role": string, ' +
-        '"run_id": number, "ended": boolean}]}. running is true while the ledger server of the repo answers. tasks counts the ' +
-        'phases, modules, and files of the ledger in active runs, each once: done are those with status done, open are the rest. ' +
-        'agents lists every started agent of the active runs, ended ones included; session_id is the Claude Code session id ' +
-        'of the agent, which names its task list folder under ~/.claude/tasks. With no active run, tasks is null and agents is ' +
-        'empty; tasks is also null when the ledger snapshot cannot be read. Leave repo out for the session folder.',
-      inputSchema: REPO_INPUT,
-      isDeferred: true,
-    })
+    // A role's `tools` allowlist omits these two, and registering a tool it cannot see blocks for 8 s.
+    if ((await active($)) === null) {
+      await $.tool.register({
+        name: 'open_panel',
+        description:
+          "Opens the sentinel-swarm side panel, which shows a repo's swarm runs, past and active, with each run's agents as a " +
+          'tree (Oracle, Managers, Leads, Coders), their status, and the phases, modules, and files they work on. With no ' +
+          'active run it shows how to start one. Call it when the user asks to see the swarm, its agents, its past runs, or ' +
+          "the run's hierarchy. Pass repo to read another repo; leave it out to keep the repo the panel already reads, or " +
+          'the session folder.',
+        inputSchema: REPO_INPUT,
+        isDeferred: true,
+      })
+      await $.tool.register({
+        name: 'swarm_status',
+        description:
+          'Reports whether a sentinel-swarm run is active in a repo, as JSON {"running": boolean, "repo": string, ' +
+          '"tasks": {"open": number, "done": number} | null, "agents": [{"session_id": string, "name": string, "role": string, ' +
+          '"run_id": number, "ended": boolean}]}. running is true while the ledger server of the repo answers. tasks counts the ' +
+          'phases, modules, and files of the ledger in active runs, each once: done are those with status done, open are the rest. ' +
+          'agents lists every started agent of the active runs, ended ones included; session_id is the Claude Code session id ' +
+          'of the agent, which names its task list folder under ~/.claude/tasks. With no active run, tasks is null and agents is ' +
+          'empty; tasks is also null when the ledger snapshot cannot be read. Leave repo out for the session folder.',
+        inputSchema: REPO_INPUT,
+        isDeferred: true,
+      })
+    }
     void autoSetup($).catch(err => $.ui.log(`sentinel-swarm: setup did not run: ${errorText(err)}`, { to: 'debug' }))
     void pollRow($).catch(() => undefined)
     $.clock.every(ROW_MS, () => void pollRow($).catch(() => undefined))
@@ -1074,7 +1077,7 @@ async function adopt(
 async function active($: EngineInterface): Promise<SentinelSwarmSession | null> {
   if (session === undefined) {
     const held = await $.state.get(sessionRef).catch(() => undefined)
-    session = held?.value ?? null
+    if (session === undefined) session = held?.value ?? null
   }
   return session
 }

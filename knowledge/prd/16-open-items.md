@@ -90,10 +90,6 @@
   other plugin drops its `⌬ SWARM` segment, its status poll, and its Task List grouping.
   Until then both rows show. `swarm_status` and `open_panel` stay while a released
   the-index calls them.
-- **Role sessions start 16 s slowly.** No role file lists `open_panel` or `swarm_status`,
-  so each `$.tool.register` of those waits 8 s for the tool to appear before it resolves.
-  Seen in `claude -p --agent` debug logs on Claude Code 2.1.347. A fix is to skip or not
-  await those two in a role session.
 - **Sessions the user closes by hand.** While a run is active, the watchdog and the
   wake-up paths restart a closed session, so only `pause` or `stop` halts a run. A
   proposal, not built: treat several sessions closed at once as the user taking over, and

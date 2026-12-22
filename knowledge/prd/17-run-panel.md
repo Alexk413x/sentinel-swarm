@@ -8,7 +8,9 @@ request.
 
 ## Opening it
 
-- The plugin's mod registers two function tools in every session, both deferred:
+- The plugin's mod registers two function tools, both deferred, in every session that is
+  not a swarm role session. No role's `tools` allowlist names them, so a role could not
+  call them, and each registration of a tool the session cannot see takes 8 s:
   - `open_panel` (`mcp__sentinel-swarm__open_panel`) opens the pane. `repo` names the
     host repo; without it the pane keeps the repo it already reads, or the session
     folder. It opens in any folder, with or without a ledger or a live server.
