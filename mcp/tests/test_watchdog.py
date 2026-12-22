@@ -372,7 +372,7 @@ def test_a_blocked_session_with_no_request_goes_to_its_parent_once_quiet(
         "its session host-r1-coder-1 ended its turn blocked on its work, with no permission "
         "prompt or tool request pending, and has shown no activity for 20 minutes"
     )
-    assert findings[0].next_step.startswith('Wake lead-1 (SendMessage(to="host-r1-lead-1")')
+    assert findings[0].next_step.startswith(f"Wake lead-1 ({wake.wake_call('host-r1-lead-1')})")
     assert "blocked" not in watchdog.USER_KINDS
     assert _scan(ledger, claude, now, stuck_minutes=30) == []
 
@@ -724,7 +724,7 @@ def test_live_sessions_that_all_sit_idle_with_pending_work_are_stalled(
 
     assert _kinds(findings) == [("oracle", "stalled")]
     assert findings[0].detail.startswith("no agent of the run has worked for 2 minutes")
-    assert 'SendMessage(to="host-r1-lead-1")' in findings[0].next_step
+    assert wake.wake_call("host-r1-lead-1") in findings[0].next_step
 
     assert _scan(ledger, claude, now + timedelta(minutes=1)) == []
     fresh = (later - timedelta(seconds=30)).timestamp()

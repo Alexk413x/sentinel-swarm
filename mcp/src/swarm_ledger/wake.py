@@ -21,6 +21,8 @@ AMBIGUOUS_NAME_RULE = (
     'to="<name> [<ref>]", the ref of the session listed on this machine, never a Remote '
     "Control one."
 )
+# pre_send_message compares it exactly, so it carries no time signal.
+WAKE_TEXT = "Wake-up from the ledger: call message_inbox, then continue the work that waits on you."
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,10 @@ def _calls(wakeup: Mapping[str, Any], signal: str | None = None) -> tuple[str | 
         message = f", message={json.dumps(pointer)}" if pointer else ""
         send = f"SendMessage(to={json.dumps(session_name)}{message})"
     return send, f"agent_resume(target_name={json.dumps(wakeup['to_name'])})"
+
+
+def wake_call(session_name: str) -> str:
+    return f"SendMessage(to={json.dumps(session_name)}, message={json.dumps(WAKE_TEXT)})"
 
 
 def mod_step(wakeup: Mapping[str, Any]) -> str:

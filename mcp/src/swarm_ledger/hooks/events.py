@@ -568,6 +568,22 @@ def handle_pre_monitor(ledger: Ledger, data: dict) -> dict | None:
     )
 
 
+def _chain_names(ledger: Ledger, caller: dict) -> set[str]:
+    names = {
+        row["session_name"]
+        for row in ledger.message_peers(ledger.conn, caller_of(caller))
+        if row["session_name"]
+    }
+    names |= {
+        row["to_session_name"]
+        for row in ledger.conn.execute(
+            "SELECT to_session_name FROM wakeups WHERE from_agent_id = ? AND sent_at IS NULL",
+            (caller["agent_id"],),
+        )
+    }
+    return names
+
+
 def _send_refusal(ledger: Ledger, caller: dict, to: str) -> str | None:
     names = {
         row["session_name"]
@@ -582,18 +598,7 @@ def _send_refusal(ledger: Ledger, caller: dict, to: str) -> str | None:
             "SendMessage may target only a session of this run; valid session names: "
             f"{sorted(names)}"
         )
-    allowed = {
-        row["session_name"]
-        for row in ledger.message_peers(ledger.conn, caller_of(caller))
-        if row["session_name"]
-    }
-    allowed |= {
-        row["to_session_name"]
-        for row in ledger.conn.execute(
-            "SELECT to_session_name FROM wakeups WHERE from_agent_id = ? AND sent_at IS NULL",
-            (caller["agent_id"],),
-        )
-    }
+    allowed = _chain_names(ledger, caller)
     if caller["role"] == "oracle":
         # The Oracle's Stop hook names any waiting agent of a stalled run to wake.
         allowed |= {
@@ -612,6 +617,18 @@ def _send_refusal(ledger: Ledger, caller: dict, to: str) -> str | None:
     )
 
 
+def _wake_text_refusal(ledger: Ledger, caller: dict, to: str, message: str) -> str | None:
+    if caller["role"] != "oracle" or to in _chain_names(ledger, caller):
+        return None
+    if message.strip() == wake.WAKE_TEXT:
+        return None
+    return (
+        f"{to} is not your child and you owe it no wake-up, so a SendMessage to it carries only "
+        f"the ledger's wake text. Call {wake.wake_call(to)}. To give it direction, message_post "
+        "to its Manager, which passes it down"
+    )
+
+
 def _run_paused(ledger: Ledger) -> bool:
     run = _active_run_row(ledger)
     return run is not None and run["state"] == "paused"
@@ -627,7 +644,8 @@ def handle_pre_send_message(ledger: Ledger, data: dict) -> dict | None:
             "owe after the resume."
         )
     to = wake.bare_session_name(str(_tool_input(data).get("to") or ""))
-    reason = _send_refusal(ledger, caller, to)
+    message = str(_tool_input(data).get("message") or "")
+    reason = _send_refusal(ledger, caller, to) or _wake_text_refusal(ledger, caller, to, message)
     return _deny(reason) if reason is not None else None
 
 
@@ -1027,6 +1045,7 @@ def _wake_hint(agent: dict, live_ids: set[str] | None) -> str:
             "to_agent_id": agent["agent_id"],
             "to_name": agent["name"],
             "to_session_name": agent["session_name"],
+            "pointer": wake.WAKE_TEXT,
         },
         live=None if live_ids is None else agent["agent_id"] in live_ids,
     )

@@ -267,10 +267,11 @@ def _blocked_findings(
             "call issue_escalate, or release it."
         )
     else:
-        parent_label = json.dumps(parent["session_name"] or parent["name"])
+        call = wake.wake_call(parent["session_name"] or parent["name"])
         step = (
-            f"Wake {parent['name']} (SendMessage(to={parent_label})) to unblock {agent['name']}: "
+            f"Wake {parent['name']} ({call}) to unblock {agent['name']}: "
             "answer its question, return_work with new direction, or release it."
+            f"{_detail_route(parent, by_id)}"
         )
     return [
         _finding(
@@ -420,8 +421,8 @@ def _landed_wait_findings(
 
 
 def _relay_parent(target: dict, by_id: dict[str, dict]) -> dict | None:
-    # hooks pre_send_message lets the Oracle message its children and any agent that does not
-    # work, so the first ancestor that passes that gate carries the wake-up.
+    # hooks pre_send_message lets the Oracle message its children, and send the wake text to any
+    # agent that does not work, so the first ancestor that passes that gate carries the wake-up.
     if target["state"] != "working":
         return None
     seen = {target["agent_id"]}
@@ -439,6 +440,15 @@ def _relay_parent(target: dict, by_id: dict[str, dict]) -> dict | None:
 def _child_of_oracle(agent: dict, by_id: dict[str, dict]) -> bool:
     parent = by_id.get(agent["parent_agent_id"] or "")
     return parent is not None and parent["role"] == "oracle"
+
+
+def _detail_route(agent: dict, by_id: dict[str, dict]) -> str:
+    if agent["role"] == "oracle" or _child_of_oracle(agent, by_id):
+        return ""
+    return (
+        f" The text to {agent['name']} is fixed: send any detail with message_post to its "
+        "Manager, which passes it down."
+    )
 
 
 def _unsent_findings(
@@ -480,7 +490,7 @@ def _unsent_findings(
             step = (
                 f"The Oracle's SendMessage to {target['name']} is refused: it is working and is "
                 f"not the Oracle's child. Wake its parent {parent['name']}: {call}. The parent "
-                f"can message {target['name']}."
+                f"can message {target['name']}.{_detail_route(parent, by_id)}"
             )
         elif target.get("parked_at"):
             step = (
@@ -667,7 +677,7 @@ def _unstarted_brief_findings(
             f"Call agent_spawn(child_name={child}) to start it."
             if parent["role"] == "oracle"
             else f"Wake {parent['name']} ({_wake_call(parent, by_session)}) to call "
-            f"agent_spawn(child_name={child})."
+            f"agent_spawn(child_name={child}).{_detail_route(parent, by_id)}"
         )
         if "SendMessage(" in step:
             step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
@@ -1266,6 +1276,7 @@ def _wake_call(agent: dict, by_session: dict[str, dict]) -> str:
             "to_agent_id": agent["agent_id"],
             "to_name": agent["name"],
             "to_session_name": agent["session_name"],
+            "pointer": wake.WAKE_TEXT,
         },
         live=entry is not None and sessions.is_running(entry),
     ).next

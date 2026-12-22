@@ -109,7 +109,8 @@ unconditionally.
 registered agent of the caller's own run, and names the valid session names in the
 reason. Within the run, it allows the caller's parent, children, and siblings, any
 session the caller owes an unsent wake-up, and, for the Oracle, any live agent that is
-not working. A caller the registry does not know, or one with no run yet, passes.
+not working. An Oracle send to an agent that only the last rule allows must carry the
+ledger's wake text, and the denial gives that call. A caller the registry does not know, or one with no run yet, passes.
 
 `pre_skill` runs for the Driver only. While the Driver has an open exploration, it
 records a `map-test` or `cartographer:map-test` call and denies `map-explore` or

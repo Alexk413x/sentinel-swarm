@@ -144,10 +144,6 @@
   marks the request `withdrawn`.
 - **Other platforms.** An exploration of running a Coder on a non-Claude CLI through
   ide-agent-tabs, not a build. The plan is `plans/other-platforms.md`.
-- **The Oracle's wake of a waiting agent.** `pre_send_message` lets the Oracle wake any
-  live agent of its run that is not working, because its Stop hook names such agents.
-  The text of that `SendMessage` is not checked, so it can carry direction past a
-  Manager.
 
 ## Proposals not built
 

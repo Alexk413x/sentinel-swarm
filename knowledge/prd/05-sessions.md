@@ -348,9 +348,16 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   wake-ups across levels, such as `cr_open` to a file's Coder, `cr_verify` by the
   nearest live ancestor, issue escalations, and disputes. The Oracle may also wake any
   live agent of the run that is not working, because its Stop hook names such agents
-  when the run stalls. The text of a `SendMessage` is not checked. The hook reads the
-  caller's row, and so its parent, from the ledger on every call; nothing about the
-  relation is cached at spawn, so a re-pointed child reaches its new parent at once.
+  when the run stalls. Such a send, to an agent that is not the Oracle's child and that
+  the Oracle owes no wake-up, carries only the ledger's wake text: "Wake-up from the
+  ledger: call message_inbox, then continue the work that waits on you." The gate
+  compares `message` to it exactly, after it trims surrounding whitespace, and the
+  denial gives the call to make. The Oracle gives such an agent direction through its
+  Manager with `message_post`. Every wake call the Oracle's Stop hook and the watchdog
+  name without a pointer of its own carries the wake text. The text of any other
+  `SendMessage` is not checked. The hook reads the caller's row, and so its parent,
+  from the ledger on every call; nothing about the relation is cached at spawn, so a
+  re-pointed child reaches its new parent at once.
 - A change request is not direction: `cr_open` from a Manager or the Oracle routes to
   the file's live Coder, and owes it the wake-up.
 - `message_inbox()` returns `messages` and `remaining`. It takes the caller's unread
