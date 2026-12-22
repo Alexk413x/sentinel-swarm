@@ -41,6 +41,8 @@ _LEDGER_POINTER_REASONS = frozenset(
         "module_review",
         "phase_review",
         "return_work",
+        "usage_limit_reset",
+        "user_stop",
     }
 )
 

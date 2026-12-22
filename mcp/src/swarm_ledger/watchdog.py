@@ -271,8 +271,15 @@ def _blocked_findings(
             "you are blocked on your work; report what blocks you with message_post, or call "
             "issue_escalate."
         )
-        call = _wake_call(agent, by_session, texts, what)
-        step = f"Ask it what blocks it: {call}. Then unblock it or release it."
+        carrier = _carrier(agent, by_id, by_session) if parent is None else agent
+        if carrier is agent:
+            call = _wake_call(agent, by_session, texts, what)
+            step = f"Ask it what blocks it: {call}. Then unblock it or release it."
+        else:
+            step = (
+                f"{_refused(agent, None)} Its parent has ended: a replacement briefed under the "
+                "parent's name takes it over and can answer it."
+            )
     else:
         what = (
             f"your agent {agent['name']} is blocked on its work; answer what blocks it, return "
@@ -559,7 +566,14 @@ def _unsent_findings(
         seen.add(row["to_agent_id"])
         pointer = " ".join(str(row["pointer"]).split())
         texts: list[tuple[str, str]] = []
-        step = _unsent_step(row, target, by_id, by_session, texts)
+        debts = conn.execute(
+            "SELECT w.reason, w.pointer FROM wakeups w JOIN agents f "
+            "ON f.agent_id = w.from_agent_id WHERE w.run_id = ? AND w.sent_at IS NULL "
+            "AND f.role = 'oracle' AND (w.to_agent_id = ? OR w.to_session_name = ?) "
+            "ORDER BY w.wakeup_id",
+            (run_id, target["agent_id"], target["session_name"]),
+        ).fetchall()
+        step = _unsent_step(row, target, by_id, by_session, texts, debts)
         if "SendMessage(" in step:
             step = f"{step} {wake.AMBIGUOUS_NAME_RULE}"
         findings.append(
@@ -581,6 +595,7 @@ def _unsent_step(
     by_id: dict[str, dict],
     by_session: dict[str, dict],
     texts: list[tuple[str, str]],
+    oracle_debts: list[sqlite3.Row],
 ) -> str:
     if target["role"] == "oracle":
         return (
@@ -590,10 +605,11 @@ def _unsent_step(
     what = wake.pointer_of(row) or (
         f"{row['from_name']} owes you a wake-up; call message_inbox and run_status, then carry on."
     )
-    if row["from_role"] == "oracle":
-        # The gate passes any text to a target the Oracle owes, and the send settles the debt,
-        # so the call carries the pointer itself.
-        owed = " ".join(str(row["pointer"]).split())
+    if oracle_debts:
+        # The gate passes any text to a target the Oracle owes, and one send settles every
+        # debt to it, so the call carries all their pointers.
+        unnamed = "You are owed a wake-up; call message_inbox and run_status, then carry on."
+        owed = " ".join(dict.fromkeys(wake.pointer_of(d) or unnamed for d in oracle_debts))
         entry = by_session.get(target["agent_id"])
         call = wake.route_wakeup(
             {

@@ -2129,12 +2129,13 @@ class Ledger(
 
     def _still_running(self, target: sqlite3.Row) -> str:
         label = target["session_name"] or target["agent_id"]
+        running = f"{target['name']!r} is still running as {label!r}"
+        parent = self._row(target["parent_agent_id"] or "")
+        if target["state"] == "working" and (parent is None or parent["role"] != "oracle"):
+            return f"{running} and is working; no wake-up is needed"
         with write_tx(self.conn) as conn:
             wake.allow_text(conn, target["run_id"], label, wake.WAKE_TEXT)
-        return (
-            f"{target['name']!r} is still running as {label!r}; wake it with "
-            f"{wake.wake_call(label)} instead"
-        )
+        return f"{running}; wake it with {wake.wake_call(label)} instead"
 
     def _adopted_result(self, old_id: str, new_id: str) -> dict:
         current = self.adopt_resumed(old_id, new_id)

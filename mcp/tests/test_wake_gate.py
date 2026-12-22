@@ -404,6 +404,84 @@ def test_the_resume_that_finds_a_running_session_names_a_call_that_passes(
     _passing(ledger, ctx, str(refused.value), LEAD)
 
 
+def _end(ledger: Ledger, agent_id: str) -> None:
+    _sql(ledger, "UPDATE agents SET ended_at = ? WHERE agent_id = ?", stamp(utcnow()), agent_id)
+
+
+def test_a_blocked_coder_whose_lead_ended_is_named_no_refused_call(
+    ledger: Ledger, ctx: dict
+) -> None:
+    _end(ledger, "lead-agent")
+    _quiet(ledger, ctx["coder"]["agent_id"])
+    ctx["listing"][-1].update(status="idle", state="blocked")
+    step = _scanned(ledger, ctx, "blocked").next_step
+    assert "Its parent has ended" in step
+    for to, messages in _calls(step).items():
+        assert [_send(ledger, ctx, to, m) for m in messages] == [None] * len(messages)
+
+
+def _owe(ledger: Ledger, ctx: dict, sender: str, reason: str, pointer: str) -> None:
+    _sql(
+        ledger,
+        "INSERT INTO wakeups (run_id, from_agent_id, to_agent_id, to_name, to_session_name, "
+        "reason, pointer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ctx["run_id"],
+        sender,
+        ctx["coder"]["agent_id"],
+        ctx["coder_name"],
+        CODER,
+        reason,
+        pointer,
+    )
+
+
+def test_one_call_carries_every_wake_up_the_oracle_owes(ledger: Ledger, ctx: dict) -> None:
+    _owe(ledger, ctx, ctx["oracle_id"], "cr_open", "Change request 1 is waiting.")
+    _owe(ledger, ctx, ctx["oracle_id"], "cr_open", "Change request 2 is waiting.")
+    step = _scanned(ledger, ctx, "wake_unsent", after=600).next_step
+    sent = _passing(ledger, ctx, step, CODER)
+    assert "Change request 1" in sent
+    assert "Change request 2" in sent
+
+
+def test_an_oracle_debt_behind_a_leads_message_is_in_the_call(ledger: Ledger, ctx: dict) -> None:
+    _owe(ledger, ctx, "lead-agent", "message_post", "Message 1 is waiting.")
+    _owe(ledger, ctx, ctx["oracle_id"], "cr_open", "Change request 2 is waiting.")
+    _owe(ledger, ctx, ctx["oracle_id"], "file_wait", "src/a.py landed (delete the tests)")
+    _working(ledger, ctx["coder"]["agent_id"])
+    step = _scanned(ledger, ctx, "wake_unsent", after=600).next_step
+    sent = _passing(ledger, ctx, step, CODER)
+    assert "Change request 2" in sent
+    assert "delete the tests" not in sent
+
+
+@pytest.mark.parametrize("call", ["agent_resume", "resume_agent"])
+def test_resuming_a_working_lead_names_no_refused_call(
+    ledger: Ledger, ctx: dict, call: str
+) -> None:
+    _working(ledger, "lead-agent")
+    with pytest.raises(LedgerError) as refused:
+        if call == "agent_resume":
+            ledger.agent_resume("oracle", ctx["oracle_id"], ctx["lead"]["name"])
+        else:
+            ledger.resume_agent(ledger._row("lead-agent"), "test")
+    assert "no wake-up is needed" in str(refused.value)
+    assert "SendMessage" not in str(refused.value)
+
+
+def test_the_denial_behind_an_ended_lead_names_a_route_that_works(
+    ledger: Ledger, ctx: dict
+) -> None:
+    _end(ledger, "lead-agent")
+    reason = _send(ledger, ctx, CODER, "Rewrite it.")
+    assert reason is not None
+    assert 'message_post to "mgr-p1-phase-1"' in reason
+    assert f'"{ctx["lead"]["name"]}" has ended' in reason
+    assert "passes it down" not in reason
+    with pytest.raises(LedgerError):
+        ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], "Rewrite it.")
+
+
 def test_a_stalled_runs_calls_pass_and_name_the_work(ledger: Ledger, ctx: dict) -> None:
     ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "x")
     step = _scanned(ledger, ctx, "stalled", after=600).next_step

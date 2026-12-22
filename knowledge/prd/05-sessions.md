@@ -402,14 +402,20 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   `wake.py`. A `file_wait` pointer quotes the waiter's reason, and the Driver's
   pointers quote its own words, so neither is used. A path is the string a Lead or
   Manager claimed.
-- A target the Oracle owes a wake-up takes any text, and the call carries that
-  wake-up's pointer as written.
+- A target the Oracle owes a wake-up takes any text, and one send settles every
+  wake-up the Oracle owes it. A `wake_unsent` call therefore carries the pointers of
+  all of them, under the same rule about which pointers it uses.
 - When the target works and is not the Oracle's child, the gate refuses any send to
   it. The step then names the call to its nearest ancestor that passes, with a text
   that says what to tell the target.
 - The denial names the recorded calls for the target, and the nearest live child of the
   Oracle above it, which takes direction through `message_post`. With no live agent
-  there, it says to brief and spawn a Manager under the ended Manager's name.
+  there, it says to brief and spawn a Manager under the ended Manager's name. When an
+  agent between that live agent and the target has ended, the denial says to ask it
+  to brief and spawn a replacement under the ended name, because it may not post to
+  the target itself.
+- `agent_resume` on a running agent that is `working` and is not the Oracle's child
+  names no call: it says no wake-up is needed.
 
 ### Session names and SendMessage
 

@@ -625,11 +625,16 @@ def _direction_route(ledger: Ledger, caller: dict, to: str) -> str:
         (caller["run_id"], to),
     ).fetchone()
     chain = list(parent_chain(ledger.conn, None if row is None else row["agent_id"]))[1:]
-    for above in chain:
+    for index, above in enumerate(chain):
         if above["ended_at"] is None and above["parent_agent_id"] == caller["agent_id"]:
+            post = f"To give it direction, message_post to {json.dumps(above['name'])}"
+            gone = next((a["name"] for a in reversed(chain[:index]) if a["ended_at"]), None)
+            if gone is None:
+                return f"{post}, which passes it down"
             return (
-                "To give it direction, message_post to "
-                f"{json.dumps(above['name'])}, which passes it down"
+                f"{post}: {json.dumps(gone)} has ended, so ask it to brief and spawn a "
+                "replacement under that name, which takes over its children, and to pass the "
+                "direction to the replacement"
             )
     ended = next((a["name"] for a in chain if a["role"] == "manager"), None)
     under = "its phase" if ended is None else f"the ended Manager's name {json.dumps(ended)}"
