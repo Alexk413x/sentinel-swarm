@@ -110,10 +110,11 @@
 - **Config retry, live.** No live run has shown the retry riding out a truncated
   `~/.claude.json`, or the mod's `session.send` refusal text for one; the mod matches
   "JSON Parse error" and "`.claude.json` is corrupted".
-- **A wake-up during a deliberate park.** A wake-up sent while a park is claimed stays
-  owed, and `resume_parked` carries it. A wake-up sent between a session's stop and the
-  next sessions listing can still be lost. The `wake_unsent` finding reports it after
-  `unsent_wakeup_minutes`.
+- **A wake-up to a stopped session, live.** The ledger owes again a wake-up sent to a
+  session it later finds gone (see "Parked agents" in [05-sessions.md](05-sessions.md)).
+  Unit-tested only: no run has shown whether Claude Code reports a send to a stopped
+  session as delivered. Two cases stay lost: a send recorded before the session's last
+  hook, and a send to a stopped Oracle, which no parking pass checks.
 - **The npm launcher on Windows.** The ledger looks for
   `node_modules/@anthropic-ai/claude-code/bin/claude.exe` beside a `claude.cmd` shim. No
   npm install has been checked for that layout; the plain-text rewrite covers the case
