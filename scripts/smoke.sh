@@ -145,6 +145,9 @@ fi
 # accepting it. Checking first also keeps the launcher from printing the trust command twice.
 if [ "$mode" = bg ] || [ "$mode" = headless ]; then
   mkdir -p "$host"
+  # Claude Code asks for trust only at a git root: a plain folder takes its parent repo's
+  # trust, so the trust command below would show no prompt in a host without .git.
+  [ -e "$host/.git" ] || git init -q -b main "$host"
   ledger_at "$root" setup --check-trust --repo "$(win "$host")" || exit 1
 fi
 
