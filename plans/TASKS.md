@@ -2,7 +2,6 @@
 
 ## In progress
 
-- Known-bug fixes, PR 2 (status, loop, claims, git, cycles): branch `fix/known-bugs-2`.
 
 ## Planned
 
@@ -19,6 +18,7 @@
 
 ## Done
 
+- 2026-12-23 Known-bug fixes, PR 2 (status, loop, claims, git, drift text): branch `fix/known-bugs-2`. Evidence: a red test before each fix (run_status Lead issues, abandoned exploration, claim cycle, `git branch -D` denied, spinning step by parent role); full suite 2227 passed, 12 skipped, three runs on the final code; pyright, ruff clean; plugin test 126 pass; validate passed. Blocked and not changed: a Coder's shell change to another claimed file is excluded by the PRD (07, post_shell); no-phase run_finish and empty phase or module are not refused by the PRD.
 - 2026-12-22 19:05 Bump to 0.12.1 with its changelog entry. Evidence: `hello` on Claude passed all 10 smoke checks ($1.52); the four `mcp/` checks, mod tests and validate clean.
 - 2026-12-22 18:59 Run `hello` all-local through `claude-local`: results in `knowledge/prd/18-local-models.md`. Evidence: transcripts name `qwen/qwen4-35b-a3b` for all five sessions; the run stopped unfinished.
 - 2026-12-22 17:46 Show the model that answered in the panel, report, context check and cost fallback: PR #67. Evidence: pytest 2221 passed, 126 mod tests; the panel and cost tests fail without the change; the branch panel read the live all-local run and showed `qwen/qwen4-35b-a3b` for both agents.

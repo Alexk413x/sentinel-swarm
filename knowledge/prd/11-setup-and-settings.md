@@ -257,7 +257,7 @@ when both hold:
 `project` with a matching `projectPath`, then `user`) and falls back to any other entry
 whose folder exists, under the rule above, so the version Claude Code loads is the version
 the ledger reads. The shim's `find_install` applies the same fallback rule.
-The shim's `find_install` uses the same fallback. The `driver_available` check is
+The `driver_available` check is
 `cartographer@cartographer` active and any driver plugin active.
 
 Managed settings and the `--settings` flag also rank above these files in Claude Code.

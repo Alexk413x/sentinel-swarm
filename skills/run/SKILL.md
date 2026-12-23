@@ -22,7 +22,8 @@ Starts a full sentinel-swarm run: a PRD in, built and reviewed code out.
    uses it, so a missing or wrong value blocks every handoff.
 5. The host repo has a code graph at `knowledge/code_graph.db`.
 6. The working tree is on the branch the run should build on, and it is up to date
-   with `main`. The whole swarm works in one working tree and commits nothing.
+   with `main`. The whole swarm works in one working tree. The ledger commits each approved
+   phase's own paths, and no role commits or pushes by hand.
 
 ## Start the run
 

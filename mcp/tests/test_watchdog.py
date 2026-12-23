@@ -582,8 +582,8 @@ def test_the_same_test_failing_five_times_in_a_row_is_spinning(
 
     assert _kinds(findings) == [("spin", "spinning")]
     assert "the last 5 test runs for scope file and target a.py failed" in findings[0].detail
-    assert findings[0].next_step.startswith("Ask lead-1 to review the work")
-    assert "issue_escalate" in findings[0].next_step
+    assert findings[0].next_step == "Ask lead-1 to review the work: return_work with new direction."
+    assert "issue_escalate" not in findings[0].next_step
 
 
 def _transcript(path: Path, tokens: int, model: str = "claude-sonnet-5") -> Path:
