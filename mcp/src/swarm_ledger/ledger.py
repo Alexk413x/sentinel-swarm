@@ -1734,9 +1734,9 @@ class Ledger(
 
             set_clauses: list[str] = []
             params: list[object] = []
-            for column in _TOKEN_COLUMNS:
+            for column in (*_TOKEN_COLUMNS, "actual_model"):
                 value = (tokens or {}).get(column)
-                if value is not None:
+                if value is not None or (column == "cost_usd" and column in (tokens or {})):
                     set_clauses.append(f"{column} = ?")
                     params.append(value)
             if transcript_path is not None:

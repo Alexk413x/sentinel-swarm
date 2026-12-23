@@ -508,8 +508,15 @@ export function directiveLine(directive: PanelDirective, now: number): string {
   return `#${directive.directive_id} ${state}${directive.note ? `: ${directive.note}` : ''} · ${text}`
 }
 
+const CLAUDE_ID = /(?:^|[./:])claude-(opus|sonnet|haiku|fable|mythos)-\d/i
+
+export function modelLabel(model: string | null | undefined): string {
+  if (!model) return 'model pending'
+  return CLAUDE_ID.exec(model)?.[1]?.toLowerCase() ?? model
+}
+
 export function agentFacts(agent: PanelAgent, now: number): string[] {
-  const model = MODEL.exec(agent.model ?? '')?.[1]?.toLowerCase() ?? agent.model ?? 'model not recorded'
+  const model = modelLabel(agent.model)
   const session = agent.queued ? 'queued' : agent.parked ? 'parked' : (agent.session ?? 'ended')
   const work = [agent.phase, agent.module, agent.file].filter(part => part !== null).join(' › ')
   const facts = [

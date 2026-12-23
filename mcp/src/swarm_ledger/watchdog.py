@@ -66,7 +66,6 @@ IDLE_STALL = timedelta(minutes=2)
 DRIVER_UNSENT_AFTER = timedelta(minutes=2)
 HOOK_FALLBACK_LIMIT = 3
 _WINDOW_HAIKU = 200_000
-_TAIL_BLOCK = 256 * 1024
 DRIVER_CHECKIN_INTERVAL = timedelta(minutes=30)
 DRIVER_CHECKIN_GRACE = timedelta(minutes=5)
 DRIVER_ERRORS = {"crashed": ("crashed", "error"), "driver_overdue": ("overdue", "warning")}
@@ -1274,48 +1273,6 @@ def _spinning(conn: sqlite3.Connection, agent: dict, settings: WatchdogSettings)
     return "; ".join(spinning) or None
 
 
-def _last_usage(path: Path) -> tuple[int, str] | None:
-    with path.open("rb") as handle:
-        handle.seek(0, 2)
-        end = handle.tell()
-        carry = b""
-        while end > 0:
-            start = max(0, end - _TAIL_BLOCK)
-            handle.seek(start)
-            chunk = handle.read(end - start) + carry
-            lines = chunk.split(b"\n")
-            carry = lines[0] if start > 0 else b""
-            for raw in reversed(lines[1:] if start > 0 else lines):
-                found = _usage_of(raw)
-                if found is not None:
-                    return found
-            end = start
-    return None
-
-
-def _usage_of(raw: bytes) -> tuple[int, str] | None:
-    raw = raw.strip()
-    if not raw:
-        return None
-    try:
-        record = json.loads(raw)
-    except ValueError:
-        return None
-    if not isinstance(record, dict) or record.get("isSidechain"):
-        return None
-    message = record.get("message")
-    if not isinstance(message, dict) or message.get("role", "assistant") != "assistant":
-        return None
-    usage = message.get("usage")
-    if not isinstance(usage, dict):
-        return None
-    tokens = sum(
-        int(usage.get(key) or 0)
-        for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-    )
-    return tokens, str(message.get("model") or "")
-
-
 def _context_window(models: str, overrides: dict[str, int] | None = None) -> int:
     given = overrides or {}
     name = models.lower()
@@ -1332,14 +1289,14 @@ def _context_high(agent: dict, settings: WatchdogSettings) -> str | None:
     if not raw:
         return None
     try:
-        found = _last_usage(Path(raw))
+        found = transcript.last_usage(Path(raw))
     except OSError:
         return None
     if found is None:
         return None
     tokens, model = found
     window = settings.context_window or _context_window(
-        f"{agent['model'] or ''} {model}", settings.context_windows
+        model or agent["model"] or "", settings.context_windows
     )
     pct = tokens * 100 / window
     if pct < settings.context_pct:

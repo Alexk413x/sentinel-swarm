@@ -60,7 +60,7 @@ Sections:
   each agent's cost by its `phase_id`, with the Oracle's cost under a run-level total
   since the Oracle has no phase. A Driver has no phase either, so its cost shows only
   under Agents.
-- Agents: model, tokens (input, output, cache read, cache write), elapsed time, tool
+- Agents: the model that answered (the requested one, marked, when none is recorded), tokens (input, output, cache read, cache write), elapsed time, tool
   uses, context overflows, and cost, plus a run total.
 
 ## Token counting and cost
@@ -68,6 +68,9 @@ Sections:
 - The Stop and SessionEnd hooks read the agent's transcript. Claude Code writes one API
   response as one line per content block, each repeating the response's usage, so the
   ledger counts only the last line of each response id.
+- Tokens from a model with no price row have an unknown cost. Once the answering model is
+  recorded, they are never priced as the model the agent asked for. A `pricing` row for that model, such as five zeros for a local
+  one, gives it a cost.
 - Each response is priced at its own model's list rate, with 5-minute and 1-hour cache
   writes priced apart. A cache write with no split is priced at the 1-hour rate. The
   total is stored in `agents.cost_usd`.
