@@ -479,8 +479,9 @@ from the source `watchdog`. The watchdog only reports. You decide what to do.
   - `needs_user`: a session waits on the user, on a permission prompt or a question.
     The ledger has notified the user. Keep the rest of the run moving; the directive
     names the session and what it asks.
-  - `spinning`: message the Manager above the agent, so its Lead reviews the work with
-    `return_work` or `issue_escalate`.
+  - `spinning`: message the Manager above the agent. So a Coder's Lead returns the work
+    with `return_work` and a new direction, and a Lead's Manager uses `issue_escalate`.
+    Give a spinning Manager a new direction yourself.
   - `context_high`: have the agent's parent release it and brief a fresh agent that
     continues from the ledger; reach a Lead's or a Coder's parent through its Manager.
   - `stalled`: resume the agent whose work is pending.

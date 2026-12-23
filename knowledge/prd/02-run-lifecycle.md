@@ -78,7 +78,9 @@ message. The Oracle then calls, in order:
   same phase a module uses, in `module_deps`, and refuses an id outside the caller's
   phase. `claim_file(path, test_path, for_name, depends_on)` records the files of the
   same module a file uses, in `file_deps`, and refuses an id that is not a claimed
-  file of the caller's module.
+  file of the caller's module. It also refuses a `depends_on` that names an earlier claim
+  of the same path, or that reaches an unsettled dependent of that path, since the
+  replacement would depend on itself. A superseded claim's dependencies do not count.
 - Contracts come before implementations. `brief_create(..., contract)` records the
   public contract of the child's file or module. A Coder or Lead brief whose file or
   module has dependencies is refused until each dependency's latest brief has a
@@ -594,12 +596,15 @@ when" in [05-sessions.md](05-sessions.md).
 - **Stop rules.** The loop stops on lack of progress, not a fixed count. A bug still
   there after 3 fix attempts in a row stops getting fixes and goes to the user with its
   evidence. A bug gets at most 5 fix attempts in all. The loop stops when 3 fix waves in
-  a row fix nothing, and the Oracle reports what is left. The loop also watches for
+  a row fix nothing, and the Oracle reports what is left. Attempts stay in a row until an
+  exploration runs to its end without finding the bug; an abandoned exploration does not
+  break the row. The loop also watches for
   patterns of bugs; on one, the Oracle pauses fixes in that area and reports it.
   - The ledger tracks each finding by fingerprint and counts each later exploration
     that still finds it as one fix attempt, however many times that exploration reports
     it. The patterns are a regression (a fixed
-    finding returns), fixes causing bugs (new findings in the areas of the findings the
+    finding returns: a later exploration that ran to its end and did not find it, between two
+    that did; an abandoned exploration never looked, so it is not a gap), fixes causing bugs (new findings in the areas of the findings the
     last wave fixed, at least as many as it fixed), and ping-pong (two findings that take
     turns across the last 4 explorations). `drive_done` files each condition as an open
     directive from source `driver`, computed by the pure function `compute_loop_status`

@@ -25,15 +25,18 @@ STOP_WAVES_IN_A_ROW = 3
 _PING_PONG_WINDOW = 4
 
 
-def _streak(ordinals: list[int]) -> int:
-    """The number of explorations in a row, ending at the last one, that carried this
-    fingerprint."""
+def _missed_between(earlier: int, later: int, done: list[int]) -> bool:
+    # Only a completed exploration can miss a finding; an abandoned one never looked.
+    return any(earlier < ordinal < later for ordinal in done)
+
+
+def _streak(ordinals: list[int], done: list[int]) -> int:
+    """The explorations that carried this fingerprint since a completed one last missed it."""
     streak = 1
     for i in range(len(ordinals) - 1, 0, -1):
-        if ordinals[i] - ordinals[i - 1] == 1:
-            streak += 1
-        else:
+        if _missed_between(ordinals[i - 1], ordinals[i], done):
             break
+        streak += 1
     return streak
 
 
@@ -56,14 +59,13 @@ def _attempt_stops(in_a_row: int, total: int) -> list[tuple[str, str]]:
     return stops
 
 
-def fingerprint_status(occurrences: list[int]) -> dict[str, Any]:
+def fingerprint_status(occurrences: list[int], done: list[int]) -> dict[str, Any]:
     occurrences = sorted(occurrences)
-    streak = _streak(occurrences)
+    streak = _streak(occurrences, done)
     attempts_in_a_row = streak - 1
     total_attempts = len(occurrences) - 1
     reasons = [reason for reason, _ in _attempt_stops(attempts_in_a_row, total_attempts)]
-    span = occurrences[-1] - occurrences[0] + 1 if occurrences else 0
-    regressed = len(occurrences) >= 2 and span > len(occurrences)
+    regressed = any(_missed_between(a, b, done) for a, b in zip(occurrences, occurrences[1:]))
     return {
         "occurrences": occurrences,
         "attempts_in_a_row": attempts_in_a_row,
@@ -168,7 +170,9 @@ def compute_loop_status(requests: list[dict], findings: list[dict]) -> dict[str,
             if path not in evidence_of.setdefault(fp, []):
                 evidence_of[fp].append(path)
 
-    fingerprints = {fp: fingerprint_status(ords) for fp, ords in by_fingerprint.items()}
+    fingerprints = {
+        fp: fingerprint_status(ords, done_ordinals) for fp, ords in by_fingerprint.items()
+    }
 
     stops: list[dict[str, Any]] = []
 

@@ -719,6 +719,86 @@ def test_the_run_proceeds_after_the_manager_releases_the_lead_holding_an_accepte
 # -- change requests across a re-claim, and the cr_complete override --------------------
 
 
+def test_a_reclaim_cannot_depend_on_a_file_that_depends_on_it(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    coder_b = spawn_coder(
+        ledger, ctx, "coder-p1-module-1-bb", "pkg/round_improved.py", "tests/test_round_improved.py"
+    )
+    b_id = _latest_file_id(ledger, "pkg/round_improved.py")
+    ledger.claim_file(
+        "lead-p1-module-1",
+        lead_id,
+        "pkg/good.py",
+        "tests/test_good.py",
+        "coder-p1-module-1-aa",
+        [b_id],
+    )
+    a_id = _latest_file_id(ledger, "pkg/good.py")
+    ledger.agent_release("lead-p1-module-1", lead_id, coder_b["agent_id"])
+    ledger.release_file("lead-p1-module-1", lead_id, "pkg/round_improved.py")
+
+    # The new claim of B would depend on A, and A depends on B's path, so the claims form a cycle.
+    with pytest.raises(LedgerError, match="cycle"):
+        ledger.claim_file(
+            "lead-p1-module-1",
+            lead_id,
+            "pkg/round_improved.py",
+            "tests/test_round_improved.py",
+            "coder-p1-module-1-bb2",
+            [a_id],
+        )
+
+
+def _claim(ledger: Ledger, lead_id: str, stem: str, coder: str, depends_on: list[int]) -> int:
+    path = f"pkg/{stem}.py"
+    ledger.claim_file("lead-p1-module-1", lead_id, path, f"tests/test_{stem}.py", coder, depends_on)
+    return _latest_file_id(ledger, path)
+
+
+def _release(ledger: Ledger, lead_id: str, stem: str) -> None:
+    ledger.release_file("lead-p1-module-1", lead_id, f"pkg/{stem}.py")
+
+
+def test_a_reclaim_cannot_depend_on_its_own_released_claim(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    old_id = _claim(ledger, lead_id, "base", "coder-p1-module-1-bb", [])
+    _release(ledger, lead_id, "base")
+
+    with pytest.raises(LedgerError, match="earlier claim of"):
+        _claim(ledger, lead_id, "base", "coder-p1-module-1-bb2", [old_id])
+
+
+def test_a_reclaim_is_refused_for_a_cycle_over_several_files(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    base = _claim(ledger, lead_id, "base", "coder-p1-module-1-bb", [])
+    mid = _claim(ledger, lead_id, "mid", "coder-p1-module-1-mm", [base])
+    top = _claim(ledger, lead_id, "top", "coder-p1-module-1-tt", [mid])
+    _release(ledger, lead_id, "base")
+
+    with pytest.raises(LedgerError, match="cycle"):
+        _claim(ledger, lead_id, "base", "coder-p1-module-1-bb2", [top])
+
+
+def test_a_reclaim_ignores_the_dependencies_of_a_superseded_claim(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    base = _claim(ledger, lead_id, "base", "coder-p1-module-1-bb", [])
+    dep = _claim(ledger, lead_id, "dep", "coder-p1-module-1-cc", [base])
+    mid = _claim(ledger, lead_id, "mid", "coder-p1-module-1-mm", [dep])
+    top = _claim(ledger, lead_id, "top", "coder-p1-module-1-tt", [mid])
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE files SET state = 'approved' WHERE file_id = ?", (top,))
+    _release(ledger, lead_id, "mid")
+    _claim(ledger, lead_id, "mid", "coder-p1-module-1-mm2", [])
+    _release(ledger, lead_id, "base")
+
+    # top still names the superseded mid claim, which no live file builds on.
+    _claim(ledger, lead_id, "base", "coder-p1-module-1-bb2", [top])
+
+
 def test_a_reclaim_carries_the_open_crs_to_the_replacement_file(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     _, cr = _accepted_cr_on_a_released_files_lead(ledger, ctx)

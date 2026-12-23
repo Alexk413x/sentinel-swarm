@@ -101,8 +101,9 @@ The Driver is the one role whose `swarm-driver.md` carries `Agent` in its `tools
 subagents and denies every other `subagent_type`. `pre_shell` allows the Driver only a
 command that starts with the profile's `build_command` or a `build_command_by_path`
 command, and a Coder only a command that starts with the profile's test, build, or lint
-command, a `*_command_by_path` command, or read-only git. No other role's
-file has a shell, and none has an `Agent` tool, so `pre_agent` and `pre_shell` deny them
+command, a `*_command_by_path` command, or read-only git. The Manager has a shell for the
+named host commands only. The Lead and the Oracle have no shell, and `pre_shell` denies them
+unconditionally. Only the Driver has an `Agent` tool, so `pre_agent` denies every other role
 unconditionally.
 
 `pre_send_message` denies a `SendMessage` whose `to` is not the `session_name` of a
@@ -145,9 +146,10 @@ ledger hook fails. Or the two paths together run longer than 50 seconds. Then:
 - **A hook never exits non-zero and never blocks through exit code 2.** It blocks by
   printing a JSON decision (`permissionDecision: "deny"` for `PreToolUse`, `decision:
   "block"` for `Stop`) and exiting 0.
-- **A broken ledger hook allows.** Any exception inside `swarm_ledger.hooks` is
-  caught at the top level, written as one line to stderr, and the hook prints nothing
-  and exits 0. The shim's deny covers only the cases above, where the ledger code
+- **A broken gating ledger hook denies.** A gating event that raises an exception denies
+  the call with a "cannot check this call" reason, after one more attempt when the database
+  was locked. Any other event's exception is caught at the top level, written as one line
+  to stderr, and the hook prints nothing and exits 0. The shim's deny covers only the cases above, where the ledger code
   never ran.
 
 ## Who owns the hooks

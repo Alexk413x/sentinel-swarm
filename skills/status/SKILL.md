@@ -149,5 +149,5 @@ test results from anywhere but the `test_runs` table.
 ## When the read fails
 
 `unable to open database file` on a read-only open means the running server holds the
-write-ahead log and its shared-memory file is not readable. Retry the same connect
-without `?mode=ro`, and still run SELECT statements only.
+write-ahead log and its shared-memory file is not readable. Report that error. Do not
+open the ledger for writing, and do not retry without `?mode=ro`.

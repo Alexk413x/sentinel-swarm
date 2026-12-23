@@ -100,7 +100,8 @@ into architecture and code structure.
 - **Blind scoring.** The file's Lead records one score per handoff, and a second score
   for the same handoff is refused. Until the file's Lead has recorded its own score for the file's
   current handoff, `issue_list` hides from that Lead the issues the Coder's self
-  review opened for that file. They show once the Lead scores.
+  review opened for that file. They show once the Lead scores. `run_status` applies the
+  same rule to the issues it lists for that Lead.
 
 ## The improvement loop
 

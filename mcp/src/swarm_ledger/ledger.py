@@ -758,7 +758,7 @@ class Ledger(
 
     def run_status(self, caller: str, agent_id: str, include_prd: bool = False) -> dict:
         conn = self.conn
-        resolve(conn, caller, agent_id)
+        c = resolve(conn, caller, agent_id)
         run = self._active_run(conn)
         run_id = run["run_id"]
 
@@ -791,6 +791,8 @@ class Ledger(
                 (run_id,),
             )
         )
+        if c.role == "lead":
+            issues = [row for row in issues if not self._hidden_from_lead(c, row)]
         directives = dict_rows(
             conn.execute(
                 "SELECT * FROM directives WHERE run_id = ? AND state = 'open' "
@@ -2577,6 +2579,16 @@ class Ledger(
                     f"depends_on names file id(s) {outside} that are not claimed files of your "
                     "module; claim each helper first and pass the file_id claim_file returned"
                 )
+            if any(
+                conn.execute(
+                    "SELECT 1 FROM files WHERE file_id = ? AND path = ?", (dep_id, path)
+                ).fetchone()
+                for dep_id in depends_on
+            ):
+                raise LedgerError(
+                    f"depends_on names an earlier claim of {path!r}, and a file cannot depend "
+                    "on itself; drop that id"
+                )
             if (
                 conn.execute(
                     "SELECT 1 FROM files WHERE path = ? AND released_at IS NULL", (path,)
@@ -2596,6 +2608,11 @@ class Ledger(
                     "pass product_of when the path is generated from that file"
                 )
             self._require_replaceable(conn, replaced, {path, test_path}, None)
+            if self._would_cycle(conn, c.run_id, depends_on, path):
+                raise LedgerError(
+                    f"claiming {path!r} with depends_on {depends_on} would make a file depend on "
+                    "itself through a cycle; drop the dependency on a file that depends on it"
+                )
 
             cur = conn.execute(
                 "INSERT INTO files (module_id, path, test_path, no_test_reason, owner_agent_id, "
@@ -2633,6 +2650,45 @@ class Ledger(
         if replaced:
             claimed["moved_from"] = replaced
         return claimed
+
+    def _would_cycle(
+        self, conn: sqlite3.Connection, run_id: int | None, depends_on: list[int], path: str
+    ) -> bool:
+        # A new claim on this path takes over the unsettled dependents of the files it replaces
+        # (see _carry_claim_links), so a cycle forms when one of those dependents is already
+        # reachable from the new claim's dependencies.
+        dependents = {
+            row["file_id"]
+            for row in conn.execute(
+                "SELECT DISTINCT f.* FROM file_deps d JOIN files f ON f.file_id = d.file_id "
+                "JOIN files old ON old.file_id = d.depends_on_file_id "
+                "JOIN modules m ON m.module_id = old.module_id "
+                "JOIN phases p ON p.phase_id = m.phase_id "
+                "WHERE old.path = ? AND p.run_id = ?",
+                (path, run_id),
+            ).fetchall()
+            if not settle.file_settled(conn, self.repo_root, row)
+        }
+        seen: set[int] = set()
+        stack = list(depends_on)
+        while stack:
+            current = stack.pop()
+            if current in seen:
+                continue
+            if current in dependents:
+                return True
+            seen.add(current)
+            # A superseded claim, or one this claim supersedes, passes no dependency on.
+            stack.extend(
+                row["depends_on_file_id"]
+                for row in conn.execute(
+                    "SELECT d.depends_on_file_id FROM file_deps d "
+                    "JOIN files f ON f.file_id = d.file_id "
+                    "WHERE d.file_id = ? AND f.state != 'superseded' AND f.path != ?",
+                    (current, path),
+                )
+            )
+        return False
 
     def _carry_claim_links(
         self,
