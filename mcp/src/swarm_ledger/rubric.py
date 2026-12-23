@@ -355,11 +355,10 @@ def classify(
         if before_score is None:
             continue
         fell = before_score - after_score
-        # Scores carry one decimal, so the fall is counted in whole rating points. The cap at
-        # four criteria keeps a two-point fall a regression on every dimension by default.
-        count = _CRITERIA_COUNT.get(dimension, 1)
-        needed = max(2.0, t.regression_tolerance * min(count, 4) / 10)
-        if round(fell * count / 10) >= needed:
+        # Scores carry one decimal, so the fall is counted in whole rating points: 93.3 to
+        # 86.7 on three criteria is two points, not 1.98.
+        rating_points = round(fell * _CRITERIA_COUNT.get(dimension, 1) / 10)
+        if fell >= t.regression_tolerance and rating_points >= 2:
             return "regression"
         if fell > 0 and after_score < t.floor:
             return "regression"

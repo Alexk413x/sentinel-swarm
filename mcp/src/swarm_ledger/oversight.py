@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import posixpath
 import sqlite3
 from collections.abc import Callable
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from . import graph, notify, rubric, settle
@@ -46,11 +48,39 @@ def _norm_path(path: str) -> str:
     return posixpath.normpath(path.replace("\\", "/"))
 
 
-def _target_covers(target: str, path: str) -> bool:
-    if "::" in target:
-        return False
-    prefix, held = _norm_path(target), _norm_path(path)
-    return prefix == "." or held == prefix or held.startswith(prefix + "/")
+_PATTERN_CHARS = frozenset("*?[](){}|^$+")
+
+
+# Refuses only a target that surely leaves the test file out. Runners also take filters,
+# regexes and import paths, which the ledger cannot resolve, so those are accepted.
+def _target_covers(repo_root: Path, target: str, path: str) -> bool:
+    name, selector, _ = target.partition("::")
+    if _PATTERN_CHARS.intersection(name):
+        return True
+    if name.endswith("..."):
+        name = name[:-3]
+    held, prefix = _norm_path(path), _norm_path(name)
+    root = _norm_path(str(repo_root))
+    if prefix == root or prefix.startswith(root + "/"):
+        prefix = posixpath.relpath(prefix, root)
+    suffix = PurePosixPath(held).suffix
+    names_a_path = os.path.exists(repo_root / prefix) or (
+        suffix != "" and PurePosixPath(prefix).suffix == suffix
+    )
+    holds = prefix == "." or f"/{held}/".startswith(f"/{prefix}/") or held.endswith(f"/{prefix}")
+    # A `::` selector on a file runs only part of it.
+    return not names_a_path or (holds and not selector)
+
+
+def _needed_target(paths: list[str]) -> str:
+    held = [_norm_path(path) for path in paths]
+    if not all(path.endswith("_test.go") for path in held):
+        return posixpath.commonpath(held) or "."
+    # `go test` takes package folders, not files, and needs `...` to span several.
+    folders = {posixpath.dirname(path) or "." for path in held}
+    common = posixpath.commonpath(list(folders))
+    folder = f"./{common}" if common not in ("", ".") else "."
+    return folder if len(folders) == 1 else f"{folder}/..."
 
 
 class OversightMixin(LedgerHost):
@@ -102,7 +132,8 @@ class OversightMixin(LedgerHost):
             )
         ]
         if any(
-            run["target"] is None or all(_target_covers(run["target"], path) for path in paths)
+            run["target"] is None
+            or all(_target_covers(self.repo_root, run["target"], path) for path in paths)
             for run in runs
         ):
             return
@@ -113,7 +144,7 @@ class OversightMixin(LedgerHost):
         if not runs:
             raise LedgerError(f"{missing}; call tests_run")
         used = ", ".join(sorted({repr(run["target"]) for run in runs}))
-        needed = posixpath.commonpath([_norm_path(path) for path in paths]) or "."
+        needed = _needed_target(paths)
         raise LedgerError(
             f"{missing} on a target that holds the module's test files. Passing runs used "
             f"target {used}; call tests_run with target={needed!r}"

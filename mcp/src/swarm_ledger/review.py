@@ -90,6 +90,12 @@ def _criterion_text(dimension: str, criterion: str) -> str:
 # Marks attempt_record writes on what a regression discarded.
 _REGRESSED_REVIEW = '{"regressed": true}'
 _REGRESSED_HANDOFF = "regressed: restored by attempt_record"
+# Superseding a handoff overwrites its decided_notes, so its Lead review carries the mark too.
+# decided_notes covers a review from before reviews.handoff_id.
+_IS_REGRESSED = (
+    "(h.decided_notes IS ? OR EXISTS (SELECT 1 FROM reviews r WHERE r.handoff_id = "
+    "h.handoff_id AND r.kind = 'lead' AND r.details_json IS ?))"
+)
 
 ISSUE_OPEN_ROUND = {"manager": 2, "oracle": 3}
 
@@ -97,6 +103,14 @@ ISSUE_OPEN_ROUND = {"manager": 2, "oracle": 3}
 def escalation_target(chain: list[sqlite3.Row], next_round: int) -> sqlite3.Row:
     target_role = "manager" if next_round == ISSUE_OPEN_ROUND["manager"] else "oracle"
     return next((a for a in chain if a["role"] == target_role), chain[-1])
+
+
+def _regressed(conn: sqlite3.Connection, handoff_id: int) -> bool:
+    row = conn.execute(
+        f"SELECT 1 FROM handoffs h WHERE h.handoff_id = ? AND {_IS_REGRESSED}",
+        (handoff_id, _REGRESSED_HANDOFF, _REGRESSED_REVIEW),
+    ).fetchone()
+    return row is not None
 
 
 def latest_lead_review(
@@ -1331,7 +1345,7 @@ class ReviewMixin(LedgerHost):
             raise LedgerError("the file has an open issue")
         self._block_approve_for_cr(self.conn, file_row["file_id"])
         self._block_approve_for_departures(self.conn, handoff_id)
-        if handoff_row["decided_notes"] == _REGRESSED_HANDOFF:
+        if _regressed(self.conn, handoff_id):
             raise LedgerError(
                 f"handoff {handoff_id} was classified a regression, and the file was restored "
                 "to the kept version; the Coder submits the fix again"
@@ -1558,8 +1572,7 @@ class ReviewMixin(LedgerHost):
             )
         previous = last_attempt["outcome"]
         if previous is not None and (
-            last_attempt["classified_handoff_id"] == handoff_id
-            or handoff["decided_notes"] == _REGRESSED_HANDOFF
+            last_attempt["classified_handoff_id"] == handoff_id or _regressed(self.conn, handoff_id)
         ):
             raise LedgerError(
                 f"the latest attempt on file {file_id} is already classified ({previous}); "
@@ -1606,8 +1619,8 @@ class ReviewMixin(LedgerHost):
                 # Mark what the regression discarded, so the next attempt compares with the
                 # kept version and a later regression does not restore this one.
                 conn.execute(
-                    "UPDATE reviews SET details_json = ? WHERE review_id = ?",
-                    (_REGRESSED_REVIEW, after_review["review_id"]),
+                    "UPDATE reviews SET details_json = ?, handoff_id = ? WHERE review_id = ?",
+                    (_REGRESSED_REVIEW, handoff_id, after_review["review_id"]),
                 )
                 conn.execute(
                     "UPDATE handoffs SET decided_notes = ? WHERE handoff_id = ?",
@@ -1632,9 +1645,9 @@ class ReviewMixin(LedgerHost):
         # The latest handoff is the one regressing; the one to restore is the latest earlier
         # handoff that an earlier regression did not discard.
         handoffs = self.conn.execute(
-            "SELECT * FROM handoffs WHERE file_id = ? AND decided_notes IS NOT ? "
-            "ORDER BY handoff_id DESC LIMIT 2",
-            (file_id, _REGRESSED_HANDOFF),
+            f"SELECT * FROM handoffs h WHERE h.file_id = ? AND NOT {_IS_REGRESSED} "
+            "ORDER BY h.handoff_id DESC LIMIT 2",
+            (file_id, _REGRESSED_HANDOFF, _REGRESSED_REVIEW),
         ).fetchall()
         if len(handoffs) < 2:
             raise LedgerError("no earlier handoff to restore for a regression")

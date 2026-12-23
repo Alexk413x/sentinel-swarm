@@ -933,6 +933,25 @@ def test_an_outcome_with_no_classified_handoff_is_classified_again(ledger: Ledge
     assert loop.approve(second) == "approved"
 
 
+def test_a_second_regression_does_not_restore_a_replaced_discarded_handoff(
+    ledger: Ledger,
+) -> None:
+    loop = _FixLoop(ledger, "round_improved")
+    source = ledger_path_for(ledger, loop.name)
+    first = loop.submit()
+    loop.score(first, {"testing": 5})
+    kept = source.read_text(encoding="utf-8")
+    loop.give_back(first)
+    second = loop.submit()
+    loop.score(second, {"meets_the_brief": 8, "testing": 5})
+    assert loop.classify() == "regression"
+    third = loop.submit()
+    loop.score(third, {"meets_the_brief": 7, "testing": 5})
+
+    assert loop.classify() == "regression"
+    assert source.read_text(encoding="utf-8") == kept
+
+
 def ledger_path_for(ledger: Ledger, name: str) -> Path:
     return ledger.repo_root / "pkg" / f"{name}.py"
 

@@ -69,7 +69,7 @@ into architecture and code structure.
 | `criterion_floor` | 5 | No file passes with a criterion below this |
 | `disagreement_gap` | 10 | Two reviews this far apart on a dimension disagree |
 | `plateau` | 2 | A smaller gain on a targeted dimension is a plateau |
-| `regression_tolerance` | 5 | A drop this large on any dimension is a regression; see "The improvement loop" |
+| `regression_tolerance` | 5 | A drop this large on any dimension is a regression |
 
 - **Pass rule:** every applicable dimension is at or above the target, and no criterion
   is below the criterion floor. `approve` requires it of the Lead review, or the floor
@@ -107,11 +107,11 @@ into architecture and code structure.
 - A score below the target is something to research and improve. The loop stops when
   new scores stop getting better.
 - After each fix, `attempt_record(file_id)` compares the last two Lead reviews:
-  - **Regression:** a dimension's ratings fell by enough points in total, or the dimension
-    fell by any amount and ended below the floor. Enough is two rating points, or, when
-    larger, `regression_tolerance` times the dimension's criteria count (at most four) over
-    10. At the default of 5, two points is enough on every dimension, and one point never
-    is. A higher `regression_tolerance` needs a larger fall. The ledger restores the file and test file from
+  - **Regression:** a dimension fell by `regression_tolerance` or more and its ratings fell
+    by at least two points in total (one rating dropped by one point is not a regression),
+    or it fell by any amount and ended below the floor. At the default of 5, two points is
+    enough on a dimension of up to four criteria; architecture (five) and security (six)
+    need three. The ledger restores the file and test file from
     the previous handoff's saved versions. `attempt_record` does not record the failed
     idea; a role records it with `idea_record` so nobody tries it again.
   - **Improved:** no regression, and a targeted dimension rose by `plateau` or more. The

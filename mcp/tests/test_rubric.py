@@ -363,6 +363,9 @@ def test_classify_counts_a_fall_in_rating_points_for_every_criteria_count(
 ) -> None:
     count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
     t = Thresholds(floor=0)
+    # Two points move the mean of five or six criteria by less than the tolerance of 5.
+    if count > 4:
+        expected = "plateau"
     wrong = [
         total
         for total in range(count + points, 10 * count + 1)
@@ -377,19 +380,24 @@ def test_classify_counts_a_fall_in_rating_points_for_every_criteria_count(
     assert wrong == []
 
 
-@pytest.mark.parametrize(
-    ("dimension", "needed"),
-    [("meets_the_brief", 2), ("error_handling", 3), ("testing", 4), ("security", 4)],
-)
-def test_classify_a_raised_tolerance_needs_a_larger_fall(dimension: str, needed: int) -> None:
+@pytest.mark.parametrize("tolerance", [5, 8, 10])
+@pytest.mark.parametrize("dimension", DIMENSION_KEYS)
+def test_classify_differs_from_the_mean_fall_rule_only_for_one_rating_point(
+    dimension: str, tolerance: int
+) -> None:
     count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
-    t = Thresholds(floor=0, regression_tolerance=10)
-    before = _dimension_score(dimension, 10 * count)
-
-    below = _dimension_score(dimension, 10 * count - needed + 1)
-    at = _dimension_score(dimension, 10 * count - needed)
-    assert classify(before, below, set(), t) == "plateau"
-    assert classify(before, at, set(), t) == "regression"
+    t = Thresholds(regression_tolerance=tolerance)
+    wrong = []
+    for total in range(count, 10 * count + 1):
+        before = _dimension_score(dimension, total)
+        for lower in range(count, total):
+            after = _dimension_score(dimension, lower)
+            fell = before[dimension] - after[dimension]
+            regressed = after[dimension] < t.floor or (fell >= tolerance and total - lower > 1)
+            expected = "regression" if regressed else "plateau"
+            if classify(before, after, set(), t) != expected:
+                wrong.append((total, lower))
+    assert wrong == []
 
 
 def test_classify_no_regression_when_fall_is_one_below_tolerance_and_stays_at_floor() -> None:

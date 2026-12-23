@@ -314,12 +314,86 @@ def test_module_review_compares_the_run_target_as_a_path(ledger: Ledger, target:
     assert _review_module(ledger, ctx)["outcome"] == "accepted"
 
 
+def _set_test_paths(ledger: Ledger, paths: dict[str, str]) -> None:
+    with write_tx(ledger.conn) as conn:
+        for source, test_path in paths.items():
+            conn.execute("UPDATE files SET test_path = ? WHERE path = ?", (test_path, source))
+    for test_path in paths.values():
+        (ledger.repo_root / test_path).parent.mkdir(parents=True, exist_ok=True)
+
+
+@pytest.mark.parametrize(
+    "target", ["./...", "./pkg/...", "./pkg/a/...", "./pkg/a", "...", "example.com/m/pkg/..."]
+)
+def test_module_review_reads_a_go_package_pattern_as_its_folder(
+    ledger: Ledger, target: str
+) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _set_test_paths(ledger, {"pkg/good.py": "pkg/a/a_test.go"})
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", target=target)
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+@pytest.mark.parametrize(
+    ("tests", "used", "needed"),
+    [
+        (("pkg/a/a_test.go",), "./other/...", "./pkg/a"),
+        (("pkg/a/a_test.go", "pkg/b/b_test.go"), "./pkg/a", "./pkg/..."),
+        (("pkg/a/a_test.go", "cmd/b_test.go"), "./pkg/...", "./..."),
+    ],
+)
+def test_module_review_suggests_a_go_target_that_it_accepts(
+    ledger: Ledger, tests: tuple[str, ...], used: str, needed: str
+) -> None:
+    ctx = bootstrap_module(ledger)
+    manager_id = ctx["manager"]["agent_id"]
+    sources = ["pkg/good.py", "pkg/low.py"][: len(tests)]
+    for source in sources:
+        name = Path(source).stem
+        _approve_file(ledger, ctx, name, source, f"tests/test_{name}.py")
+    _set_test_paths(ledger, dict(zip(sources, tests)))
+    (ledger.repo_root / "other").mkdir()
+    _insert_test_run(ledger, ctx["run_id"], manager_id, "phase", target=used)
+
+    with pytest.raises(LedgerError, match="no passing test run") as refused:
+        _review_module(ledger, ctx)
+    assert f"target={needed!r}" in str(refused.value)
+
+    _insert_test_run(ledger, ctx["run_id"], manager_id, "phase", target=needed)
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "good",
+        "test",
+        "tests/test_goo",
+        "tests/test_*.py",
+        "test_good\\.py$",
+        "test_good.py",
+        "cart::adds_an_item",
+        "{root}/tests",
+    ],
+)
+def test_module_review_accepts_a_target_it_cannot_rule_out(ledger: Ledger, target: str) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    target = target.replace("{root}", ledger.repo_root.as_posix())
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", target=target)
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
 @pytest.mark.parametrize(
     "target",
     [
         "tests/test_other.py",
-        "test",
+        "pkg",
         "tests/test_good.py::test_add",
+        "tests/test_good.py::test_add[1]",
         "tests/test_good.py/../test_other.py",
     ],
 )
