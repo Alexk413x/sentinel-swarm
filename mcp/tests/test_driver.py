@@ -138,6 +138,24 @@ def test_regression_is_detected_when_a_fixed_finding_returns() -> None:
     assert any("regression" in reason for reason in status["reasons"])
 
 
+def test_an_abandoned_exploration_in_between_is_not_a_return() -> None:
+    # Exploration 2 was abandoned before it looked, so F1 was never fixed there. F1 is
+    # unfixed in 1 and 3, not a finding that came back.
+    status = compute_loop_status(
+        requests=[
+            {"request_id": 1, "ordinal": 1, "state": "done"},
+            {"request_id": 2, "ordinal": 2, "state": "abandoned"},
+            {"request_id": 3, "ordinal": 3, "state": "done"},
+        ],
+        findings=[
+            {"request_id": 1, "fingerprint": "F1", "area": "a"},
+            {"request_id": 3, "fingerprint": "F1", "area": "a"},
+        ],
+    )
+    assert status["fingerprints"]["F1"]["regressed"] is False
+    assert not any("regression" in reason for reason in status["reasons"])
+
+
 def test_no_regression_for_a_single_occurrence() -> None:
     status = compute_loop_status(
         requests=[{"request_id": 1, "ordinal": 1, "state": "done"}],

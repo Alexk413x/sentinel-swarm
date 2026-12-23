@@ -44,7 +44,12 @@ _WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 SYNC_POST_TOOLS = ("SendMessage", "PushNotification", "Monitor", *_WRITE_TOOLS)
 FIRED_AT_KEY = "sentinel_swarm_fired_at"
 TRANSPORT_KEY = "sentinel_swarm_transport"
-_READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files", "branch"})
+_READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files"})
+# `git branch` lists branches only with these flags; any other flag or a bare name changes them.
+_BRANCH_LIST_FLAGS = frozenset(
+    {"-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "-l", "--list", "--show-current"}
+)
+_BRANCH_FILTER_FLAGS = frozenset({"--merged", "--no-merged", "--contains", "--no-contains"})
 _GIT_RM_FLAGS = frozenset({"-q", "--quiet", "--"})
 _DELETE_COMMAND = re.compile(
     r"\s*(?:git\s+rm|rm|rmdir|rd|del|erase|remove-item|ri|unlink)(?![\w-])", re.IGNORECASE
@@ -481,7 +486,23 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
                 ledger.mark_stale(caller["agent_id"], str(p))
             return True
         return False
+    if argv[:1] == ["git"] and len(argv) > 1 and argv[1] == "branch":
+        return _is_branch_listing(argv[2:])
     return argv[0] == "git" and len(argv) > 1 and argv[1] in _READONLY_GIT
+
+
+def _is_branch_listing(args: list[str]) -> bool:
+    filtered = False
+    for arg in args:
+        if arg in _BRANCH_FILTER_FLAGS:
+            filtered = True
+        elif arg in _BRANCH_LIST_FLAGS:
+            continue
+        elif filtered and not arg.startswith("-"):
+            filtered = False
+        else:
+            return False
+    return True
 
 
 def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:

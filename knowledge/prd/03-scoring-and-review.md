@@ -99,7 +99,8 @@ into architecture and code structure.
   hand. `idea_record` records an idea tried against an issue and its outcome.
 - **Blind scoring.** Until the file's Lead has recorded its own score for the file's
   current handoff, `issue_list` hides from that Lead the issues the Coder's self
-  review opened for that file. They show once the Lead scores.
+  review opened for that file. They show once the Lead scores. `run_status` applies the
+  same rule to the issues it lists for that Lead.
 
 ## The improvement loop
 

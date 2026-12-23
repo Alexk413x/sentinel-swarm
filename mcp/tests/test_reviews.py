@@ -573,6 +573,24 @@ def test_issue_list_hides_self_review_issues_from_the_lead_until_it_scores(
     assert lead_view_after[0]["state"] == "open"
 
 
+def test_run_status_hides_self_review_issues_from_the_lead_until_it_scores(
+    ledger: Ledger,
+) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    coder = spawn_coder(
+        ledger, ctx, "coder-p1-module-1-status", "pkg/statusfile.py", "tests/test_statusfile.py"
+    )
+    file_id = file_id_for(ledger, "pkg/statusfile.py")
+    low = _all_ratings(10, overrides={"performance": [4, 10, 10]})
+    ledger.score_record(
+        "coder-p1-module-1-status", coder["agent_id"], file_id, low, all_applicable(), "self"
+    )
+
+    lead_status = ledger.run_status("lead-p1-module-1", lead_id)
+    assert lead_status["issues"] == []
+
+
 # -- item 5: an issue a Manager or Oracle opens starts at a later round ---------------------
 
 

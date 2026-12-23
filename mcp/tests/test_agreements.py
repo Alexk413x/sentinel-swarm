@@ -719,6 +719,37 @@ def test_the_run_proceeds_after_the_manager_releases_the_lead_holding_an_accepte
 # -- change requests across a re-claim, and the cr_complete override --------------------
 
 
+def test_a_reclaim_cannot_depend_on_a_file_that_depends_on_it(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_id = ctx["lead"]["agent_id"]
+    coder_b = spawn_coder(
+        ledger, ctx, "coder-p1-module-1-bb", "pkg/round_improved.py", "tests/test_round_improved.py"
+    )
+    b_id = _latest_file_id(ledger, "pkg/round_improved.py")
+    ledger.claim_file(
+        "lead-p1-module-1",
+        lead_id,
+        "pkg/good.py",
+        "tests/test_good.py",
+        "coder-p1-module-1-aa",
+        [b_id],
+    )
+    a_id = _latest_file_id(ledger, "pkg/good.py")
+    ledger.agent_release("lead-p1-module-1", lead_id, coder_b["agent_id"])
+    ledger.release_file("lead-p1-module-1", lead_id, "pkg/round_improved.py")
+
+    # The new claim of B would depend on A, and A depends on B's path, so the claims form a cycle.
+    with pytest.raises(LedgerError, match="cycle"):
+        ledger.claim_file(
+            "lead-p1-module-1",
+            lead_id,
+            "pkg/round_improved.py",
+            "tests/test_round_improved.py",
+            "coder-p1-module-1-bb2",
+            [a_id],
+        )
+
+
 def test_a_reclaim_carries_the_open_crs_to_the_replacement_file(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     _, cr = _accepted_cr_on_a_released_files_lead(ledger, ctx)

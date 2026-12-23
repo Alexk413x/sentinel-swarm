@@ -278,6 +278,46 @@ def test_pre_shell_allows_the_test_command_and_read_only_git(ledger: Ledger) -> 
 @pytest.mark.parametrize(
     "command",
     [
+        "git branch -D fix/someone-elses",
+        "git branch -d fix/someone-elses",
+        "git branch --delete fix/someone-elses",
+        "git branch -m old new",
+        "git branch -f main HEAD~1",
+        "git branch new-branch",
+        "git branch -a -D fix/x",
+    ],
+)
+def test_pre_shell_denies_git_branch_commands_that_change_branches(
+    ledger: Ledger, command: str
+) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "gb", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    result = events.handle_pre_shell(ledger, data)
+    assert result is not None
+    assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git branch",
+        "git branch -a",
+        "git branch -vv",
+        "git branch --show-current",
+        "git branch --merged main",
+    ],
+)
+def test_pre_shell_allows_git_branch_listing(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "gl", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    assert events.handle_pre_shell(ledger, data) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "rm -rf /",
         "pytest -q tests/test_mine.py; rm -rf /",
         "pytest -q tests/test_mine.py && rm -rf /",

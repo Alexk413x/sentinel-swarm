@@ -78,7 +78,8 @@ message. The Oracle then calls, in order:
   same phase a module uses, in `module_deps`, and refuses an id outside the caller's
   phase. `claim_file(path, test_path, for_name, depends_on)` records the files of the
   same module a file uses, in `file_deps`, and refuses an id that is not a claimed
-  file of the caller's module.
+  file of the caller's module. It also refuses a claim whose `depends_on` reaches a
+  dependent of the path it replaces, since the replacement would depend on itself.
 - Contracts come before implementations. `brief_create(..., contract)` records the
   public contract of the child's file or module. A Coder or Lead brief whose file or
   module has dependencies is refused until each dependency's latest brief has a
@@ -585,7 +586,8 @@ when" in [05-sessions.md](05-sessions.md).
   - The ledger tracks each finding by fingerprint and counts each later exploration
     that still finds it as one fix attempt, however many times that exploration reports
     it. The patterns are a regression (a fixed
-    finding returns), fixes causing bugs (new findings in the areas of the findings the
+    finding returns: a later exploration that ran to its end and did not find it, between two
+    that did; an abandoned exploration never looked, so it is not a gap), fixes causing bugs (new findings in the areas of the findings the
     last wave fixed, at least as many as it fixed), and ping-pong (two findings that take
     turns across the last 4 explorations). `drive_done` files each condition as an open
     directive from source `driver`, computed by the pure function `compute_loop_status`

@@ -56,14 +56,18 @@ def _attempt_stops(in_a_row: int, total: int) -> list[tuple[str, str]]:
     return stops
 
 
-def fingerprint_status(occurrences: list[int]) -> dict[str, Any]:
+def fingerprint_status(occurrences: list[int], done: list[int] | None = None) -> dict[str, Any]:
     occurrences = sorted(occurrences)
     streak = _streak(occurrences)
     attempts_in_a_row = streak - 1
     total_attempts = len(occurrences) - 1
     reasons = [reason for reason, _ in _attempt_stops(attempts_in_a_row, total_attempts)]
-    span = occurrences[-1] - occurrences[0] + 1 if occurrences else 0
-    regressed = len(occurrences) >= 2 and span > len(occurrences)
+    # A return is a completed exploration that did not find the finding, between two that did.
+    # An abandoned exploration never looked, so it is not a gap.
+    explored = occurrences if done is None else done
+    regressed = len(occurrences) >= 2 and any(
+        occurrences[0] < o < occurrences[-1] and o not in occurrences for o in explored
+    )
     return {
         "occurrences": occurrences,
         "attempts_in_a_row": attempts_in_a_row,
@@ -168,7 +172,9 @@ def compute_loop_status(requests: list[dict], findings: list[dict]) -> dict[str,
             if path not in evidence_of.setdefault(fp, []):
                 evidence_of[fp].append(path)
 
-    fingerprints = {fp: fingerprint_status(ords) for fp, ords in by_fingerprint.items()}
+    fingerprints = {
+        fp: fingerprint_status(ords, done_ordinals) for fp, ords in by_fingerprint.items()
+    }
 
     stops: list[dict[str, Any]] = []
 

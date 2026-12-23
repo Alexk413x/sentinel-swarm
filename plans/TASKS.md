@@ -2,6 +2,7 @@
 
 ## In progress
 
+- Known-bug fixes, PR 2 (status, loop, claims, git, cycles): branch `fix/known-bugs-2`.
 
 ## Planned
 
