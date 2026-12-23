@@ -236,6 +236,22 @@ def test_module_review_refuses_a_run_that_passed_no_test(ledger: Ledger) -> None
         )
 
 
+def test_module_review_accepts_a_run_whose_target_covers_the_module(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target="tests")
+
+    result = ledger.module_review(
+        "mgr-p1-phase-1",
+        ctx["manager"]["agent_id"],
+        ctx["module_id"],
+        "accepted",
+        "ok",
+        scores=_review_scores(),
+    )
+    assert result["outcome"] == "accepted"
+
+
 def test_module_review_refuses_a_run_of_another_target(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")

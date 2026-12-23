@@ -326,7 +326,8 @@ Manager of the module's phase.
 - `accepted` refuses unless every file of the module is settled (see "Files and
   claims"); a passing test run of scope `module` for the module, or of scope
   `phase` in the phase, exists after the module's last file decision. The run must use
-  the scope's default target, and pass at least one test with no errors; `disagreement_notes`
+  a target that covers every test path of the scope (the default target, or a folder or
+  file that holds them all), and pass at least one test with no errors; `disagreement_notes`
   holds a non-empty note, keyed by `file_id`, for each approved file whose self and
   Lead scores disagreed; and `scores` rates completeness, integration, and open items
   from 1 to 10, with a reason below 9.

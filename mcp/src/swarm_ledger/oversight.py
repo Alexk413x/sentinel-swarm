@@ -41,6 +41,11 @@ def _returned_message(
     return "\n".join(lines)
 
 
+def _target_covers(target: str, path: str) -> bool:
+    prefix = target.rstrip("/")
+    return path == prefix or path.startswith(prefix + "/")
+
+
 class OversightMixin(LedgerHost):
     # -- Shared helpers -----------------------------------------------------
 
@@ -74,14 +79,40 @@ class OversightMixin(LedgerHost):
     def _passing_scoped_test_after(
         self, conn: sqlite3.Connection, module_id: int, phase_id: int | None, after: str | None
     ) -> bool:
-        row = conn.execute(
-            "SELECT 1 FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
+        runs = conn.execute(
+            "SELECT t.target, t.scope FROM test_runs t "
+            "JOIN agents a ON a.agent_id = t.agent_id "
             f"WHERE {_CLEAN_TEST_RUN} AND "
             "((t.scope = 'module' AND a.module_id = ?) OR (t.scope = 'phase' AND a.phase_id = ?)) "
-            "AND t.target IS NULL AND (? IS NULL OR t.created_at >= ?) LIMIT 1",
+            "AND (? IS NULL OR t.created_at >= ?)",
             (module_id, phase_id, after, after),
-        ).fetchone()
-        return row is not None
+        ).fetchall()
+        for run in runs:
+            if run["target"] is None:
+                return True
+            scope_paths = self._scope_test_paths(conn, run["scope"], module_id, phase_id)
+            if all(_target_covers(run["target"], path) for path in scope_paths):
+                return True
+        return False
+
+    @staticmethod
+    def _scope_test_paths(
+        conn: sqlite3.Connection, scope: str, module_id: int, phase_id: int | None
+    ) -> list[str]:
+        clause, value = (
+            ("f.module_id = ?", module_id)
+            if scope == "module"
+            else (
+                "m.phase_id = ?",
+                phase_id,
+            )
+        )
+        rows = conn.execute(
+            "SELECT f.test_path FROM files f JOIN modules m ON m.module_id = f.module_id "
+            f"WHERE f.state != 'superseded' AND f.test_path IS NOT NULL AND {clause}",
+            (value,),
+        ).fetchall()
+        return [r["test_path"] for r in rows if r["test_path"]]
 
     def _passing_full_test_after(
         self, conn: sqlite3.Connection, run_id: int, after: str | None

@@ -107,7 +107,8 @@ into architecture and code structure.
 - A score below the target is something to research and improve. The loop stops when
   new scores stop getting better.
 - After each fix, `attempt_record(file_id)` compares the last two Lead reviews:
-  - **Regression:** a dimension fell by `regression_tolerance` or more, or fell by any
+  - **Regression:** a dimension fell by `regression_tolerance` or more and the fall is at
+    least two rating points (one rating dropped by one point is not a regression), or fell by any
     amount and ended below the floor. The ledger restores the file and test file from
     the previous handoff's saved versions. `attempt_record` does not record the failed
     idea; a role records it with `idea_record` so nobody tries it again.

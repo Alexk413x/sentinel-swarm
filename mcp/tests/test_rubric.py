@@ -329,10 +329,19 @@ def test_disagreements_preserves_dimension_order() -> None:
     assert disagreements(a, b, t) == ["meets_the_brief", "testing"]
 
 
-def test_classify_regression_when_dimension_falls_by_exactly_the_tolerance() -> None:
+def test_classify_no_regression_when_one_rating_falls_one_point_on_a_two_criteria_dimension() -> (
+    None
+):
     t = Thresholds()
     before = {"meets_the_brief": 90.0}
     after = {"meets_the_brief": 85.0}
+    assert classify(before, after, {"meets_the_brief"}, t) == "plateau"
+
+
+def test_classify_regression_when_a_two_point_fall_reaches_the_tolerance() -> None:
+    t = Thresholds()
+    before = {"meets_the_brief": 100.0}
+    after = {"meets_the_brief": 90.0}
     assert classify(before, after, {"meets_the_brief"}, t) == "regression"
 
 

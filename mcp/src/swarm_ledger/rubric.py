@@ -341,6 +341,9 @@ def disagreements(a: dict[str, float], b: dict[str, float], t: Thresholds) -> li
     return result
 
 
+_CRITERIA_COUNT = {key: len(criteria) for key, _, criteria in DIMENSIONS}
+
+
 def classify(
     before: dict[str, float],
     after: dict[str, float],
@@ -352,7 +355,10 @@ def classify(
         if before_score is None:
             continue
         fell = before_score - after_score
-        if fell >= t.regression_tolerance:
+        # The tolerance is on the dimension's mean. One rating dropped by one point moves the
+        # mean by 10 / criteria, so the fall must also be worth at least two rating points.
+        rating_points = fell * _CRITERIA_COUNT.get(dimension, 1) / 10
+        if fell >= t.regression_tolerance and rating_points >= 2 - 1e-9:
             return "regression"
         if fell > 0 and after_score < t.floor:
             return "regression"

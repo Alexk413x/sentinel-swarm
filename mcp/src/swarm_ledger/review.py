@@ -1321,11 +1321,17 @@ class ReviewMixin(LedgerHost):
                 f"handoff {handoff_id} was classified a regression, and the file was restored "
                 "to the kept version; the Coder submits the fix again"
             )
+        # attempt_record classifies against two Lead reviews, so only a file with two can be
+        # classified; a fix returned without a score would otherwise block approval for good.
+        lead_reviews = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM reviews WHERE file_id = ? AND kind = 'lead'",
+            (file_row["file_id"],),
+        ).fetchone()["n"]
         latest_attempt = self.conn.execute(
             "SELECT outcome FROM attempts WHERE file_id = ? ORDER BY attempt_id DESC LIMIT 1",
             (file_row["file_id"],),
         ).fetchone()
-        if latest_attempt is not None and latest_attempt["outcome"] is None:
+        if lead_reviews >= 2 and latest_attempt is not None and latest_attempt["outcome"] is None:
             raise LedgerError(
                 "the latest fix on this file is not classified; call attempt_record for it "
                 "before approve"
