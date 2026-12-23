@@ -80,7 +80,7 @@ print("\nagents")
 for a in q("SELECT * FROM agents WHERE run_id=? ORDER BY started_at", run["run_id"]):
     live = f"ended {a['ended_at']}" if a["ended_at"] else "closed" if a["state"] == "parked" else "live"
     print(f"  {a['name']:<28} {a['role']:<8} {a['state']:<10} {live:<28} "
-          f"model={a['model']} heartbeat={a['last_heartbeat_at']} doing={a['current_activity']}")
+          f"model={a['actual_model'] or 'not recorded'} heartbeat={a['last_heartbeat_at']} doing={a['current_activity']}")
 
 print("\nopen issues")
 for i in q("SELECT * FROM issues WHERE run_id=? AND state='open' ORDER BY issue_id", run["run_id"]):

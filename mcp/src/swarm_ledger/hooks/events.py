@@ -34,6 +34,7 @@ from ..queries import (
     unread_count,
 )
 from ..settings import SHELL_OPERATORS, command_line
+from ..transcript import SYNTHETIC_MODEL
 from ..watchdog import MONITOR_CALL, REGISTER_GRACE, WATCH_COMMAND
 
 _RECORDS_DIR = ".sentinel-swarm"
@@ -974,7 +975,7 @@ def _sum_tokens(transcript_path: str | None) -> dict | None:
         if not path.is_file():
             return None
         totals = {**dict.fromkeys(_USAGE_FIELDS, 0), "tool_uses": 0}
-        responses: dict[object, tuple[str | None, dict]] = {}
+        responses: dict[object, tuple[str | None, dict, bool]] = {}
         with path.open("r", encoding="utf-8") as handle:
             for number, line in enumerate(handle):
                 line = line.strip()
@@ -987,7 +988,7 @@ def _sum_tokens(transcript_path: str | None) -> dict | None:
                     # One response is written as one line per content block, each repeating
                     # its usage, so only the last line of each response id counts.
                     key = message.get("id") or record.get("uuid") or number
-                    responses[key] = (message.get("model"), usage)
+                    responses[key] = (message.get("model"), usage, bool(record.get("isSidechain")))
                 content = message.get("content")
                 if isinstance(content, list):
                     totals["tool_uses"] += sum(
@@ -996,14 +997,17 @@ def _sum_tokens(transcript_path: str | None) -> dict | None:
                         if isinstance(block, dict) and block.get("type") == "tool_use"
                     )
         cost: float | None = 0.0
-        for model, usage in responses.values():
+        answered: str | None = None
+        for model, usage, sidechain in responses.values():
             for name, key in _USAGE_FIELDS.items():
                 totals[name] += usage.get(key) or 0
+            if model and model != SYNTHETIC_MODEL and not sidechain:
+                answered = model
             priced = pricing.response_cost(model, usage)
             if priced is None and not any(usage.get(key) for key in _USAGE_FIELDS.values()):
                 continue
             cost = None if cost is None or priced is None else cost + priced
-        return totals | {"cost_usd": cost}
+        return totals | {"cost_usd": cost, "actual_model": answered}
     except (OSError, json.JSONDecodeError, AttributeError, TypeError):
         return None
 
