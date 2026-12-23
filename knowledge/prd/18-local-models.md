@@ -42,6 +42,23 @@ Not verified: the ledger MCP server, the mod's hooks, `ToolSearch`, `SendMessage
 Anthropic does not support non-Claude models behind a gateway. A Claude Code update can
 break this path.
 
+## All-local run on 2026-12-22
+
+macOS, 64 GB, `qwen/qwen4-35b-a3b` loaded at 524288 context with 4 parallel requests, every
+session started through a `claude-local` wrapper (`SENTINEL_SWARM_CLAUDE`). `hello` prompt.
+
+- Routing: Oracle, two Managers, Lead and Coder all answered on the local model.
+- Work: the Coder wrote `hello.py` and its test, and both passed in a copy. The run did not
+  finish: no handoff and no review in 90 minutes, and it was stopped.
+- Roles: each role but one first called ledger tools before `brief_ack`. The first Manager
+  never called it and was replaced. Roles called `brief_get` with missing arguments.
+- Memory: the server's prefill memory guard rejected prompts (about 39 GB needed, 38 to 39
+  GB allowed) and ended the Lead's turn with an API 500.
+- Host: the test command `python -m pytest` failed with `No module named pytest`, so no file
+  could pass its test gate on that Mac.
+- Coding roles read files outside the host folder. The wrapper ran sessions in
+  `bypassPermissions`.
+
 ## Design
 
 A model name with the prefix `lmstudio:` is local, for example
