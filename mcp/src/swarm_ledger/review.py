@@ -9,7 +9,16 @@ from typing import Literal
 
 from . import graph, notify, rekey, rubric, settle, testrun, versions
 from .agreements import test_run_passed, work_scope
-from .db import NOW, dict_rows, in_clause, ledger_path, open_readonly, row_dict, write_tx
+from .db import (
+    NOW,
+    REGRESSED_REVIEW,
+    dict_rows,
+    in_clause,
+    ledger_path,
+    open_readonly,
+    row_dict,
+    write_tx,
+)
 from .drive import findings_named, open_findings
 from .host import LedgerHost
 from .identity import (
@@ -88,10 +97,10 @@ def _criterion_text(dimension: str, criterion: str) -> str:
 
 
 # Marks attempt_record writes on what a regression discarded.
-_REGRESSED_REVIEW = '{"regressed": true}'
+_REGRESSED_REVIEW = REGRESSED_REVIEW
 _REGRESSED_HANDOFF = "regressed: restored by attempt_record"
-# Superseding a handoff overwrites its decided_notes, so its Lead review carries the mark too.
-# decided_notes covers a review from before reviews.handoff_id.
+# accept_incomplete and closing a run overwrite decided_notes, so the handoff's Lead review
+# carries the mark too. decided_notes covers a review that names no handoff.
 _IS_REGRESSED = (
     "(h.decided_notes IS ? OR EXISTS (SELECT 1 FROM reviews r WHERE r.handoff_id = "
     "h.handoff_id AND r.kind = 'lead' AND r.details_json IS ?))"
@@ -280,9 +289,10 @@ def _supersede_handoffs(
         return [], []
     marks = in_clause(earlier)
     conn.execute(
-        "UPDATE handoffs SET state = 'superseded', decided_notes = ? "
+        "UPDATE handoffs SET state = 'superseded', "
+        "decided_notes = CASE WHEN decided_notes IS ? THEN decided_notes ELSE ? END "
         f"WHERE handoff_id IN ({marks})",
-        (f"Superseded by handoff {handoff_id}.", *earlier),
+        (_REGRESSED_HANDOFF, f"Superseded by handoff {handoff_id}.", *earlier),
     )
     open_departures = dict_rows(
         conn.execute(

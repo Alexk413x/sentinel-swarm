@@ -10,6 +10,7 @@ NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 _SCHEMA_PATH = Path(__file__).parent / "schema.sql"
 _GIT_EXCLUDE_LINE = ".sentinel-swarm/"
 _GITDIR_PREFIX = "gitdir:"
+REGRESSED_REVIEW = '{"regressed": true}'
 ADDED_COLUMNS = (
     ("test_runs", "build_command", "TEXT"),
     ("scores", "reason", "TEXT"),
@@ -160,6 +161,12 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.execute(
         "UPDATE modules SET state = 'approved' WHERE state = 'returned' "
         "AND phase_id IN (SELECT phase_id FROM phases WHERE state = 'approved')"
+    )
+    conn.execute(
+        "UPDATE reviews SET handoff_id = (SELECT MAX(h.handoff_id) FROM handoffs h "
+        "WHERE h.file_id = reviews.file_id AND h.created_at <= reviews.created_at) "
+        "WHERE kind = 'lead' AND handoff_id IS NULL AND details_json = ?",
+        (REGRESSED_REVIEW,),
     )
     conn.execute("INSERT OR IGNORE INTO schema_version (id, version) VALUES (1, 1)")
     conn.execute(f"PRAGMA user_version = {stamp}")

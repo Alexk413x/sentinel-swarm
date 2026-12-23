@@ -25,7 +25,7 @@ from helpers import (
 
 from swarm_ledger import graph as graph_module
 from swarm_ledger import sessions
-from swarm_ledger.db import write_tx
+from swarm_ledger.db import connect, write_tx
 from swarm_ledger.identity import LedgerError
 from swarm_ledger.ledger import Ledger
 
@@ -946,6 +946,42 @@ def test_a_second_regression_does_not_restore_a_replaced_discarded_handoff(
     loop.score(second, {"meets_the_brief": 8, "testing": 5})
     assert loop.classify() == "regression"
     third = loop.submit()
+    loop.score(third, {"meets_the_brief": 7, "testing": 5})
+
+    assert loop.classify() == "regression"
+    assert source.read_text(encoding="utf-8") == kept
+
+
+@pytest.mark.parametrize("replaced_before_upgrade", [False, True])
+def test_a_regression_recorded_before_the_review_named_its_handoff_stays_discarded(
+    ledger: Ledger, replaced_before_upgrade: bool
+) -> None:
+    loop = _FixLoop(ledger, "round_improved")
+    source = ledger_path_for(ledger, loop.name)
+    first = loop.submit()
+    loop.score(first, {"testing": 5})
+    kept = source.read_text(encoding="utf-8")
+    loop.give_back(first)
+    second = loop.submit()
+    loop.score(second, {"meets_the_brief": 8, "testing": 5})
+    assert loop.classify() == "regression"
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE reviews SET handoff_id = NULL")
+        conn.execute("UPDATE attempts SET classified_handoff_id = NULL")
+
+    third = loop.submit()
+    if replaced_before_upgrade:
+        with write_tx(ledger.conn) as conn:
+            conn.execute(
+                "UPDATE handoffs SET state = 'superseded', decided_notes = ? WHERE handoff_id = ?",
+                (f"Superseded by handoff {third}.", second),
+            )
+        ledger.conn.execute("PRAGMA user_version = 0")
+        connect(ledger.db_path).close()
+        linked = ledger.conn.execute(
+            "SELECT handoff_id FROM reviews WHERE kind = 'lead' ORDER BY review_id"
+        ).fetchall()
+        assert [row["handoff_id"] for row in linked] == [None, second]
     loop.score(third, {"meets_the_brief": 7, "testing": 5})
 
     assert loop.classify() == "regression"
