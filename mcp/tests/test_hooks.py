@@ -447,6 +447,11 @@ def test_pre_shell_denies_read_only_git_that_writes_a_file(ledger: Ledger, comma
         "git ls-files -o --exclude-standard *.py",
         "git status *.py",
         "git log --branches=feat* --oneline",
+        "git log -5 -- '*.py'",
+        "git diff -- 'src/a b.py'",
+        "git log --format='%h %x22%s%x22'",
+        "git branch --format='%(refname:short) %22%(subject)%22'",
+        "git branch --list '*fix*'",
     ],
 )
 def test_pre_shell_allows_ordinary_read_only_git(ledger: Ledger, command: str) -> None:
@@ -1754,3 +1759,23 @@ def test_a_later_stop_with_an_unpriced_model_clears_the_stored_cost(
 
     assert priced_model == "claude-opus-5-6" and priced > 0
     assert local_model == "qwen/qwen4-35b-a3b" and local is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log -5 -- *.py",
+        "git diff -- src/a\\ b.py",
+        'git show "HEAD":src/mine.py',
+        "git branch --list *fix*",
+    ],
+)
+def test_pre_shell_says_how_to_rewrite_a_refused_git_command(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "hw", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    result = events.handle_pre_shell(ledger, data)
+    assert result is not None
+    reason = result["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "single-quote every glob" in reason
+    assert "no backslash before a space or quote" in reason

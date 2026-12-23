@@ -649,11 +649,14 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
         allowed.append("git rm of your own claimed paths")
-        allowed.append(
-            "read-only git (status, diff, log, show, ls-files) without --output, "
-            "with braces quoted, and a glob quoted or after `--`"
-        )
+        allowed.append("read-only git (status, diff, log, show, ls-files) without --output")
         allowed.append("git branch as a listing only")
+        allowed.append(
+            "for git, single-quote every glob and any argument with a space, `$`, braces or "
+            "parentheses (`@{...}` and `^{...}` need no quotes); start no argument with a quote "
+            "unless the quote closes at its end; use no backslash before a space or quote, and "
+            'no `"` inside quotes (write %x22 in a log format, %22 in a branch format)'
+        )
     if not allowed:
         return _deny_or_override(
             "this role's shell runs only the named host commands in the settings' commands "
