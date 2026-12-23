@@ -118,6 +118,10 @@ def configure(overrides: dict[str, dict[str, float]] | None) -> None:
     _OVERRIDDEN.update(family for family in (overrides or {}) if family in table)
 
 
+# A Claude id or a bare alias. A local model that only mentions a family name has no price.
+_CLAUDE = re.compile(r"(?:^|[./:])claude-|^(?:fable|mythos|opus|sonnet|haiku)\b")
+
+
 def _version(model: str) -> tuple[str, int, int | None] | None:
     match = _VERSION.search(model)
     if match is None:
@@ -132,6 +136,8 @@ def _rates(model: str | None, prompt_tokens: int = 0) -> Rates | None:
     for key in sorted(_OVERRIDDEN, key=len, reverse=True):
         if key in name:
             return PRICES[key]
+    if not _CLAUDE.search(name):
+        return None
     family = next((key for key in NEWEST if key in name), None)
     if family is None:
         return None

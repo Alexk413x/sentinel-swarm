@@ -123,6 +123,10 @@ class TranscriptStats:
 def agent_cost(agent: dict[str, Any]) -> float | None:
     if agent.get("cost_usd") is not None:
         return float(agent["cost_usd"])
+    # A transcript named the answering model and still gave no cost: some response had no
+    # price, so one model's rate over all the tokens would be a guess.
+    if agent.get("actual_model"):
+        return None
     return pricing.estimate(agent.get("model"), agent)
 
 

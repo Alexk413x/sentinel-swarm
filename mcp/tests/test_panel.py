@@ -865,3 +865,25 @@ def test_the_panel_command_prints_task_lists_with_the_todos_flag(
 
     assert coder_todos() is None
     assert coder_todos("--todos") == [{"id": "1", "subject": "Write the file", "status": "pending"}]
+
+
+def test_an_agent_shows_the_model_that_answered_not_the_one_asked_for(
+    ledger: Ledger, tmp_path: Path
+) -> None:
+    ctx = _build(ledger)
+    path = tmp_path / "coder.jsonl"
+    records = [
+        {"type": "assistant", "message": {"model": "qwen/qwen4-35b-a3b", "usage": {}}},
+        {"type": "assistant", "message": {"model": "<synthetic>", "usage": {}}},
+    ]
+    path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE agents SET model = 'opus', transcript_path = ? WHERE agent_id = ?",
+            (str(path), ctx["coder_id"]),
+        )
+
+    run = _run_snapshot(ledger)
+
+    assert _node(run, "coder")["model"] == "qwen/qwen4-35b-a3b"
+    assert _node(run, "lead")["model"] is None

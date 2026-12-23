@@ -1,7 +1,7 @@
 import type { On, SessionSendResult } from 'claude-code'
 import { describe, expect, mock, test, type Engine } from 'claude-code/testing'
 
-import { ALLOWED_REASON, DENIED_REASON, agentFacts, attention, dimmed, directiveLine, flatten, holdForPanel, mark, panelArgs, parseWaiting, startHint, stepLines, taskDetail } from './panel'
+import { ALLOWED_REASON, DENIED_REASON, agentFacts, attention, dimmed, directiveLine, flatten, holdForPanel, mark, panelArgs, parseWaiting, modelLabel, startHint, stepLines, taskDetail } from './panel'
 import type { PanelAgent, PanelDirective, PanelPermission, PanelRequest, PanelRunView, PanelSessionWait, PanelSnapshot, PanelTask } from '../types'
 
 // The test engine resolves a path on the host system before the fs handlers below receive it:
@@ -1835,5 +1835,14 @@ describe('setup that runs by itself', () => {
     expect(await ui.find({ type: 'Text', text: /SWARM/ })).toBeDefined()
     await ui.unmount()
   })
+})
+
+test('an agent label names the model that answered, and says when none has', () => {
+  expect(modelLabel('claude-opus-5-6')).toBe('opus')
+  expect(modelLabel('qwen/qwen4-35b-a3b')).toBe('qwen/qwen4-35b-a3b')
+  expect(modelLabel('local/my-opus-merge')).toBe('local/my-opus-merge')
+  expect(modelLabel('qwen3.5-27b-claude-4.6-opus-distilled')).toBe('qwen3.5-27b-claude-4.6-opus-distilled')
+  expect(modelLabel('us.anthropic.claude-sonnet-5-6')).toBe('sonnet')
+  expect(modelLabel(null)).toBe('model pending')
 })
 

@@ -12,7 +12,18 @@ from typing import Any
 import pytest
 from helpers import ledger_for, make_host
 
-from swarm_ledger import capacity, notify, pauses, rekey, serve, sessions, wake, watch, watchdog
+from swarm_ledger import (
+    capacity,
+    notify,
+    pauses,
+    rekey,
+    serve,
+    sessions,
+    transcript,
+    wake,
+    watch,
+    watchdog,
+)
 from swarm_ledger.db import write_tx
 from swarm_ledger.hooks import HANDLERS as _HANDLERS
 from swarm_ledger.hooks import events
@@ -629,7 +640,7 @@ def test_an_agent_near_its_context_window_is_reported(
 def test_the_latest_usage_is_found_across_read_blocks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(watchdog, "_TAIL_BLOCK", 64)
+    monkeypatch.setattr(transcript, "_TAIL_BLOCK", 64)
     path = tmp_path / "t.jsonl"
     usage = {"role": "assistant", "model": "m[1m]", "usage": {"input_tokens": 1234}}
     lines = [json.dumps({"message": {"role": "assistant", "usage": {"input_tokens": 1}}})]
@@ -637,9 +648,9 @@ def test_the_latest_usage_is_found_across_read_blocks(
     lines += [json.dumps({"message": {"role": "user", "content": "y" * 40}})] * 20
     path.write_text("\n".join(lines), encoding="utf-8")
 
-    assert watchdog._last_usage(path) == (1234, "m[1m]")
+    assert transcript.last_usage(path) == (1234, "m[1m]")
     path.write_text("", encoding="utf-8")
-    assert watchdog._last_usage(path) is None
+    assert transcript.last_usage(path) is None
 
 
 def test_session_start_and_post_any_record_the_transcript_path(ledger: Ledger, now) -> None:

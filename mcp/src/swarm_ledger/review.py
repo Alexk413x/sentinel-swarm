@@ -280,7 +280,8 @@ def _supersede_handoffs(
 def live_agents(conn: sqlite3.Connection, run_id: int) -> list[dict]:
     names = agent_names(conn, run_id)
     rows = conn.execute(
-        "SELECT name, role, state, current_activity, parent_agent_id, model, effort, "
+        "SELECT name, role, state, current_activity, parent_agent_id, model, actual_model, "
+        "effort, "
         "session_name, last_heartbeat_at, park_reason FROM agents "
         "WHERE run_id = ? AND ended_at IS NULL ORDER BY started_at",
         (run_id,),

@@ -1087,7 +1087,10 @@ def test_stop_after_run_finish_records_the_oracle_tokens_and_rebuilds_the_report
     events.handle_stop(ledger, {"agent_id": ctx["oracle_id"], "transcript_path": str(transcript)})
 
     report = (host / ".sentinel-swarm" / "report.md").read_text(encoding="utf-8")
-    assert "- oracle (oracle, opus): tokens in=7 out=3" in report
+    assert (
+        "- oracle (oracle, opus requested, answering model not recorded): tokens in=7 out=3"
+        in report
+    )
 
 
 # -- sessions: owed wake-ups and wake hints ------------------------------------------------
@@ -1511,3 +1514,26 @@ def test_pre_send_message_is_registered_and_a_gating_event(repo_root: Path) -> N
     assert _HANDLERS["pre_send_message"] is events.handle_pre_send_message
     shim_text = (repo_root / "templates" / "hook_shim.py").read_text(encoding="utf-8")
     assert '"pre_send_message"' in shim_text
+
+
+def test_a_later_stop_with_an_unpriced_model_clears_the_stored_cost(
+    ledger: Ledger, host: Path, tmp_path: Path
+) -> None:
+    ctx = bootstrap_module(ledger)
+    path = tmp_path / "lead.jsonl"
+    agent_id = ctx["lead"]["agent_id"]
+
+    def stop_with(model: str) -> tuple:
+        usage = {"input_tokens": 1000, "output_tokens": 10}
+        path.write_text(json.dumps({"message": {"model": model, "usage": usage}}), encoding="utf-8")
+        events.handle_stop(ledger, {"agent_id": agent_id, "transcript_path": str(path)})
+        row = ledger.conn.execute(
+            "SELECT actual_model, cost_usd FROM agents WHERE agent_id = ?", (agent_id,)
+        ).fetchone()
+        return row["actual_model"], row["cost_usd"]
+
+    priced_model, priced = stop_with("claude-opus-5-6")
+    local_model, local = stop_with("qwen/qwen4-35b-a3b")
+
+    assert priced_model == "claude-opus-5-6" and priced > 0
+    assert local_model == "qwen/qwen4-35b-a3b" and local is None

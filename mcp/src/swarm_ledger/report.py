@@ -100,10 +100,14 @@ def _report_phase_costs(phases: list[sqlite3.Row], agents: list[dict]) -> list[s
     return lines
 
 
+def _report_model(agent: dict) -> str:
+    return agent.get("actual_model") or f"{agent['model']} requested, answering model not recorded"
+
+
 def _report_agents(agents: list[dict]) -> list[str]:
     lines = ["## Agents"]
     lines.extend(
-        f"- {a['name']} ({a['role']}, {a['model']}): "
+        f"- {a['name']} ({a['role']}, {_report_model(a)}): "
         f"tokens in={a['input_tokens']} out={a['output_tokens']} "
         f"cache_read={a['cache_read_tokens']} cache_write={a['cache_write_tokens']}, "
         f"elapsed_ms={a['elapsed_ms']}, tool_uses={a['tool_uses']}, "

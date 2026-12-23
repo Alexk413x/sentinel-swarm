@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from swarm_ledger import checklist, metrics
+from swarm_ledger import checklist, metrics, pricing
 from swarm_ledger.db import connect, ledger_path
 
 
@@ -207,3 +207,31 @@ def test_json_flag_without_a_ledger(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert doc["passed"] is False
     assert doc["metrics"] is None
     assert doc["checks"][0]["status"] == "fail"
+
+
+def test_tokens_from_an_unpriced_model_are_not_priced_as_the_requested_one() -> None:
+    agent = {
+        "model": "opus",
+        "actual_model": "qwen/qwen4-35b-a3b",
+        "cost_usd": None,
+        "input_tokens": 1000,
+        "output_tokens": 10,
+    }
+
+    assert metrics.agent_cost(agent) is None
+
+
+def test_a_mixed_transcript_is_not_priced_at_its_last_model() -> None:
+    agent = {
+        "model": "opus",
+        "actual_model": "claude-opus-5-6",
+        "cost_usd": None,
+        "input_tokens": 9,
+    }
+
+    assert metrics.agent_cost(agent) is None
+
+
+@pytest.mark.parametrize("model", ["local/my-opus-merge", "qwen3.5-27b-claude-4.6-opus-distilled"])
+def test_a_local_model_that_mentions_a_family_has_no_price(model: str) -> None:
+    assert pricing.estimate(model, {"input_tokens": 1000}) is None

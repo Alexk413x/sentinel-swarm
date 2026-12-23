@@ -109,9 +109,11 @@ token variables before it starts a session.
 
 ### Cost and display
 
-`pricing._rates` and the run panel match a family word anywhere in a model name. A local
-model named like `...-opus-...` would be priced and shown as Claude. A model with a provider
-prefix, or its transcript id, costs 0 and shows its own name.
+Built: the panel and report name the model that answered, and tokens are never priced as the
+requested model. Only a Claude id or a bare alias takes a built-in price.
+**(needs implementation)**: local models costing 0.
+A model with a provider prefix, or its
+transcript id, costs 0 and shows its own name.
 
 To limit the queue on one model server, use the existing `role_parallelism_cap.coder`. A cap
 on parent roles can deadlock a run, because a parent waits for its children.
