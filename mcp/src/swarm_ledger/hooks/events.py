@@ -101,7 +101,13 @@ _QUOTED_SPAN = re.compile(rf"""''|""|{_GIT_QUOTED}""")
 # PowerShell's stop-parsing token and comma arrays.
 _PWSH_REWRITTEN = re.compile(r"""(?<!\S)--%|,[-@"]""")
 # The only braces that no shell expands or reads as a script block: `@{...}` and `^{...}`.
-_REF_BRACES = re.compile(r"[@^]\{/?-?\w*(?:\.\w+)*\}")
+# PowerShell passes on the inner text as its own word, so a dash may start only a number.
+_REF_BRACES = re.compile(r"[@^]\{(?:-\d+|/?\w*(?:\.\w+)*)\}")
+# These never take the next word as a value, so a `--` after one still ends the options.
+_NO_VALUE_FLAGS = frozenset(
+    {"--cached", "--staged", "--stat", "--numstat", "--shortstat", "--name-only"}
+    | {"--name-status", "--oneline", "--patch", "-p"}
+)
 _GIT_RM_FLAGS = frozenset({"-q", "--quiet", "--"})
 _DELETE_COMMAND = re.compile(
     r"\s*(?:git\s+rm|rm|rmdir|rd|del|erase|remove-item|ri|unlink)(?![\w-])", re.IGNORECASE
@@ -539,7 +545,7 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
             return True
         return False
     if argv[:2] == ["git", "branch"]:
-        if _BRANCH_COMMAND.fullmatch(command) is None or _shell_rewrites(command):
+        if _BRANCH_COMMAND.fullmatch(command) is None or _shell_rewrites(command, "branch"):
             return False
         return _is_branch_listing(shlex.split(command)[2:])
     if argv[0] != "git" or len(argv) < 2 or argv[1] not in _READONLY_GIT:
@@ -547,7 +553,7 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
     return _writes_no_file(command)
 
 
-def _shell_rewrites(command: str) -> bool:
+def _shell_rewrites(command: str, subcommand: str) -> bool:
     masked = _QUOTED_SPAN.sub(
         lambda m: '"' + re.sub(r"[*?\[{},\s\\]", "_", m[0][1:-1]) + '"', command
     )
@@ -555,25 +561,36 @@ def _shell_rewrites(command: str) -> bool:
         return True
     if re.search(r"[{}]", _REF_BRACES.sub("", masked)):
         return True
-    # A glob can match a file named like an option unless literal text, not a dash, or a
-    # whole `--flag=` comes first. PowerShell splits words at commas too.
+    # `status` and `ls-files` have no `--output`, so a glob can add no write to them.
+    if subcommand in ("status", "ls-files"):
+        return False
+    # A glob can match a file named like an option, unless the options have ended, or literal
+    # text that is not a dash, or a whole `--flag=`, comes first. PowerShell splits at commas.
     plain = re.sub(r"\\[*?\[]", "_", masked).replace('"', "").replace("\\", "")
-    for word in re.split(r"[\s,]+", plain):
-        glob = re.search(r"[*?\[]", word)
-        if glob is None:
-            continue
-        head = word[: glob.start()]
-        if not head or (head.startswith("-") and "=" not in head):
-            return True
+    words = plain.split()
+    for before, word in zip(words, words[1:]):
+        if word == "--" and subcommand != "branch":
+            if not before.startswith("-") or "=" in before or before in _NO_VALUE_FLAGS:
+                return False
+        for part in word.split(","):
+            glob = re.search(r"[*?\[]", part)
+            if glob is None:
+                continue
+            head = part[: glob.start()]
+            if not head or (head.startswith("-") and "=" not in head):
+                return True
     return False
 
 
 def _writes_no_file(command: str) -> bool:
-    if _GIT_COMMAND.fullmatch(command) is None or _shell_rewrites(command):
+    if _GIT_COMMAND.fullmatch(command) is None:
+        return False
+    argv = shlex.split(command)
+    if _shell_rewrites(command, argv[1]):
         return False
     # --output is the one option of these subcommands that writes a file. PowerShell can
     # split a flag at `.` or `:`.
-    flags = (re.split(r"[=.:]", arg, maxsplit=1)[0] for arg in shlex.split(command)[2:])
+    flags = (re.split(r"[=.:]", arg, maxsplit=1)[0] for arg in argv[2:])
     return not any(len(flag) > 2 and "--output".startswith(flag) for flag in flags)
 
 
@@ -634,7 +651,7 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
         allowed.append("git rm of your own claimed paths")
         allowed.append(
             "read-only git (status, diff, log, show, ls-files) without --output, "
-            "with globs and braces quoted"
+            "with braces quoted, and a glob quoted or after `--`"
         )
         allowed.append("git branch as a listing only")
     if not allowed:
