@@ -382,7 +382,13 @@ def _run_snapshot(
             "agent_id": None if is_queued else agent["agent_id"],
             "name": agent["name"],
             "role": agent["role"],
-            "model": agent.get("model"),
+            "model": None
+            if is_queued
+            else (
+                (agent.get("actual_model") if agent["ended_at"] else None)
+                or transcript.answering_model(path)
+                or agent.get("actual_model")
+            ),
             "effort": agent.get("effort"),
             "state": agent["state"],
             "queued": is_queued,

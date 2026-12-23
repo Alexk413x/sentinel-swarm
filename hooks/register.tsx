@@ -4,7 +4,7 @@ import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, Se
 import {
   ASK_COLOR,
   CODE_COLOR,
-  MODEL,
+  modelLabel,
   NO_LEDGER,
   ROLE_COLOR,
   SPANNING_ROLES,
@@ -724,7 +724,7 @@ export const register: Register = on => {
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
       const [glyph, alert] = mark(agent, asked.length > 0)
-      const model = MODEL.exec(agent.model ?? '')?.[1]?.toLowerCase() ?? agent.model ?? 'model not recorded'
+      const model = modelLabel(agent.model)
       const card = agent.queued
         ? `queued: ${agent.park_reason ?? 'waits to start'}`
         : `${model}${agent.effort ? ` · ${agent.effort} effort` : ''}`

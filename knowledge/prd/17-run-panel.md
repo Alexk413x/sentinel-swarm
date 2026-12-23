@@ -294,6 +294,8 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
   role's colour; clicking the name again or **close** closes it. One card is open at a
   time. The card shows:
   - its role, model, and effort; its ledger state, session state, and session name;
+    the model is the one that answered the agent's latest request, read from its transcript,
+    never the one asked for, and reads **model pending** before the first reply;
     what it is doing and how long ago its last heartbeat was; the phase, module, or
     file it works on; unread messages and owed wake-ups; a park or end reason;
   - what it waits on, when it waits on the user, and its own task and state;

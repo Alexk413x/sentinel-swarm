@@ -5,6 +5,7 @@
 
 ## Planned
 
+- Read a local model's real context window and price it at 0 (`knowledge/prd/18-local-models.md`). Today the watchdog assumes 1M for an unknown model and the cost shows as unknown. Check: an all-local report shows $0.00 and the context finding uses the loaded window.
 - Accept the main checkout's trust for a host that is a linked git worktree. A review run on Claude Code 2.1.356 saw `claude --bg` start in `<repo>/.claude/worktrees/x` with only the main checkout trusted, while `setup.is_trusted` refuses it and its trust command shows no prompt. Check: reproduce it, then a test shows a worktree host of a trusted checkout passes and a nested git repo does not.
 - Carry every owed pointer in any ledger-named call to a target the Oracle owes (`stuck`, `blocked`, `stalled`), not only `wake_unsent`. Check: a test with two debts to one target shows each such call names both.
 - Expire a recorded wake text when what it points at is settled. Check: a test shows the gate refuses a text recorded for a handoff or change request that has closed.
@@ -16,6 +17,7 @@
 
 ## Done
 
+- 2026-12-22 17:46 Show the model that answered in the panel, report, context check and cost fallback: PR #67. Evidence: pytest 2221 passed, 126 mod tests; the panel and cost tests fail without the change; the branch panel read the live all-local run and showed `qwen/qwen4-35b-a3b` for both agents.
 - 2026-12-22 10:53 Make `smoke.sh` run `git init` in the host before its trust check: PR #66. Evidence on Claude Code 2.1.355: in the host without `.git`, `claude` showed no trust prompt and `claude --bg` started; with `.git`, `claude --bg` answered "Workspace not trusted" and `claude` showed the prompt. pytest 2215 passed, pyright, ruff, 125 mod tests and validate clean. A first try that widened `setup.is_trusted` to trusted parent folders failed review and was dropped.
 - 2026-12-22 10:07 Run the mod tests in the CI `validate` job: PR #65. The tests needed no change; the "Mod tests on Linux" open item was out of date. Evidence: the hosted Ubuntu `validate` job passed with the "Test the mod" step (run 51131007920); an Ubuntu 24.04 container gave 125 pass, 0 fail, and exit 1 with one failing test added; macOS pytest 2214 passed, pyright, ruff, 125 mod tests and validate clean.
 - 2026-12-21 23:55 Bump to 0.12.0 with its changelog entry: PR #64. Evidence: `test_versions_match` passes; pytest 2214 passed, pyright, ruff, 125 mod tests and validate clean. Earlier lines of this date first carried guessed times; they now hold each PR's merge time.
