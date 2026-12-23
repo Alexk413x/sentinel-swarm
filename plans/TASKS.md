@@ -18,6 +18,7 @@
 
 ## Done
 
+- 2026-12-22 19:05 Bump to 0.12.1 with its changelog entry. Evidence: `hello` on Claude passed all 10 smoke checks ($1.52); the four `mcp/` checks, mod tests and validate clean.
 - 2026-12-22 18:59 Run `hello` all-local through `claude-local`: results in `knowledge/prd/18-local-models.md`. Evidence: transcripts name `qwen/qwen4-35b-a3b` for all five sessions; the run stopped unfinished.
 - 2026-12-22 17:46 Show the model that answered in the panel, report, context check and cost fallback: PR #67. Evidence: pytest 2221 passed, 126 mod tests; the panel and cost tests fail without the change; the branch panel read the live all-local run and showed `qwen/qwen4-35b-a3b` for both agents.
 - 2026-12-22 10:53 Make `smoke.sh` run `git init` in the host before its trust check: PR #66. Evidence on Claude Code 2.1.355: in the host without `.git`, `claude` showed no trust prompt and `claude --bg` started; with `.git`, `claude --bg` answered "Workspace not trusted" and `claude` showed the prompt. pytest 2215 passed, pyright, ruff, 125 mod tests and validate clean. A first try that widened `setup.is_trusted` to trusted parent folders failed review and was dropped.

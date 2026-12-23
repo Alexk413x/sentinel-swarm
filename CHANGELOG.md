@@ -2,6 +2,23 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.12.1] — 2026-12-22 — show the model that answered
+
+### Upgrading
+
+- An existing ledger gains the `agents.actual_model` column when it opens. Nothing needs to
+  be run.
+
+### Fixed
+
+- The panel, report and status name the model that answered each agent, not the one asked
+  for. An agent with no reply yet reads **model pending**.
+- Tokens from a model with no price are no longer priced as the requested model, and only a
+  Claude id or a bare alias takes a built-in price. The cost of such a run is unknown.
+- The context warning uses the answering model's window.
+- `scripts/smoke.sh` makes the host a git repo before its trust check, so the trust command
+  it prints shows the prompt.
+
 ## [0.12.0] — 2026-12-21 — the Oracle wakes agents with the ledger's words
 
 ### Upgrading
