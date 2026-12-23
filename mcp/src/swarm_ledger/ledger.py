@@ -2579,6 +2579,16 @@ class Ledger(
                     f"depends_on names file id(s) {outside} that are not claimed files of your "
                     "module; claim each helper first and pass the file_id claim_file returned"
                 )
+            if any(
+                conn.execute(
+                    "SELECT 1 FROM files WHERE file_id = ? AND path = ?", (dep_id, path)
+                ).fetchone()
+                for dep_id in depends_on
+            ):
+                raise LedgerError(
+                    f"depends_on names an earlier claim of {path!r}, and a file cannot depend "
+                    "on itself; drop that id"
+                )
             if (
                 conn.execute(
                     "SELECT 1 FROM files WHERE path = ? AND released_at IS NULL", (path,)
@@ -2668,10 +2678,14 @@ class Ledger(
             if current in dependents:
                 return True
             seen.add(current)
+            # A superseded claim, or one this claim supersedes, passes no dependency on.
             stack.extend(
                 row["depends_on_file_id"]
                 for row in conn.execute(
-                    "SELECT depends_on_file_id FROM file_deps WHERE file_id = ?", (current,)
+                    "SELECT d.depends_on_file_id FROM file_deps d "
+                    "JOIN files f ON f.file_id = d.file_id "
+                    "WHERE d.file_id = ? AND f.state != 'superseded' AND f.path != ?",
+                    (current, path),
                 )
             )
         return False

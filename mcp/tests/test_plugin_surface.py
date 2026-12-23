@@ -568,3 +568,10 @@ def test_the_role_prompts_let_fixes_run_while_the_driver_explores(
     assert "while no Coder is editing" not in flat
     assert "never during yours" not in flat
     assert rule in flat
+
+
+def test_the_oracle_spinning_step_names_only_tools_each_role_has(repo_root: Path) -> None:
+    text = (repo_root / "templates" / "agents" / "oracle.md").read_text(encoding="utf-8")
+    step = " ".join(text.split("- `spinning`:", 1)[1].split("- `context_high`:", 1)[0].split())
+    assert "a Coder's Lead returns the work with `return_work`" in step
+    assert "a Lead's Manager uses `issue_escalate`" in step

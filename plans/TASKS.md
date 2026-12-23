@@ -5,6 +5,7 @@
 
 ## Planned
 
+- Refuse `--output` on a Coder's read-only git (`hooks/events.py` `_command_allowed`): `git diff --output=<path>` writes any file past the claim gate. Check: a Coder's `git diff --output=x` and `git log --output=x` are denied.
 - Make the module gate refuse `go test .` or `./pkg` for tests in subfolders, which do not recurse (`oversight.py` `_target_covers`). Check: a Go test file in a subfolder is not covered by either target.
 - Stop `manager.md` offering a test selector as a module run target; the gate refuses a `::` selector on a file. Check: the role text names only targets the gate accepts.
 - Accept a runner name filter that is also a root folder name (`oversight.py` `_target_covers`). Today `cart` is refused when a `cart/` folder exists. Check: the gate accepts it, or the refusal is kept and documented as intended.
@@ -25,7 +26,7 @@
 
 ## Done
 
-- 2026-12-23 Known-bug fixes, PR 2 (status, loop, claims, git, drift text): branch `fix/known-bugs-2`. Evidence: a red test before each fix (run_status Lead issues, abandoned exploration, claim cycle, `git branch -D` denied, spinning step by parent role); full suite 2227 passed, 12 skipped, three runs on the final code; pyright, ruff clean; plugin test 126 pass; validate passed. Blocked and not changed: a Coder's shell change to another claimed file is excluded by the PRD (07, post_shell); no-phase run_finish and empty phase or module are not refused by the PRD.
+- 2026-12-23 Known-bug fixes, PR 2 (status, loop, claims, git, drift text): branch `fix/known-bugs-2`. Evidence: a red test before each fix (run_status Lead issues, abandoned exploration in a regression and in the attempts in a row, claim cycle, own released id and superseded dependency on a re-claim, `git branch` write and listing forms, spinning step by parent role); a fuzz of the accepted `git branch` forms against real git changed no ref, HEAD or config; full suite 2383 passed, 12 skipped; pyright, ruff clean; plugin test 126 pass; validate passed. Blocked and not changed: a Coder's shell change to another claimed file is excluded by the PRD (07, post_shell); no-phase run_finish and empty phase or module are not refused by the PRD.
 - 2026-12-23 11:35 Known-bug fixes, PR 1 (gates and approvals): PR #68. Evidence: pytest 2307 passed, 12 skipped; pyright and ruff clean; 126 mod tests; a ledger written by the old code keeps its discarded version discarded after the upgrade.
 - 2026-12-22 19:05 Bump to 0.12.1 with its changelog entry. Evidence: `hello` on Claude passed all 10 smoke checks ($1.52); the four `mcp/` checks, mod tests and validate clean.
 - 2026-12-22 18:59 Run `hello` all-local through `claude-local`: results in `knowledge/prd/18-local-models.md`. Evidence: transcripts name `qwen/qwen4-35b-a3b` for all five sessions; the run stopped unfinished.

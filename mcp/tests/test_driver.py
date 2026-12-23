@@ -156,6 +156,35 @@ def test_an_abandoned_exploration_in_between_is_not_a_return() -> None:
     assert not any("regression" in reason for reason in status["reasons"])
 
 
+def _explorations(found: list[int], abandoned: list[int], last: int) -> tuple[list, list]:
+    requests = [
+        {"request_id": n, "ordinal": n, "state": "abandoned" if n in abandoned else "done"}
+        for n in range(1, last + 1)
+    ]
+    findings = [{"request_id": n, "fingerprint": "F1", "area": "a"} for n in found]
+    return requests, findings
+
+
+def test_abandoned_explorations_do_not_reset_the_attempts_in_a_row() -> None:
+    requests, findings = _explorations([1, 3, 5, 7], abandoned=[2, 4, 6], last=7)
+    status = compute_loop_status(requests, findings)
+    assert status["fingerprints"]["F1"]["attempts_in_a_row"] == STOP_ATTEMPTS_IN_A_ROW
+    assert status["stopped"] is True
+
+
+def test_a_finding_reaches_the_stop_in_the_open_exploration() -> None:
+    requests, findings = _explorations([1, 2, 3, 4], abandoned=[], last=4)
+    requests[-1]["state"] = "open"
+    status = compute_loop_status(requests, findings)
+    assert status["fingerprints"]["F1"]["attempts_in_a_row"] == STOP_ATTEMPTS_IN_A_ROW
+
+
+def test_a_completed_exploration_without_the_finding_resets_the_attempts_in_a_row() -> None:
+    requests, findings = _explorations([1, 2, 5], abandoned=[4], last=5)
+    status = compute_loop_status(requests, findings)
+    assert status["fingerprints"]["F1"]["attempts_in_a_row"] == 0
+
+
 def test_no_regression_for_a_single_occurrence() -> None:
     status = compute_loop_status(
         requests=[{"request_id": 1, "ordinal": 1, "state": "done"}],

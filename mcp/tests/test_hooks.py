@@ -275,6 +275,15 @@ def test_pre_shell_allows_the_test_command_and_read_only_git(ledger: Ledger) -> 
     assert events.handle_pre_shell(ledger, ok_git) is None
 
 
+def test_the_shell_deny_text_allows_git_branch_only_as_a_listing(ledger: Ledger) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "gt", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": "git push"}}
+    reason = _reason(events.handle_pre_shell(ledger, data))
+    assert "ls-files, branch)" not in reason
+    assert "git branch as a listing only" in reason
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -285,6 +294,40 @@ def test_pre_shell_allows_the_test_command_and_read_only_git(ledger: Ledger) -> 
         "git branch -f main HEAD~1",
         "git branch new-branch",
         "git branch -a -D fix/x",
+        "git branch -M old new",
+        "git branch -c old new",
+        "git branch -C old new",
+        "git branch -vD fix/x",
+        "git branch --delete=fix/x",
+        "git branch --set-upstream-to=main",
+        "git branch --unset-upstream",
+        "git branch --edit-description",
+        "git branch --list -D fix/x",
+        "git branch --list --no-list new-branch",
+        "git branch --del fix/x",
+        "git branch -v new-branch",
+        "git branch -a new-branch",
+        "git branch --column new-branch",
+        "git branch --abbrev 7",
+        "git branch --sort=refname new-branch",
+        "git branch --sort --list new-branch",
+        "git branch --format --list new-branch",
+        "git -C . branch -D fix/x",
+        "git -c core.editor=true branch new-branch",
+        "git branch --list {--no-list,new-branch}",
+        "git branch --list x$IFS--no-list$IFS-D$IFS fix/x",
+        "git branch new-branch # --contains HEAD",
+        "git branch --list x (echo --no-list) new-branch",
+        r"git branch --format=x\ new-branch",
+        'git branch --format "" --list new-branch',
+        "git branch --format '' --list new-branch",
+        'git branch --format="x"" new-branch"',
+        "git branch --format --% --list new-branch",
+        "git branch --sort -- --list new-branch",
+        "git branch --sort *",
+        "git branch --format {1..2}",
+        "git branch --sort @nothing --list new-branch",
+        "git branch --list x,--no-list,new-branch",
     ],
 )
 def test_pre_shell_denies_git_branch_commands_that_change_branches(
@@ -306,6 +349,25 @@ def test_pre_shell_denies_git_branch_commands_that_change_branches(
         "git branch -vv",
         "git branch --show-current",
         "git branch --merged main",
+        'git branch --list "fix/*"',
+        "git branch -l fix/*",
+        "git branch -a --list x",
+        "git branch -i --list X*",
+        "git branch -av",
+        "git branch -avv",
+        "git branch -rv",
+        "git branch --sort=-committerdate",
+        "git branch --sort -committerdate",
+        'git branch --format="%(refname:short)"',
+        "git branch --contains=HEAD",
+        "git branch --contains HEAD fix/*",
+        "git branch --points-at HEAD",
+        "git branch --merged=main",
+        "git branch --no-color",
+        "git branch --column",
+        "git branch --no-column --abbrev=12 --color=never",
+        "git branch --format '%(refname) %(objectname)'",
+        "git branch --contains HEAD@{1}",
     ],
 )
 def test_pre_shell_allows_git_branch_listing(ledger: Ledger, command: str) -> None:

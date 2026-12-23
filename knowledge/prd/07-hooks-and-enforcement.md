@@ -318,7 +318,7 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   `build_command_by_path` command), or lint command (or a `lint_command_by_path`
   command), `git rm` of its own claimed path, test path,
   or products, or a path its claim replaces (with `-q`, `--quiet`, or `--` only), or read-only git (`status`, `diff`,
-  `log`, `show`, `ls-files`), or `git branch` only as a listing: no flags that delete, rename, copy, force or set upstream, and no bare branch name, which creates one. A lint command or `lint_command_by_path` command that holds `{target}` is allowed
+  `log`, `show`, `ls-files`), or `git branch` only as a listing. A listing takes the short flags `-a`, `-r`, `-v`, `-l`, `-i` and the long display, sort, format and filter flags, written in full. A bare argument is allowed only with `--list`, `-l`, `--contains`, `--no-contains`, `--merged`, `--no-merged`, or `--points-at`, which make it a pattern; without one, it creates a branch. Any other flag is denied. The command must also reach git as written in both Bash and PowerShell: no backslash, `$`, backtick, comma, `#`, `%`, or parenthesis outside quotes, no empty or doubled quotes, and no glob in a separate `--sort` or `--format` value. A lint command or `lint_command_by_path` command that holds `{target}` is allowed
   only exactly as written, with `{target}` replaced by one of the Coder's own claimed
   paths (its file, test file, or products); a lint command without `{target}` is a
   prefix like the test and build commands. An allowed `git rm` marks the file stale, so the

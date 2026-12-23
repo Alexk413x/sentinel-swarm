@@ -45,11 +45,44 @@ SYNC_POST_TOOLS = ("SendMessage", "PushNotification", "Monitor", *_WRITE_TOOLS)
 FIRED_AT_KEY = "sentinel_swarm_fired_at"
 TRANSPORT_KEY = "sentinel_swarm_transport"
 _READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files"})
-# `git branch` lists branches only with these flags; any other flag or a bare name changes them.
-_BRANCH_LIST_FLAGS = frozenset(
-    {"-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "-l", "--list", "--show-current"}
+# git reads a bare `git branch` argument as a branch to create unless a list-mode flag is
+# present. Only exact long names pass, since git also accepts abbreviations such as `--del`.
+# A listing runs only as words that bash and PowerShell both pass on unchanged, apart from
+# globs: an escape, expansion, comment or doubled quote would change the arguments git gets.
+_BRANCH_QUOTED = r"""(?:"[^"\\$`“”„]+"|'[^'\\‘’‚‛]+')"""
+_BRANCH_COMMAND = re.compile(
+    rf"\s*git\s+branch"
+    rf"(?:[ \t]+(?:(?:--[a-z-]+=)?{_BRANCH_QUOTED}|[\w./*?=:@^~+{{}}\[\]-]+))*\s*"
 )
-_BRANCH_FILTER_FLAGS = frozenset({"--merged", "--no-merged", "--contains", "--no-contains"})
+_BRANCH_SHORT_FLAGS = re.compile(r"-[arvli]+")
+_BRANCH_FLAGS = frozenset(
+    {
+        "--all",
+        "--remotes",
+        "--verbose",
+        "--list",
+        "--show-current",
+        "--ignore-case",
+        "--omit-empty",
+        "--quiet",
+        "--color",
+        "--no-color",
+        "--column",
+        "--no-column",
+        "--abbrev",
+        "--no-abbrev",
+        "--no-sort",
+        "--no-format",
+    }
+)
+_BRANCH_ATTACHED_FLAGS = frozenset({"--color", "--column", "--abbrev"})
+_BRANCH_LIST_MODE = frozenset(
+    {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+)
+# git takes the next argument as the value of these, even one that starts with a dash.
+_BRANCH_VALUE_FLAGS = frozenset(
+    {"--sort", "--format", "--points-at", "--contains", "--no-contains", "--merged", "--no-merged"}
+)
 _GIT_RM_FLAGS = frozenset({"-q", "--quiet", "--"})
 _DELETE_COMMAND = re.compile(
     r"\s*(?:git\s+rm|rm|rmdir|rd|del|erase|remove-item|ri|unlink)(?![\w-])", re.IGNORECASE
@@ -486,23 +519,39 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
                 ledger.mark_stale(caller["agent_id"], str(p))
             return True
         return False
-    if argv[:1] == ["git"] and len(argv) > 1 and argv[1] == "branch":
-        return _is_branch_listing(argv[2:])
+    if argv[:2] == ["git", "branch"]:
+        if _BRANCH_COMMAND.fullmatch(command) is None:
+            return False
+        return _is_branch_listing(shlex.split(command)[2:])
     return argv[0] == "git" and len(argv) > 1 and argv[1] in _READONLY_GIT
 
 
 def _is_branch_listing(args: list[str]) -> bool:
-    filtered = False
-    for arg in args:
-        if arg in _BRANCH_FILTER_FLAGS:
-            filtered = True
-        elif arg in _BRANCH_LIST_FLAGS:
+    listing = named = False
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--":
+            named = next(rest, None) is not None or named
+            break
+        if not arg.startswith("-"):
+            named = True
             continue
-        elif filtered and not arg.startswith("-"):
-            filtered = False
-        else:
+        flag, attached, _ = arg.partition("=")
+        if _BRANCH_SHORT_FLAGS.fullmatch(arg):
+            listing = listing or "l" in arg
+            continue
+        if flag in _BRANCH_VALUE_FLAGS:
+            if not attached:
+                value = next(rest, "")
+                # --sort and --format leave list mode off, so a value that the shell expands
+                # into several words, or drops, can create a branch. PowerShell may drop `--`.
+                unstable = flag in ("--sort", "--format") and any(c in value for c in "*?[{@")
+                if unstable or value == "--":
+                    return False
+        elif arg not in _BRANCH_FLAGS and not (attached and flag in _BRANCH_ATTACHED_FLAGS):
             return False
-    return True
+        listing = listing or flag in _BRANCH_LIST_MODE
+    return listing or not named
 
 
 def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
@@ -532,7 +581,8 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
         allowed.append("git rm of your own claimed paths")
-        allowed.append("read-only git (status, diff, log, show, ls-files, branch)")
+        allowed.append("read-only git (status, diff, log, show, ls-files)")
+        allowed.append("git branch as a listing only")
     if not allowed:
         return _deny_or_override(
             "this role's shell runs only the named host commands in the settings' commands "
