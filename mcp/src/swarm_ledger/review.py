@@ -100,12 +100,23 @@ def escalation_target(chain: list[sqlite3.Row], next_round: int) -> sqlite3.Row:
 
 
 def latest_lead_review(
-    conn: sqlite3.Connection, file_id: int, since: str | None = None
+    conn: sqlite3.Connection, file_id: int, handoff_id: int | None = None
 ) -> sqlite3.Row | None:
+    if handoff_id is None:
+        return conn.execute(
+            "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' "
+            "ORDER BY review_id DESC LIMIT 1",
+            (file_id,),
+        ).fetchone()
+    # A review names its handoff. Only a review from before that column existed falls back to
+    # the handoff's timestamp, which can tie with a neighbour's, so it is matched last.
+    handoff = conn.execute(
+        "SELECT created_at FROM handoffs WHERE handoff_id = ?", (handoff_id,)
+    ).fetchone()
     return conn.execute(
-        "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' "
-        "AND (? IS NULL OR created_at >= ?) ORDER BY review_id DESC LIMIT 1",
-        (file_id, since, since),
+        "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' AND (handoff_id = ? "
+        "OR (handoff_id IS NULL AND created_at >= ?)) ORDER BY review_id DESC LIMIT 1",
+        (file_id, handoff_id, handoff["created_at"] if handoff is not None else None),
     ).fetchone()
 
 
@@ -867,8 +878,8 @@ class ReviewMixin(LedgerHost):
         with write_tx(self.conn) as conn:
             cur = conn.execute(
                 "INSERT INTO reviews (file_id, module_id, phase_id, reviewer_agent_id, "
-                "subject_agent_id, kind, outcome, notes, applicable_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "subject_agent_id, kind, handoff_id, outcome, notes, applicable_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     file_id,
                     file_row["module_id"],
@@ -876,6 +887,9 @@ class ReviewMixin(LedgerHost):
                     c.agent_id,
                     subject_agent_id,
                     kind,
+                    handoff_row["handoff_id"]
+                    if kind == "lead" and handoff_row is not None
+                    else None,
                     "pass" if ok else "fail",
                     notes,
                     json.dumps(applicable),
@@ -917,7 +931,7 @@ class ReviewMixin(LedgerHost):
             raise LedgerError(
                 "review_compare already ran for this handoff; blind scoring is closed"
             )
-        if latest_lead_review(self.conn, file_row["file_id"], handoff_row["created_at"]):
+        if latest_lead_review(self.conn, file_row["file_id"], handoff_row["handoff_id"]):
             raise LedgerError(
                 "the Lead already scored this handoff; blind scoring allows one Lead score"
             )
@@ -1267,7 +1281,7 @@ class ReviewMixin(LedgerHost):
         require_role(c, "lead")
         handoff_row, file_row = self._lead_handoff(c, handoff_id)
 
-        lead_review = latest_lead_review(self.conn, file_row["file_id"], handoff_row["created_at"])
+        lead_review = latest_lead_review(self.conn, file_row["file_id"], handoff_row["handoff_id"])
         if lead_review is None:
             raise LedgerError("no lead review exists for this handoff yet")
 
@@ -1300,7 +1314,7 @@ class ReviewMixin(LedgerHost):
         if handoff_row["compared_at"] is None:
             raise LedgerError("review_compare has not run for this handoff")
 
-        lead_review = latest_lead_review(self.conn, file_row["file_id"], handoff_row["created_at"])
+        lead_review = latest_lead_review(self.conn, file_row["file_id"], handoff_row["handoff_id"])
         if lead_review is None:
             raise LedgerError("no lead review exists for this handoff")
         lead_scores = self._scores_for(lead_review["review_id"])

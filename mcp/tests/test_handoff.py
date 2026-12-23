@@ -618,6 +618,46 @@ def test_approve_refuses_a_fix_that_no_attempt_classified(ledger: Ledger) -> Non
         ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], handoff_id)
 
 
+def test_a_review_of_the_returned_handoff_does_not_count_at_the_same_timestamp(
+    ledger: Ledger,
+) -> None:
+    ctx = bootstrap_module(ledger)
+    lead = ctx["lead"]["agent_id"]
+    name = "round_improved"
+    coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
+    coder = spawn_coder(ledger, ctx, coder_name, f"pkg/{name}.py", f"tests/test_{name}.py")
+    file_id = file_id_for(ledger, f"pkg/{name}.py")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    first = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+    ledger.score_record("lead-p1-module-1", lead, file_id, all_ratings(3), all_applicable(), "lead")
+    ledger.review_compare("lead-p1-module-1", lead, first["handoff_id"])
+    ledger.return_work("lead-p1-module-1", lead, first["handoff_id"], ["retry"], ["testing"])
+
+    touch_module(ledger.repo_root, name, "revised")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    ledger.brief_read(coder["agent_id"], coder_name)
+    second = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+
+    # A fixed clock: the returned handoff, its Lead review and the new handoff share one
+    # timestamp, so only the handoff id tells them apart.
+    stamp = "2026-01-01T00:00:00.000Z"
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE handoffs SET created_at = ?", (stamp,))
+        conn.execute("UPDATE reviews SET created_at = ?", (stamp,))
+
+    scored = ledger.score_record(
+        "lead-p1-module-1", lead, file_id, all_ratings(10), all_applicable(), "lead"
+    )
+    assert scored["ok"] is True
+    ledger.review_compare("lead-p1-module-1", lead, second["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead, file_id)
+    assert ledger.approve("lead-p1-module-1", lead, second["handoff_id"])["state"] == "approved"
+
+
 def test_approve_accepts_a_fix_returned_without_a_score(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     lead = ctx["lead"]["agent_id"]

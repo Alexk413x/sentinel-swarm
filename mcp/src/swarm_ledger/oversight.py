@@ -134,7 +134,7 @@ class OversightMixin(LedgerHost):
         ).fetchone()
         if handoff is None or handoff["self_review_id"] is None:
             return []
-        lead_review = latest_lead_review(conn, file_id, handoff["created_at"])
+        lead_review = latest_lead_review(conn, file_id, handoff["handoff_id"])
         if lead_review is None:
             return []
         self_scores = self._scores_for(handoff["self_review_id"])

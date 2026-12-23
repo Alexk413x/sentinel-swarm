@@ -13,6 +13,7 @@ _GITDIR_PREFIX = "gitdir:"
 ADDED_COLUMNS = (
     ("test_runs", "build_command", "TEXT"),
     ("scores", "reason", "TEXT"),
+    ("reviews", "handoff_id", "INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT"),
     ("test_runs", "command_parts_json", "TEXT"),
     ("test_runs", "build_parts_json", "TEXT"),
     ("test_runs", "build_exit_code", "INTEGER"),

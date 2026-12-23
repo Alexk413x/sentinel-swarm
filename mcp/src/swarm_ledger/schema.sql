@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS reviews (
     reviewer_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
     subject_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
     kind TEXT NOT NULL,
+    -- The handoff a Lead review scored; NULL for a self review and for reviews made before this column.
+    handoff_id INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT,
     outcome TEXT,
     notes TEXT,
     applicable_json TEXT,
