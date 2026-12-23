@@ -329,11 +329,75 @@ def test_disagreements_preserves_dimension_order() -> None:
     assert disagreements(a, b, t) == ["meets_the_brief", "testing"]
 
 
-def test_classify_regression_when_dimension_falls_by_exactly_the_tolerance() -> None:
+def test_classify_no_regression_when_one_rating_falls_one_point_on_a_two_criteria_dimension() -> (
+    None
+):
     t = Thresholds()
     before = {"meets_the_brief": 90.0}
     after = {"meets_the_brief": 85.0}
+    assert classify(before, after, {"meets_the_brief"}, t) == "plateau"
+
+
+def test_classify_regression_when_a_two_point_fall_reaches_the_tolerance() -> None:
+    t = Thresholds()
+    before = {"meets_the_brief": 100.0}
+    after = {"meets_the_brief": 90.0}
     assert classify(before, after, {"meets_the_brief"}, t) == "regression"
+
+
+def _dimension_score(dimension: str, total: int) -> dict[str, float]:
+    criteria = next(criteria for key, _, criteria in DIMENSIONS if key == dimension)
+    low, extra = divmod(total, len(criteria))
+    return dimension_scores(
+        [
+            Rating(dimension, criterion, low + (index < extra), None, None)
+            for index, (criterion, _) in enumerate(criteria)
+        ]
+    )
+
+
+@pytest.mark.parametrize("dimension", DIMENSION_KEYS)
+@pytest.mark.parametrize(("points", "expected"), [(1, "plateau"), (2, "regression")])
+def test_classify_counts_a_fall_in_rating_points_for_every_criteria_count(
+    dimension: str, points: int, expected: str
+) -> None:
+    count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
+    t = Thresholds(floor=0)
+    # Two points move the mean of five or six criteria by less than the tolerance of 5.
+    if count > 4:
+        expected = "plateau"
+    wrong = [
+        total
+        for total in range(count + points, 10 * count + 1)
+        if classify(
+            _dimension_score(dimension, total),
+            _dimension_score(dimension, total - points),
+            set(),
+            t,
+        )
+        != expected
+    ]
+    assert wrong == []
+
+
+@pytest.mark.parametrize("tolerance", [5, 8, 10])
+@pytest.mark.parametrize("dimension", DIMENSION_KEYS)
+def test_classify_differs_from_the_mean_fall_rule_only_for_one_rating_point(
+    dimension: str, tolerance: int
+) -> None:
+    count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
+    t = Thresholds(regression_tolerance=tolerance)
+    wrong = []
+    for total in range(count, 10 * count + 1):
+        before = _dimension_score(dimension, total)
+        for lower in range(count, total):
+            after = _dimension_score(dimension, lower)
+            fell = before[dimension] - after[dimension]
+            regressed = after[dimension] < t.floor or (fell >= tolerance and total - lower > 1)
+            expected = "regression" if regressed else "plateau"
+            if classify(before, after, set(), t) != expected:
+                wrong.append((total, lower))
+    assert wrong == []
 
 
 def test_classify_no_regression_when_fall_is_one_below_tolerance_and_stays_at_floor() -> None:

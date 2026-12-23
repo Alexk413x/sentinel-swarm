@@ -5,6 +5,13 @@
 
 ## Planned
 
+- Make the module gate refuse `go test .` or `./pkg` for tests in subfolders, which do not recurse (`oversight.py` `_target_covers`). Check: a Go test file in a subfolder is not covered by either target.
+- Stop `manager.md` offering a test selector as a module run target; the gate refuses a `::` selector on a file. Check: the role text names only targets the gate accepts.
+- Accept a runner name filter that is also a root folder name (`oversight.py` `_target_covers`). Today `cart` is refused when a `cart/` folder exists. Check: the gate accepts it, or the refusal is kept and documented as intended.
+- Refuse `run_finish` on a run with no phase (`ledger.py` `_require_run_settled`). Blocked: the refusal breaks six tests that finish a bare run (`test_lock`, `test_front`, `test_serve`, `test_server`, plus the `test_run_finish_refuses_a_run_with_no_phase` case). Check: those tests first finish a run with one approved phase, then the refusal test passes. Needs a helper that builds an approved phase through the MCP front.
+- Refuse an accepted module with no file and a phase hand-up with no module, unless a reason is recorded (`oversight.py` `_require_phase_modules_reviewed`). Blocked: no field exists to record the reason; needs an owner decision. Check: an empty module refuses with its legal way out, and the reason is stored.
+- Check the full-scope test run's target at `phase_review` (`oversight.py` `_passing_full_test_after`), as the module gate now does. Check: a full run with another target does not pass the phase gate.
+- Restore the handoff that the regression was compared with (`review.py` `_regression_restore_point`). Today it restores the second-latest kept handoff, which can be one with no Lead score. Check: a test returns a handoff unscored, regresses the next one, and finds the scored version on disk.
 - Rerun `hello` all-local with `pytest` on the host's `python`, one parallel request on the model server, and compaction near 60k tokens. Check: the run closes with a handoff and reviews, and the server log shows no memory guard rejection.
 - Read a local model's real context window and price it at 0 (`knowledge/prd/18-local-models.md`). Today the watchdog assumes 1M for an unknown model and the cost shows as unknown. Check: an all-local report shows $0.00 and the context finding uses the loaded window.
 - Accept the main checkout's trust for a host that is a linked git worktree. A review run on Claude Code 2.1.356 saw `claude --bg` start in `<repo>/.claude/worktrees/x` with only the main checkout trusted, while `setup.is_trusted` refuses it and its trust command shows no prompt. Check: reproduce it, then a test shows a worktree host of a trusted checkout passes and a nested git repo does not.
@@ -19,6 +26,7 @@
 ## Done
 
 - 2026-12-23 Known-bug fixes, PR 2 (status, loop, claims, git, drift text): branch `fix/known-bugs-2`. Evidence: a red test before each fix (run_status Lead issues, abandoned exploration, claim cycle, `git branch -D` denied, spinning step by parent role); full suite 2227 passed, 12 skipped, three runs on the final code; pyright, ruff clean; plugin test 126 pass; validate passed. Blocked and not changed: a Coder's shell change to another claimed file is excluded by the PRD (07, post_shell); no-phase run_finish and empty phase or module are not refused by the PRD.
+- 2026-12-23 11:35 Known-bug fixes, PR 1 (gates and approvals): PR #68. Evidence: pytest 2307 passed, 12 skipped; pyright and ruff clean; 126 mod tests; a ledger written by the old code keeps its discarded version discarded after the upgrade.
 - 2026-12-22 19:05 Bump to 0.12.1 with its changelog entry. Evidence: `hello` on Claude passed all 10 smoke checks ($1.52); the four `mcp/` checks, mod tests and validate clean.
 - 2026-12-22 18:59 Run `hello` all-local through `claude-local`: results in `knowledge/prd/18-local-models.md`. Evidence: transcripts name `qwen/qwen4-35b-a3b` for all five sessions; the run stopped unfinished.
 - 2026-12-22 17:46 Show the model that answered in the panel, report, context check and cost fallback: PR #67. Evidence: pytest 2221 passed, 126 mod tests; the panel and cost tests fail without the change; the branch panel read the live all-local run and showed `qwen/qwen4-35b-a3b` for both agents.

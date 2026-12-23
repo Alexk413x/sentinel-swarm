@@ -118,6 +118,19 @@ def test_connect_adds_a_missing_column_to_an_existing_ledger(tmp_path: Path) -> 
         conn.close()
 
 
+def test_connect_adds_the_classified_handoff_column(tmp_path: Path) -> None:
+    db_path = tmp_path / "ledger.db"
+    conn = connect(db_path)
+    conn.execute("ALTER TABLE attempts DROP COLUMN classified_handoff_id")
+    conn.execute("PRAGMA user_version = 0")
+    conn.close()
+    conn = connect(db_path)
+    try:
+        assert "classified_handoff_id" in _columns(conn, "attempts")
+    finally:
+        conn.close()
+
+
 def test_connect_adds_the_directive_acknowledgement_columns(tmp_path: Path) -> None:
     db_path = tmp_path / "ledger.db"
     conn = connect(db_path)

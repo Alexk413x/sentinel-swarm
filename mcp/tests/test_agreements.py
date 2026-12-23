@@ -1082,6 +1082,7 @@ def test_a_lead_pushback_is_a_return_and_the_approved_rework_marks_it_reworked(
         "coder-p1-module-1-good", coder["agent_id"], handed["file_id"], [], []
     )
     _lead_review(ledger, ctx, handed["file_id"], again["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead_id, handed["file_id"])
     ledger.approve("lead-p1-module-1", lead_id, again["handoff_id"])
 
     row = _departure(ledger, handed["departure_id"])
@@ -1164,6 +1165,7 @@ def test_a_manager_pushback_reopens_the_approved_file_for_the_same_agents(
 
     again = ledger.handoff_submit("coder-p1-module-1-good", coder_id, handed["file_id"], [], [])
     _lead_review(ledger, ctx, handed["file_id"], again["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead_id, handed["file_id"])
     ledger.approve("lead-p1-module-1", lead_id, again["handoff_id"])
     assert _departure(ledger, handed["departure_id"])["state"] == "reworked"
     insert_passing_test_run(ledger, 1, manager_id, "phase")
