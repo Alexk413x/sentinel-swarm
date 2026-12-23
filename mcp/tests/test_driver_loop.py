@@ -607,10 +607,13 @@ def _lead_setup(ledger: Ledger, claude: FakeClaude) -> dict:
 
 def _lead_review(ledger: Ledger, file_id: int, security: int) -> None:
     with write_tx(ledger.conn) as conn:
+        handoff = conn.execute(
+            "INSERT INTO handoffs (file_id, state) VALUES (?, 'submitted')", (file_id,)
+        )
         cur = conn.execute(
-            "INSERT INTO reviews (file_id, reviewer_agent_id, kind, outcome) "
-            "VALUES (?, 'lead-agent', 'lead', 'fail')",
-            (file_id,),
+            "INSERT INTO reviews (file_id, reviewer_agent_id, kind, handoff_id, outcome) "
+            "VALUES (?, 'lead-agent', 'lead', ?, 'fail')",
+            (file_id, handoff.lastrowid),
         )
         for dimension, _, criteria in DIMENSIONS:
             for criterion, _ in criteria:

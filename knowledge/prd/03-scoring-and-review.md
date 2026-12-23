@@ -69,7 +69,7 @@ into architecture and code structure.
 | `criterion_floor` | 5 | No file passes with a criterion below this |
 | `disagreement_gap` | 10 | Two reviews this far apart on a dimension disagree |
 | `plateau` | 2 | A smaller gain on a targeted dimension is a plateau |
-| `regression_tolerance` | 5 | A drop this large on any dimension is a regression |
+| `regression_tolerance` | 5 | A drop this large on any dimension is a regression; see "The improvement loop" |
 
 - **Pass rule:** every applicable dimension is at or above the target, and no criterion
   is below the criterion floor. `approve` requires it of the Lead review, or the floor
@@ -107,16 +107,24 @@ into architecture and code structure.
 - A score below the target is something to research and improve. The loop stops when
   new scores stop getting better.
 - After each fix, `attempt_record(file_id)` compares the last two Lead reviews:
-  - **Regression:** a dimension fell by `regression_tolerance` or more and the fall is at
-    least two rating points (one rating dropped by one point is not a regression), or fell by any
-    amount and ended below the floor. The ledger restores the file and test file from
+  - **Regression:** a dimension's ratings fell by enough points in total, or the dimension
+    fell by any amount and ended below the floor. Enough is two rating points, or, when
+    larger, `regression_tolerance` times the dimension's criteria count (at most four) over
+    10. At the default of 5, two points is enough on every dimension, and one point never
+    is. A higher `regression_tolerance` needs a larger fall. The ledger restores the file and test file from
     the previous handoff's saved versions. `attempt_record` does not record the failed
     idea; a role records it with `idea_record` so nobody tries it again.
   - **Improved:** no regression, and a targeted dimension rose by `plateau` or more. The
     attempt does not count against the budget.
   - **Plateau:** anything else.
-- `attempt_record` classifies the file's latest attempt once; it refuses an attempt that
-  already has an outcome, so a repeated call never adds an attempt or restores twice.
+- `attempt_record` classifies the file's latest attempt for the file's latest handoff.
+  It refuses until that handoff replaces the returned one and has a Lead score. It refuses
+  a second call for the same handoff, so a repeated call never adds an attempt or restores
+  twice.
+- A Coder can replace a classified handoff without a return, as after a regression.
+  `approve` then needs `attempt_record` again, for the new handoff. The call returns the
+  new comparison's outcome. The attempt keeps its first recorded outcome unless the new
+  handoff regresses, and counts against the budget at most once.
   The comparison is against the review of the kept version: a review that a regression
   discarded is never the baseline for the next attempt, and a later regression restores
   the latest handoff that no earlier regression discarded.

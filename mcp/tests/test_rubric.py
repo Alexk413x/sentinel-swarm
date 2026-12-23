@@ -345,6 +345,53 @@ def test_classify_regression_when_a_two_point_fall_reaches_the_tolerance() -> No
     assert classify(before, after, {"meets_the_brief"}, t) == "regression"
 
 
+def _dimension_score(dimension: str, total: int) -> dict[str, float]:
+    criteria = next(criteria for key, _, criteria in DIMENSIONS if key == dimension)
+    low, extra = divmod(total, len(criteria))
+    return dimension_scores(
+        [
+            Rating(dimension, criterion, low + (index < extra), None, None)
+            for index, (criterion, _) in enumerate(criteria)
+        ]
+    )
+
+
+@pytest.mark.parametrize("dimension", DIMENSION_KEYS)
+@pytest.mark.parametrize(("points", "expected"), [(1, "plateau"), (2, "regression")])
+def test_classify_counts_a_fall_in_rating_points_for_every_criteria_count(
+    dimension: str, points: int, expected: str
+) -> None:
+    count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
+    t = Thresholds(floor=0)
+    wrong = [
+        total
+        for total in range(count + points, 10 * count + 1)
+        if classify(
+            _dimension_score(dimension, total),
+            _dimension_score(dimension, total - points),
+            set(),
+            t,
+        )
+        != expected
+    ]
+    assert wrong == []
+
+
+@pytest.mark.parametrize(
+    ("dimension", "needed"),
+    [("meets_the_brief", 2), ("error_handling", 3), ("testing", 4), ("security", 4)],
+)
+def test_classify_a_raised_tolerance_needs_a_larger_fall(dimension: str, needed: int) -> None:
+    count = next(len(criteria) for key, _, criteria in DIMENSIONS if key == dimension)
+    t = Thresholds(floor=0, regression_tolerance=10)
+    before = _dimension_score(dimension, 10 * count)
+
+    below = _dimension_score(dimension, 10 * count - needed + 1)
+    at = _dimension_score(dimension, 10 * count - needed)
+    assert classify(before, below, set(), t) == "plateau"
+    assert classify(before, at, set(), t) == "regression"
+
+
 def test_classify_no_regression_when_fall_is_one_below_tolerance_and_stays_at_floor() -> None:
     t = Thresholds()
     before = {"meets_the_brief": 90.0}

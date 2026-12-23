@@ -1343,13 +1343,18 @@ class ReviewMixin(LedgerHost):
             (file_row["file_id"],),
         ).fetchone()["n"]
         latest_attempt = self.conn.execute(
-            "SELECT outcome FROM attempts WHERE file_id = ? ORDER BY attempt_id DESC LIMIT 1",
+            "SELECT classified_handoff_id FROM attempts WHERE file_id = ? "
+            "ORDER BY attempt_id DESC LIMIT 1",
             (file_row["file_id"],),
         ).fetchone()
-        if lead_reviews >= 2 and latest_attempt is not None and latest_attempt["outcome"] is None:
+        if (
+            lead_reviews >= 2
+            and latest_attempt is not None
+            and latest_attempt["classified_handoff_id"] != handoff_id
+        ):
             raise LedgerError(
-                "the latest fix on this file is not classified; call attempt_record for it "
-                "before approve"
+                f"the fix in handoff {handoff_id} is not classified; call attempt_record for "
+                "it before approve"
             )
         self._require_handoff_unchanged(handoff_row, file_row)
 
@@ -1526,36 +1531,52 @@ class ReviewMixin(LedgerHost):
         require_role(c, "lead")
         file_row = self._lead_file(c, file_id)
 
-        # The new review is the file's latest. It is compared with the latest review of the
-        # kept version, so a review that a regression discarded is never the baseline.
-        after_review = self.conn.execute(
-            "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' "
-            "ORDER BY review_id DESC LIMIT 1",
-            (file_id,),
-        ).fetchone()
-        before_review = None
-        if after_review is not None:
-            before_review = self.conn.execute(
-                "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' AND review_id < ? "
-                "AND details_json IS NOT ? ORDER BY review_id DESC LIMIT 1",
-                (file_id, after_review["review_id"], _REGRESSED_REVIEW),
-            ).fetchone()
-        if after_review is None or before_review is None:
-            raise LedgerError("need two lead reviews to classify an attempt")
-        after_scores = self._scores_for(after_review["review_id"])
-        before_scores = self._scores_for(before_review["review_id"])
-
         last_attempt = self.conn.execute(
             "SELECT * FROM attempts WHERE file_id = ? ORDER BY attempt_id DESC LIMIT 1",
             (file_id,),
         ).fetchone()
         if last_attempt is None:
             raise LedgerError("no attempt is pending for this file")
-        if last_attempt["outcome"] is not None:
+        handoff = self.conn.execute(
+            "SELECT * FROM handoffs WHERE file_id = ? ORDER BY handoff_id DESC LIMIT 1",
+            (file_id,),
+        ).fetchone()
+        if handoff is None:
+            raise LedgerError("no handoff exists for this file yet")
+        handoff_id = handoff["handoff_id"]
+        returned_id = last_attempt["handoff_id"]
+        if returned_id is not None and handoff_id <= returned_id:
             raise LedgerError(
-                f"the latest attempt on file {file_id} is already classified "
-                f"({last_attempt['outcome']}); return the work again to start a new attempt"
+                f"no handoff has replaced the returned handoff {returned_id}; wait for the "
+                "Coder's fix, score it, then call attempt_record"
             )
+        after_review = latest_lead_review(self.conn, file_id, handoff_id)
+        if after_review is None:
+            raise LedgerError(
+                f"handoff {handoff_id} has no Lead score; call score_record(kind='lead'), "
+                "then attempt_record"
+            )
+        previous = last_attempt["outcome"]
+        if previous is not None and (
+            last_attempt["classified_handoff_id"] == handoff_id
+            or handoff["decided_notes"] == _REGRESSED_HANDOFF
+        ):
+            raise LedgerError(
+                f"the latest attempt on file {file_id} is already classified ({previous}); "
+                "return the work again, or score the Coder's next handoff"
+            )
+        # The new review is compared with the latest review of the kept version, so a review
+        # that a regression discarded is never the baseline.
+        before_review = self.conn.execute(
+            "SELECT * FROM reviews WHERE file_id = ? AND kind = 'lead' AND review_id < ? "
+            "AND details_json IS NOT ? ORDER BY review_id DESC LIMIT 1",
+            (file_id, after_review["review_id"], _REGRESSED_REVIEW),
+        ).fetchone()
+        if before_review is None:
+            raise LedgerError("need two lead reviews to classify an attempt")
+        after_scores = self._scores_for(after_review["review_id"])
+        before_scores = self._scores_for(before_review["review_id"])
+
         targeted = set(json.loads(last_attempt["targeted_json"] or "[]"))
 
         outcome = rubric.classify(before_scores, after_scores, targeted, self.settings.rubric)
@@ -1571,10 +1592,15 @@ class ReviewMixin(LedgerHost):
         kept_scores = before_scores if outcome == "regression" else after_scores
         kept_ratings = self._ratings_for(kept_review["review_id"])
 
+        # A replacement handoff reclassifies the same attempt, which counts against the
+        # escalation budget once.
+        recorded = outcome if previous is None or outcome == "regression" else previous
+        charged = previous is None or (previous == "improved" and recorded == "regression")
+
         with write_tx(self.conn) as conn:
             conn.execute(
-                "UPDATE attempts SET outcome = ? WHERE attempt_id = ?",
-                (outcome, last_attempt["attempt_id"]),
+                "UPDATE attempts SET outcome = ?, classified_handoff_id = ? WHERE attempt_id = ?",
+                (recorded, handoff_id, last_attempt["attempt_id"]),
             )
             if outcome == "regression":
                 # Mark what the regression discarded, so the next attempt compares with the
@@ -1584,12 +1610,11 @@ class ReviewMixin(LedgerHost):
                     (_REGRESSED_REVIEW, after_review["review_id"]),
                 )
                 conn.execute(
-                    "UPDATE handoffs SET decided_notes = ? WHERE handoff_id = "
-                    "(SELECT MAX(handoff_id) FROM handoffs WHERE file_id = ?)",
-                    (_REGRESSED_HANDOFF, file_id),
+                    "UPDATE handoffs SET decided_notes = ? WHERE handoff_id = ?",
+                    (_REGRESSED_HANDOFF, handoff_id),
                 )
             rounds, escalated, notices = self._advance_issue_rounds(
-                conn, c, file_row, open_issues, outcome, kept_scores, kept_ratings
+                conn, c, file_row, open_issues, outcome, kept_scores, kept_ratings, charged
             )
             if restore_from is not None:
                 self._restore_handoff(conn, file_row, restore_from)
@@ -1624,13 +1649,14 @@ class ReviewMixin(LedgerHost):
         outcome: str,
         kept_scores: dict[str, float],
         kept_ratings: list[Rating],
+        charged: bool,
     ) -> tuple[dict[int, int], list[dict], list[dict]]:
         escalation = self.settings.escalation
         rounds: dict[int, int] = {}
         escalated: list[dict] = []
         notices: list[dict] = []
         for issue in open_issues:
-            if outcome not in ("plateau", "regression"):
+            if not charged or outcome not in ("plateau", "regression"):
                 rounds[issue["issue_id"]] = issue["round"]
                 continue
             new_attempts = issue["attempts"] + 1

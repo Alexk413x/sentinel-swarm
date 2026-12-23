@@ -274,6 +274,78 @@ def test_module_review_refuses_a_run_of_another_target(ledger: Ledger) -> None:
         )
 
 
+def _review_module(ledger: Ledger, ctx: dict) -> dict:
+    return ledger.module_review(
+        "mgr-p1-phase-1",
+        ctx["manager"]["agent_id"],
+        ctx["module_id"],
+        "accepted",
+        "ok",
+        scores=_review_scores(),
+    )
+
+
+def test_a_phase_run_counts_for_a_module_when_it_covers_that_module_s_tests(
+    ledger: Ledger,
+) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    manager_id = ctx["manager"]["agent_id"]
+    other = ledger.module_add("mgr-p1-phase-1", manager_id, ctx["phase_id"], "module-2")
+    ledger.claim_file(
+        "mgr-p1-phase-1",
+        manager_id,
+        "pkg/low.py",
+        "other/test_low.py",
+        "coder-p1-module-2-low",
+        module_id=other["module_id"],
+    )
+    _insert_test_run(ledger, ctx["run_id"], manager_id, "phase", target="tests")
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+@pytest.mark.parametrize("target", [".", "./", "./tests", "tests/", "./tests/test_good.py"])
+def test_module_review_compares_the_run_target_as_a_path(ledger: Ledger, target: str) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", target=target)
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "tests/test_other.py",
+        "test",
+        "tests/test_good.py::test_add",
+        "tests/test_good.py/../test_other.py",
+    ],
+)
+def test_module_review_names_the_target_it_needs(ledger: Ledger, target: str) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", target=target)
+
+    with pytest.raises(LedgerError) as refused:
+        _review_module(ledger, ctx)
+
+    message = str(refused.value)
+    assert "no passing test run" in message
+    assert repr(target) in message
+    assert "target='tests/test_good.py'" in message
+
+
+def test_module_review_refuses_a_run_with_an_error(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", errors=1)
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        _review_module(ledger, ctx)
+
+
 def test_a_lead_cannot_score_the_same_handoff_twice(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     coder = _spawn_coder(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")

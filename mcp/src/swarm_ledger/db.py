@@ -31,6 +31,11 @@ ADDED_COLUMNS = (
     ("files", "no_test_reason", "TEXT"),
     ("briefs", "voided_at", "TEXT"),
     ("wakeups", "paid_by_send", "INTEGER NOT NULL DEFAULT 0"),
+    (
+        "attempts",
+        "classified_handoff_id",
+        "INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT",
+    ),
 )
 
 

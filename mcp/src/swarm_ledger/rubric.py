@@ -355,10 +355,11 @@ def classify(
         if before_score is None:
             continue
         fell = before_score - after_score
-        # The tolerance is on the dimension's mean. One rating dropped by one point moves the
-        # mean by 10 / criteria, so the fall must also be worth at least two rating points.
-        rating_points = fell * _CRITERIA_COUNT.get(dimension, 1) / 10
-        if fell >= t.regression_tolerance and rating_points >= 2 - 1e-9:
+        # Scores carry one decimal, so the fall is counted in whole rating points. The cap at
+        # four criteria keeps a two-point fall a regression on every dimension by default.
+        count = _CRITERIA_COUNT.get(dimension, 1)
+        needed = max(2.0, t.regression_tolerance * min(count, 4) / 10)
+        if round(fell * count / 10) >= needed:
             return "regression"
         if fell > 0 and after_score < t.floor:
             return "regression"

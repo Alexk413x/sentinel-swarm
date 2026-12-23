@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import sqlite3
 from collections.abc import Callable
 from typing import Literal
@@ -41,9 +42,15 @@ def _returned_message(
     return "\n".join(lines)
 
 
+def _norm_path(path: str) -> str:
+    return posixpath.normpath(path.replace("\\", "/"))
+
+
 def _target_covers(target: str, path: str) -> bool:
-    prefix = target.rstrip("/")
-    return path == prefix or path.startswith(prefix + "/")
+    if "::" in target:
+        return False
+    prefix, held = _norm_path(target), _norm_path(path)
+    return prefix == "." or held == prefix or held.startswith(prefix + "/")
 
 
 class OversightMixin(LedgerHost):
@@ -76,43 +83,41 @@ class OversightMixin(LedgerHost):
         ).fetchone()
         return row["t"] if row is not None else None
 
-    def _passing_scoped_test_after(
+    def _require_scoped_test_after(
         self, conn: sqlite3.Connection, module_id: int, phase_id: int | None, after: str | None
-    ) -> bool:
+    ) -> None:
         runs = conn.execute(
-            "SELECT t.target, t.scope FROM test_runs t "
-            "JOIN agents a ON a.agent_id = t.agent_id "
+            "SELECT t.target FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
             f"WHERE {_CLEAN_TEST_RUN} AND "
             "((t.scope = 'module' AND a.module_id = ?) OR (t.scope = 'phase' AND a.phase_id = ?)) "
             "AND (? IS NULL OR t.created_at >= ?)",
             (module_id, phase_id, after, after),
         ).fetchall()
-        for run in runs:
-            if run["target"] is None:
-                return True
-            scope_paths = self._scope_test_paths(conn, run["scope"], module_id, phase_id)
-            if all(_target_covers(run["target"], path) for path in scope_paths):
-                return True
-        return False
-
-    @staticmethod
-    def _scope_test_paths(
-        conn: sqlite3.Connection, scope: str, module_id: int, phase_id: int | None
-    ) -> list[str]:
-        clause, value = (
-            ("f.module_id = ?", module_id)
-            if scope == "module"
-            else (
-                "m.phase_id = ?",
-                phase_id,
+        paths = [
+            row["test_path"]
+            for row in conn.execute(
+                "SELECT test_path FROM files WHERE module_id = ? AND state != 'superseded' "
+                "AND test_path IS NOT NULL AND test_path != ''",
+                (module_id,),
             )
+        ]
+        if any(
+            run["target"] is None or all(_target_covers(run["target"], path) for path in paths)
+            for run in runs
+        ):
+            return
+        missing = (
+            "no passing test run of scope 'module' for this module (or 'phase' for this "
+            "phase) exists after the module's last file approval"
         )
-        rows = conn.execute(
-            "SELECT f.test_path FROM files f JOIN modules m ON m.module_id = f.module_id "
-            f"WHERE f.state != 'superseded' AND f.test_path IS NOT NULL AND {clause}",
-            (value,),
-        ).fetchall()
-        return [r["test_path"] for r in rows if r["test_path"]]
+        if not runs:
+            raise LedgerError(f"{missing}; call tests_run")
+        used = ", ".join(sorted({repr(run["target"]) for run in runs}))
+        needed = posixpath.commonpath([_norm_path(path) for path in paths]) or "."
+        raise LedgerError(
+            f"{missing} on a target that holds the module's test files. Passing runs used "
+            f"target {used}; call tests_run with target={needed!r}"
+        )
 
     def _passing_full_test_after(
         self, conn: sqlite3.Connection, run_id: int, after: str | None
@@ -156,11 +161,7 @@ class OversightMixin(LedgerHost):
         self._block_module_review_for_departures(conn, module_id)
 
         last_change = self._module_last_decision(conn, module_id)
-        if not self._passing_scoped_test_after(conn, module_id, phase_id, last_change):
-            raise LedgerError(
-                "no passing test run of scope 'module' for this module (or 'phase' for this "
-                "phase) exists after the module's last file approval; call tests_run"
-            )
+        self._require_scoped_test_after(conn, module_id, phase_id, last_change)
 
         missing = [
             f["file_id"]
