@@ -47,9 +47,10 @@ TRANSPORT_KEY = "sentinel_swarm_transport"
 _READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files"})
 # git reads a bare `git branch` argument as a branch to create unless a list-mode flag is
 # present. Only exact long names pass, since git also accepts abbreviations such as `--del`.
-# A listing runs only as words that bash and PowerShell both pass on unchanged, apart from
-# globs: an escape, expansion, comment or doubled quote would change the arguments git gets.
-_BRANCH_QUOTED = r"""(?:"[^"\\$`“”„]+"|'[^'\\‘’‚‛]+')"""
+# A listing runs only as words that bash, zsh and PowerShell all pass on as parsed: an
+# escape, expansion, comment or doubled quote would change the arguments git gets. Windows
+# PowerShell leaves a `"` inside single quotes unescaped, which splits the argument.
+_BRANCH_QUOTED = r"""(?:"[^"\\$`“”„]+"|'[^'"\\‘’‚‛]+')"""
 _BRANCH_COMMAND = re.compile(
     rf"\s*git\s+branch"
     rf"(?:[ \t]+(?:(?:--[a-z-]+=)?{_BRANCH_QUOTED}|[\w./*?=:@^~+{{}}\[\]-]+))*\s*"
@@ -83,6 +84,24 @@ _BRANCH_LIST_MODE = frozenset(
 _BRANCH_VALUE_FLAGS = frozenset(
     {"--sort", "--format", "--points-at", "--contains", "--no-contains", "--merged", "--no-merged"}
 )
+# bash, zsh and PowerShell must all give git the words that the hook parses, or a checked
+# word can reach git as `--output`. A word that starts with a quote ends at its closing quote,
+# because PowerShell splits off any text after it. Windows PowerShell also splits a
+# single-quoted argument that holds `"` or ends in a backslash. An empty value may only
+# end an `=` word, since PowerShell can drop an empty argument.
+_GIT_QUOTED = r"""(?:'[^'"‘’‚‛]*[^'"‘’‚‛\\]'|"(?:[^"\\$`“”„]|\$(?=")|\\[^"$`])+")"""
+_GIT_BARE = r"""(?:[^\s'"‘’‚‛“”„$`()\\]|\\[^\s'"\\$()])"""
+_GIT_EMPTY = r"""(?:(?<==)(?:''|"")(?!\S))"""
+_GIT_WORD = (
+    rf"(?:{_GIT_QUOTED}|{_GIT_BARE}+(?:{_GIT_QUOTED}(?:{_GIT_BARE}+{_GIT_QUOTED})*{_GIT_BARE}*)?"
+    rf"{_GIT_EMPTY}?)"
+)
+_GIT_COMMAND = re.compile(rf"\s*git(?:[ \t]+{_GIT_WORD})+\s*")
+_QUOTED_SPAN = re.compile(rf"""''|""|{_GIT_QUOTED}""")
+# PowerShell's stop-parsing token and comma arrays.
+_PWSH_REWRITTEN = re.compile(r"""(?<!\S)--%|,[-@"]""")
+# The only braces that no shell expands or reads as a script block: `@{...}` and `^{...}`.
+_REF_BRACES = re.compile(r"[@^]\{/?-?\w*(?:\.\w+)*\}")
 _GIT_RM_FLAGS = frozenset({"-q", "--quiet", "--"})
 _DELETE_COMMAND = re.compile(
     r"\s*(?:git\s+rm|rm|rmdir|rd|del|erase|remove-item|ri|unlink)(?![\w-])", re.IGNORECASE
@@ -520,10 +539,42 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
             return True
         return False
     if argv[:2] == ["git", "branch"]:
-        if _BRANCH_COMMAND.fullmatch(command) is None:
+        if _BRANCH_COMMAND.fullmatch(command) is None or _shell_rewrites(command):
             return False
         return _is_branch_listing(shlex.split(command)[2:])
-    return argv[0] == "git" and len(argv) > 1 and argv[1] in _READONLY_GIT
+    if argv[0] != "git" or len(argv) < 2 or argv[1] not in _READONLY_GIT:
+        return False
+    return _writes_no_file(command)
+
+
+def _shell_rewrites(command: str) -> bool:
+    masked = _QUOTED_SPAN.sub(
+        lambda m: '"' + re.sub(r"[*?\[{},\s\\]", "_", m[0][1:-1]) + '"', command
+    )
+    if _PWSH_REWRITTEN.search(masked):
+        return True
+    if re.search(r"[{}]", _REF_BRACES.sub("", masked)):
+        return True
+    # A glob can match a file named like an option unless literal text, not a dash, or a
+    # whole `--flag=` comes first. PowerShell splits words at commas too.
+    plain = re.sub(r"\\[*?\[]", "_", masked).replace('"', "").replace("\\", "")
+    for word in re.split(r"[\s,]+", plain):
+        glob = re.search(r"[*?\[]", word)
+        if glob is None:
+            continue
+        head = word[: glob.start()]
+        if not head or (head.startswith("-") and "=" not in head):
+            return True
+    return False
+
+
+def _writes_no_file(command: str) -> bool:
+    if _GIT_COMMAND.fullmatch(command) is None or _shell_rewrites(command):
+        return False
+    # --output is the one option of these subcommands that writes a file. PowerShell can
+    # split a flag at `.` or `:`.
+    flags = (re.split(r"[=.:]", arg, maxsplit=1)[0] for arg in shlex.split(command)[2:])
+    return not any(len(flag) > 2 and "--output".startswith(flag) for flag in flags)
 
 
 def _is_branch_listing(args: list[str]) -> bool:
@@ -581,7 +632,10 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
         allowed.append("git rm of your own claimed paths")
-        allowed.append("read-only git (status, diff, log, show, ls-files)")
+        allowed.append(
+            "read-only git (status, diff, log, show, ls-files) without --output, "
+            "with globs and braces quoted"
+        )
         allowed.append("git branch as a listing only")
     if not allowed:
         return _deny_or_override(

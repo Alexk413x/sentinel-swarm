@@ -328,6 +328,10 @@ def test_the_shell_deny_text_allows_git_branch_only_as_a_listing(ledger: Ledger)
         "git branch --format {1..2}",
         "git branch --sort @nothing --list new-branch",
         "git branch --list x,--no-list,new-branch",
+        "git branch --merged main {-..-}D fix/x",
+        "git branch --merged main ?D fix/x",
+        "git branch --merged main * fix/x",
+        """git branch --merged 'x" -D fix/x "y'""",
     ],
 )
 def test_pre_shell_denies_git_branch_commands_that_change_branches(
@@ -339,6 +343,103 @@ def test_pre_shell_denies_git_branch_commands_that_change_branches(
     result = events.handle_pre_shell(ledger, data)
     assert result is not None
     assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git diff --output=out.txt",
+        "git diff --output out.txt",
+        "git log -p --output=.git/config",
+        "git show --output=out.txt HEAD",
+        "git diff --outp=out.txt",
+        "git log --o=out.txt",
+        'git diff "--output=out.txt"',
+        'git diff --out""put=out.txt',
+        r"git diff --out\put=out.txt",
+        "git diff --outpu{t..t}=out.txt",
+        "git diff {--output=out.txt,HEAD}",
+        "git diff {{x},--output=out.txt}",
+        "git diff x$IFS--output=out.txt",
+        "git diff $'--output=out.txt'",
+        'git diff "--outpu${x}t=out.txt"',
+        "git diff (echo --output=out.txt)",
+        "git diff x,--output=out.txt",
+        "git diff x,'--output=out.txt'",
+        """git diff "x"--output=out.txt""",
+        """git diff "x"" --output=out.txt\"""",
+        r"git diff --grep=x\ --output=out.txt",
+        "git log --% --output=out.txt",
+        """git diff --outpu{"t".."t"}=out.txt""",
+        "git diff --outpu{'t'..t}=out.txt",
+        r"git diff --outpu{\t..t}=out.txt",
+        "git diff --output{=..=}out.txt",
+        "git diff --outpu{t}=out.txt",
+        "git diff --outp*",
+        "git diff --outpu?=x",
+        "git diff --outpu[t]=x",
+        "git diff -*",
+        "git diff *",
+        "git diff ?-output=x",
+        "git diff [-]-output=x",
+        r"git diff \-*",
+        "git diff '-'*",
+        "git diff x,*",
+        "git diff --output.txt",
+        "git diff --output:out.txt",
+        "git diff --outpu.txt",
+        "git diff {'--output=out.txt'}",
+        """git diff {'"--output=out.txt"'}""",
+        """git diff 'x" --output=out.txt "y'""",
+        r"git diff 'a \' 'b --output=out.txt'",
+    ],
+)
+def test_pre_shell_denies_read_only_git_that_writes_a_file(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "go", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    result = events.handle_pre_shell(ledger, data)
+    assert result is not None
+    assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git status --porcelain=v1 -b",
+        "git diff HEAD~1 -- src/mine.py",
+        "git diff main...HEAD --stat=80,40",
+        "git diff --output-indicator-new=+ --diff-filter=AM",
+        "git diff HEAD@{1} HEAD",
+        "git log --oneline -5",
+        'git log --format="%h %s (%an)"',
+        "git log --pretty=format:'%h %an'",
+        "git log --pretty=%H @{u}..HEAD",
+        """git log --since="2 weeks ago" --author='A B'""",
+        'git log --grep="fix(hooks)$"',
+        "git log -S 'foo($x)'",
+        "git log -L 1,10:src/mine.py",
+        r'git log --grep="a\.b"',
+        "git show HEAD:src/mine.py",
+        "git show HEAD^{commit}",
+        "git ls-files -o --exclude-standard '*.py'",
+        'git show --format="" HEAD',
+        "git log --format='' -1",
+        "git show 'stash@{0}'",
+        "git show HEAD^{}",
+        "git log @{-1}..HEAD",
+        "git log --since=@{2.days.ago}",
+        'git log main..HEAD -- "a b.py"',
+        "git show :/fix",
+        "git diff -- src/*.py",
+        "git log --branches=feat* --oneline",
+    ],
+)
+def test_pre_shell_allows_ordinary_read_only_git(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "gr", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    assert events.handle_pre_shell(ledger, data) is None
 
 
 @pytest.mark.parametrize(
