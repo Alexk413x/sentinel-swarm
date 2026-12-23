@@ -335,9 +335,10 @@ class ReviewMixin(LedgerHost):
 
     def _ratings_for(self, review_id: int) -> list[Rating]:
         rows = self.conn.execute(
-            "SELECT dimension, criterion, value FROM scores WHERE review_id = ?", (review_id,)
+            "SELECT dimension, criterion, value, reason FROM scores WHERE review_id = ?",
+            (review_id,),
         ).fetchall()
-        return [Rating(r["dimension"], r["criterion"], r["value"], None, None) for r in rows]
+        return [Rating(r["dimension"], r["criterion"], r["value"], r["reason"], None) for r in rows]
 
     def _scores_for(self, review_id: int) -> dict[str, float]:
         return rubric.dimension_scores(self._ratings_for(review_id))
@@ -882,9 +883,9 @@ class ReviewMixin(LedgerHost):
             review_id = cur.lastrowid
             for rating in rating_objs:
                 conn.execute(
-                    "INSERT INTO scores (review_id, dimension, criterion, value) "
-                    "VALUES (?, ?, ?, ?)",
-                    (review_id, rating.dimension, rating.criterion, rating.value),
+                    "INSERT INTO scores (review_id, dimension, criterion, value, reason) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (review_id, rating.dimension, rating.criterion, rating.value, rating.reason),
                 )
             closed_ids: list[int] = []
             if kind == "lead":
@@ -914,6 +915,10 @@ class ReviewMixin(LedgerHost):
         if handoff_row["compared_at"] is not None:
             raise LedgerError(
                 "review_compare already ran for this handoff; blind scoring is closed"
+            )
+        if latest_lead_review(self.conn, file_row["file_id"], handoff_row["created_at"]):
+            raise LedgerError(
+                "the Lead already scored this handoff; blind scoring allows one Lead score"
             )
         owner_row = self.conn.execute(
             "SELECT agent_id FROM agents WHERE name = ? AND run_id = ? "
@@ -1311,6 +1316,21 @@ class ReviewMixin(LedgerHost):
             raise LedgerError("the file has an open issue")
         self._block_approve_for_cr(self.conn, file_row["file_id"])
         self._block_approve_for_departures(self.conn, handoff_id)
+        if handoff_row["decided_notes"] == _REGRESSED_HANDOFF:
+            raise LedgerError(
+                f"handoff {handoff_id} was classified a regression, and the file was restored "
+                "to the kept version; the Coder submits the fix again"
+            )
+        latest_attempt = self.conn.execute(
+            "SELECT outcome FROM attempts WHERE file_id = ? ORDER BY attempt_id DESC LIMIT 1",
+            (file_row["file_id"],),
+        ).fetchone()
+        if latest_attempt is not None and latest_attempt["outcome"] is None:
+            raise LedgerError(
+                "the latest fix on this file is not classified; call attempt_record for it "
+                "before approve"
+            )
+        self._require_handoff_unchanged(handoff_row, file_row)
 
         with self._release_tx() as conn:
             conn.execute(
@@ -1357,6 +1377,22 @@ class ReviewMixin(LedgerHost):
                 {"name": w["to_name"], "next": self.next_step(w)} for w in woken
             ]
         return result
+
+    def _require_handoff_unchanged(self, handoff_row: sqlite3.Row, file_row: sqlite3.Row) -> None:
+        for label, version_id, rel in (
+            ("file", handoff_row["version_id"], file_row["path"]),
+            ("test file", handoff_row["test_version_id"], file_row["test_path"]),
+        ):
+            if version_id is None or not rel:
+                continue
+            stored = self.conn.execute(
+                "SELECT sha256 FROM versions WHERE version_id = ?", (version_id,)
+            ).fetchone()
+            if stored is None or stored["sha256"] != versions.sha256_of(self.repo_root / rel):
+                raise LedgerError(
+                    f"the {label} {rel} changed after handoff {handoff_row['handoff_id']}; "
+                    "the Lead returns this handoff with return_work, and the Coder submits again"
+                )
 
     def _floor_pass_dimensions(
         self, file_id: int, lead_scores: dict[str, float], ratings: list[Rating]

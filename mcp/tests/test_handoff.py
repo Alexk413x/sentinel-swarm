@@ -470,6 +470,7 @@ def _round_trip(
     round1_overrides: dict[str, int],
     round2_overrides: dict[str, int],
     targeted: list[str],
+    classify: bool = True,
 ) -> str:
     coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
     path, test_path = f"pkg/{name}.py", f"tests/test_{name}.py"
@@ -516,7 +517,8 @@ def _round_trip(
         (file_id,),
     ).fetchone()["handoff_id"]
     ledger.review_compare("lead-p1-module-1", ctx["lead"]["agent_id"], handoff2_id)
-
+    if not classify:
+        return ""
     return ledger.attempt_record("lead-p1-module-1", ctx["lead"]["agent_id"], file_id)["outcome"]
 
 
@@ -594,6 +596,51 @@ def test_attempt_record_classifies_regression_and_restores_the_version(ledger: L
     assert outcome == "regression"
     assert path.read_text(encoding="utf-8") == original_content
     assert "# revised" not in path.read_text(encoding="utf-8")
+
+
+def test_approve_refuses_a_fix_that_no_attempt_classified(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _round_trip(
+        ledger,
+        ctx,
+        "round_improved",
+        round1_overrides={"testing": 8},
+        round2_overrides={},
+        targeted=["testing"],
+        classify=False,
+    )
+    handoff_id = ledger.conn.execute(
+        "SELECT MAX(handoff_id) AS n FROM handoffs WHERE file_id = ?",
+        (file_id_for(ledger, "pkg/round_improved.py"),),
+    ).fetchone()["n"]
+
+    with pytest.raises(LedgerError, match="attempt_record"):
+        ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], handoff_id)
+
+
+def test_approve_refuses_a_handoff_that_a_regression_discarded(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    name = "round_regression"
+    assert (
+        _round_trip(
+            ledger,
+            ctx,
+            name,
+            round1_overrides={"meets_the_brief": 7},
+            round2_overrides={"testing": 9},
+            targeted=["meets_the_brief"],
+        )
+        == "regression"
+    )
+    file_id = file_id_for(ledger, f"pkg/{name}.py")
+    discarded_id = ledger.conn.execute(
+        "SELECT MAX(handoff_id) AS n FROM handoffs WHERE file_id = ?", (file_id,)
+    ).fetchone()["n"]
+
+    # The latest review passes the pass rule, and its testing score fell by 10 points from the
+    # kept review, so the file reads as a regression and the disk holds the restored version.
+    with pytest.raises(LedgerError, match="was classified a regression"):
+        ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], discarded_id)
 
 
 def test_attempt_record_refuses_an_attempt_that_is_already_classified(ledger: Ledger) -> None:
@@ -1214,6 +1261,7 @@ def test_lead_review_closes_resolved_issues_and_dedupes_open_ones(ledger: Ledger
     assert sorted(closed["closed_issues"]) == sorted(opened["issues"])
     assert closed["issues"] == []
     ledger.review_compare("lead-p1-module-1", lead, second["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead, file_id)
     assert ledger.approve("lead-p1-module-1", lead, second["handoff_id"])["state"] == "approved"
 
     text = ledger.report_build("oracle", ctx["oracle_id"])["text"]

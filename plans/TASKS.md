@@ -2,9 +2,13 @@
 
 ## In progress
 
+- Known-bug fixes, PR 1 (gates and approvals): branch `fix/known-bugs`.
 
 ## Planned
 
+- Refuse `run_finish` on a run with no phase (`ledger.py` `_require_run_settled`). Blocked: the refusal breaks six tests that finish a bare run (`test_lock`, `test_front`, `test_serve`, `test_server`, plus the `test_run_finish_refuses_a_run_with_no_phase` case). Check: those tests first finish a run with one approved phase, then the refusal test passes. Needs a helper that builds an approved phase through the MCP front.
+- Refuse an accepted module with no file and a phase hand-up with no module, unless a reason is recorded (`oversight.py` `_require_phase_modules_reviewed`). Blocked: no field exists to record the reason; needs an owner decision. Check: an empty module refuses with its legal way out, and the reason is stored.
+- Check the full-scope test run's target at `phase_review` (`oversight.py` `_passing_full_test_after`), as the module gate now does. Check: a full run with another target does not pass the phase gate.
 - Accept the main checkout's trust for a host that is a linked git worktree. A review run on Claude Code 2.1.356 saw `claude --bg` start in `<repo>/.claude/worktrees/x` with only the main checkout trusted, while `setup.is_trusted` refuses it and its trust command shows no prompt. Check: reproduce it, then a test shows a worktree host of a trusted checkout passes and a nested git repo does not.
 - Carry every owed pointer in any ledger-named call to a target the Oracle owes (`stuck`, `blocked`, `stalled`), not only `wake_unsent`. Check: a test with two debts to one target shows each such call names both.
 - Expire a recorded wake text when what it points at is settled. Check: a test shows the gate refuses a text recorded for a handoff or change request that has closed.

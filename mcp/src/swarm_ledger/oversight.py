@@ -13,6 +13,7 @@ from .review import build_summary, latest_lead_review
 
 _CLEAN_TEST_RUN = (
     "t.state = 'done' AND t.exit_code = 0 AND t.failed = 0 AND t.skipped = t.allowed_skipped "
+    "AND COALESCE(t.errors, 0) = 0 AND COALESCE(t.passed, 0) >= 1 "
     "AND (t.build_command IS NULL OR t.build_exit_code = 0)"
 )
 
@@ -77,7 +78,7 @@ class OversightMixin(LedgerHost):
             "SELECT 1 FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
             f"WHERE {_CLEAN_TEST_RUN} AND "
             "((t.scope = 'module' AND a.module_id = ?) OR (t.scope = 'phase' AND a.phase_id = ?)) "
-            "AND (? IS NULL OR t.created_at >= ?) LIMIT 1",
+            "AND t.target IS NULL AND (? IS NULL OR t.created_at >= ?) LIMIT 1",
             (module_id, phase_id, after, after),
         ).fetchone()
         return row is not None

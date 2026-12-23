@@ -201,6 +201,137 @@ def test_module_review_accepted_succeeds_with_an_agreeing_file(ledger: Ledger) -
     assert result["kind"] == "manager"
 
 
+def _insert_test_run(
+    ledger: Ledger,
+    run_id: int,
+    agent_id: str,
+    scope: str,
+    *,
+    target: str | None = None,
+    passed: int = 1,
+    errors: int = 0,
+) -> None:
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "INSERT INTO test_runs (run_id, agent_id, scope, target, command, exit_code, "
+            "passed, failed, errors, skipped, output, state) "
+            "VALUES (?, ?, ?, ?, 'x', 0, ?, 0, ?, 0, '', 'done')",
+            (run_id, agent_id, scope, target, passed, errors),
+        )
+
+
+def test_module_review_refuses_a_run_that_passed_no_test(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(ledger, ctx["run_id"], ctx["manager"]["agent_id"], "phase", passed=0)
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        ledger.module_review(
+            "mgr-p1-phase-1",
+            ctx["manager"]["agent_id"],
+            ctx["module_id"],
+            "accepted",
+            "ok",
+            scores=_review_scores(),
+        )
+
+
+def test_module_review_refuses_a_run_of_another_target(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    _insert_test_run(
+        ledger,
+        ctx["run_id"],
+        ctx["lead"]["agent_id"],
+        "module",
+        target="tests/test_other.py",
+    )
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        ledger.module_review(
+            "mgr-p1-phase-1",
+            ctx["manager"]["agent_id"],
+            ctx["module_id"],
+            "accepted",
+            "ok",
+            scores=_review_scores(),
+        )
+
+
+def test_a_lead_cannot_score_the_same_handoff_twice(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    coder = _spawn_coder(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    file_id = file_id_for(ledger, "pkg/good.py")
+    ledger.score_record(
+        coder["name"], coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    ledger.handoff_submit(coder["name"], coder["agent_id"], file_id, [], [])
+    ledger.score_record(
+        "lead-p1-module-1",
+        ctx["lead"]["agent_id"],
+        file_id,
+        all_ratings(3, reason="needs work"),
+        all_applicable(),
+        "lead",
+    )
+
+    with pytest.raises(LedgerError, match="already"):
+        ledger.score_record(
+            "lead-p1-module-1",
+            ctx["lead"]["agent_id"],
+            file_id,
+            all_ratings(10),
+            all_applicable(),
+            "lead",
+        )
+
+
+def test_a_lead_score_keeps_the_reason_it_was_given(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    coder = _spawn_coder(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    file_id = file_id_for(ledger, "pkg/good.py")
+    ledger.score_record(
+        coder["name"], coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    ledger.handoff_submit(coder["name"], coder["agent_id"], file_id, [], [])
+    recorded = ledger.score_record(
+        "lead-p1-module-1",
+        ctx["lead"]["agent_id"],
+        file_id,
+        all_ratings(7, reason="the edge case is untested"),
+        all_applicable(),
+        "lead",
+    )
+
+    stored = {r.reason for r in ledger._ratings_for(recorded["review_id"])}
+    assert stored == {"the edge case is untested"}
+
+
+def test_approve_refuses_a_file_edited_after_the_comparison(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    coder = _spawn_coder(ledger, ctx, "good", "pkg/good.py", "tests/test_good.py")
+    file_id = file_id_for(ledger, "pkg/good.py")
+    ledger.score_record(
+        coder["name"], coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    handoff = ledger.handoff_submit(coder["name"], coder["agent_id"], file_id, [], [])
+    ledger.score_record(
+        "lead-p1-module-1",
+        ctx["lead"]["agent_id"],
+        file_id,
+        all_ratings(10),
+        all_applicable(),
+        "lead",
+    )
+    ledger.review_compare("lead-p1-module-1", ctx["lead"]["agent_id"], handoff["handoff_id"])
+    (ledger.repo_root / "pkg" / "good.py").write_text(
+        "def add(a, b):\n    return a + b + 0\n", encoding="utf-8"
+    )
+
+    with pytest.raises(LedgerError, match="changed after"):
+        ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], handoff["handoff_id"])
+
+
 def test_a_released_claim_that_was_claimed_again_does_not_block_module_review(
     ledger: Ledger,
 ) -> None:

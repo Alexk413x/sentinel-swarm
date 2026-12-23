@@ -220,6 +220,7 @@ CREATE TABLE IF NOT EXISTS scores (
     dimension TEXT NOT NULL,
     criterion TEXT NOT NULL,
     value INTEGER NOT NULL CHECK (value BETWEEN 1 AND 10),
+    reason TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 

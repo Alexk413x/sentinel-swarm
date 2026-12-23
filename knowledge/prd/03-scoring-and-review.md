@@ -39,7 +39,7 @@ into architecture and code structure.
 - There is no combined score and there are no weights. Each dimension passes or fails
   on its own, and a criterion can fail on its own.
 - A rating below 9 needs a reason and a `ref` (file and line). `score_record` refuses
-  a rating below 9 that lacks either.
+  a rating below 9 that lacks either. The ledger stores each rating's reason with the score.
 
 | Rating | Meaning |
 |---|---|
@@ -97,7 +97,8 @@ into architecture and code structure.
   Manager, or the Oracle.
 - `approve` refuses while the file has an open issue. `issue_open` records a problem by
   hand. `idea_record` records an idea tried against an issue and its outcome.
-- **Blind scoring.** Until the file's Lead has recorded its own score for the file's
+- **Blind scoring.** The file's Lead records one score per handoff, and a second score
+  for the same handoff is refused. Until the file's Lead has recorded its own score for the file's
   current handoff, `issue_list` hides from that Lead the issues the Coder's self
   review opened for that file. They show once the Lead scores.
 
