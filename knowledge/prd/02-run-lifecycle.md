@@ -291,7 +291,11 @@ The ledger enforces this order:
    - `approve(handoff_id)` refuses without a comparison, when the Lead review since the
      handoff fails the pass rule, while the file has an open issue, while a change
      request on the file is not verified or declined, and while a departure on the
-     handoff is `open` or `pushed_back`. It approves the handoff, approves and releases
+     handoff is `open` or `pushed_back`. It also refuses a handoff that a regression
+     discarded, a handoff whose file or test file changed after the handoff was
+     submitted. Once the file has two Lead reviews and a fix attempt, it also refuses a
+     handoff that `attempt_record` has not classified. It approves the handoff, approves
+     and releases
      the file, marks pushed-back departures of the file `reworked`, releases the Coder
      and stops its session, and approves the module when no file of it is pending.
      A file that fails the pass rule still approves as a **floor pass** when every
@@ -313,7 +317,9 @@ The ledger enforces this order:
      deferral of kind `file`, which records the open issue strings and issue ids it
      found. The Manager decides that deferral. It uses no fix attempt.
 5. After a return, the Coder hands off again. The Lead scores again with `targeted`,
-   compares, and calls `attempt_record(file_id)`. See "Scoring and review" in [03-scoring-and-review.md](03-scoring-and-review.md).
+   compares, and calls `attempt_record(file_id)`. It refuses until a handoff has replaced
+   the returned one and the file's latest handoff has a Lead score. See "Scoring and
+   review" in [03-scoring-and-review.md](03-scoring-and-review.md).
 
 ## Module review
 
@@ -322,7 +328,15 @@ Manager of the module's phase.
 
 - `accepted` refuses unless every file of the module is settled (see "Files and
   claims"); a passing test run of scope `module` for the module, or of scope
-  `phase` in the phase, exists after the module's last file decision; `disagreement_notes`
+  `phase` in the phase, exists after the module's last file decision. For either scope,
+  the run's target must not leave out a test path of this module. The default target and a
+  folder or file that holds them all count. Targets compare as paths, so `.`, `./tests`
+  and the Go pattern `./tests/...` hold what `tests` holds. The ledger refuses a target
+  only when it is sure: an existing folder or another file that does not hold the test
+  file, or a `::` selector on a file. It accepts a form it cannot resolve, such as a name
+  filter, a glob, a regex, or an import path. When passing runs used refused targets, the
+  refusal names the target it needs, which for Go tests is a package pattern. The run must
+  pass at least one test with no errors; `disagreement_notes`
   holds a non-empty note, keyed by `file_id`, for each approved file whose self and
   Lead scores disagreed; and `scores` rates completeness, integration, and open items
   from 1 to 10, with a reason below 9.

@@ -25,7 +25,7 @@ from helpers import (
 
 from swarm_ledger import graph as graph_module
 from swarm_ledger import sessions
-from swarm_ledger.db import write_tx
+from swarm_ledger.db import connect, write_tx
 from swarm_ledger.identity import LedgerError
 from swarm_ledger.ledger import Ledger
 
@@ -470,6 +470,7 @@ def _round_trip(
     round1_overrides: dict[str, int],
     round2_overrides: dict[str, int],
     targeted: list[str],
+    classify: bool = True,
 ) -> str:
     coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
     path, test_path = f"pkg/{name}.py", f"tests/test_{name}.py"
@@ -516,7 +517,8 @@ def _round_trip(
         (file_id,),
     ).fetchone()["handoff_id"]
     ledger.review_compare("lead-p1-module-1", ctx["lead"]["agent_id"], handoff2_id)
-
+    if not classify:
+        return ""
     return ledger.attempt_record("lead-p1-module-1", ctx["lead"]["agent_id"], file_id)["outcome"]
 
 
@@ -596,6 +598,118 @@ def test_attempt_record_classifies_regression_and_restores_the_version(ledger: L
     assert "# revised" not in path.read_text(encoding="utf-8")
 
 
+def test_approve_refuses_a_fix_that_no_attempt_classified(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    _round_trip(
+        ledger,
+        ctx,
+        "round_improved",
+        round1_overrides={"testing": 8},
+        round2_overrides={},
+        targeted=["testing"],
+        classify=False,
+    )
+    handoff_id = ledger.conn.execute(
+        "SELECT MAX(handoff_id) AS n FROM handoffs WHERE file_id = ?",
+        (file_id_for(ledger, "pkg/round_improved.py"),),
+    ).fetchone()["n"]
+
+    with pytest.raises(LedgerError, match="attempt_record"):
+        ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], handoff_id)
+
+
+def test_a_review_of_the_returned_handoff_does_not_count_at_the_same_timestamp(
+    ledger: Ledger,
+) -> None:
+    ctx = bootstrap_module(ledger)
+    lead = ctx["lead"]["agent_id"]
+    name = "round_improved"
+    coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
+    coder = spawn_coder(ledger, ctx, coder_name, f"pkg/{name}.py", f"tests/test_{name}.py")
+    file_id = file_id_for(ledger, f"pkg/{name}.py")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    first = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+    ledger.score_record("lead-p1-module-1", lead, file_id, all_ratings(3), all_applicable(), "lead")
+    ledger.review_compare("lead-p1-module-1", lead, first["handoff_id"])
+    ledger.return_work("lead-p1-module-1", lead, first["handoff_id"], ["retry"], ["testing"])
+
+    touch_module(ledger.repo_root, name, "revised")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    ledger.brief_read(coder["agent_id"], coder_name)
+    second = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+
+    # A fixed clock: the returned handoff, its Lead review and the new handoff share one
+    # timestamp, so only the handoff id tells them apart.
+    stamp = "2026-01-01T00:00:00.000Z"
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE handoffs SET created_at = ?", (stamp,))
+        conn.execute("UPDATE reviews SET created_at = ?", (stamp,))
+
+    scored = ledger.score_record(
+        "lead-p1-module-1", lead, file_id, all_ratings(10), all_applicable(), "lead"
+    )
+    assert scored["ok"] is True
+    ledger.review_compare("lead-p1-module-1", lead, second["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead, file_id)
+    assert ledger.approve("lead-p1-module-1", lead, second["handoff_id"])["state"] == "approved"
+
+
+def test_approve_accepts_a_fix_returned_without_a_score(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead = ctx["lead"]["agent_id"]
+    name = "round_improved"
+    coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
+    coder = spawn_coder(ledger, ctx, coder_name, f"pkg/{name}.py", f"tests/test_{name}.py")
+    file_id = file_id_for(ledger, f"pkg/{name}.py")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    first = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+    ledger.return_work("lead-p1-module-1", lead, first["handoff_id"], ["retry"], ["testing"])
+
+    touch_module(ledger.repo_root, name, "revised")
+    ledger.score_record(
+        coder_name, coder["agent_id"], file_id, all_ratings(10), all_applicable(), "self"
+    )
+    ledger.brief_read(coder["agent_id"], coder_name)
+    second = ledger.handoff_submit(coder_name, coder["agent_id"], file_id, [], [])
+    ledger.score_record(
+        "lead-p1-module-1", lead, file_id, all_ratings(10), all_applicable(), "lead"
+    )
+    ledger.review_compare("lead-p1-module-1", lead, second["handoff_id"])
+
+    assert ledger.approve("lead-p1-module-1", lead, second["handoff_id"])["state"] == "approved"
+
+
+def test_approve_refuses_a_handoff_that_a_regression_discarded(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    name = "round_regression"
+    assert (
+        _round_trip(
+            ledger,
+            ctx,
+            name,
+            round1_overrides={"meets_the_brief": 7},
+            round2_overrides={"testing": 9},
+            targeted=["meets_the_brief"],
+        )
+        == "regression"
+    )
+    file_id = file_id_for(ledger, f"pkg/{name}.py")
+    discarded_id = ledger.conn.execute(
+        "SELECT MAX(handoff_id) AS n FROM handoffs WHERE file_id = ?", (file_id,)
+    ).fetchone()["n"]
+
+    # The latest review passes the pass rule, and its testing score fell by 10 points from the
+    # kept review, so the file reads as a regression and the disk holds the restored version.
+    with pytest.raises(LedgerError, match="was classified a regression"):
+        ledger.approve("lead-p1-module-1", ctx["lead"]["agent_id"], discarded_id)
+
+
 def test_attempt_record_refuses_an_attempt_that_is_already_classified(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     name = "round_plateau"
@@ -666,6 +780,212 @@ def test_attempt_record_compares_with_the_kept_version_after_a_regression(
     result = ledger.attempt_record("lead-p1-module-1", lead_id, file_id)
     assert result["outcome"] == "regression"
     assert path.read_text(encoding="utf-8") == original
+
+
+_WORSE_BUT_PASSING = {"meets_the_brief": 9}
+
+
+class _FixLoop:
+    def __init__(self, ledger: Ledger, name: str) -> None:
+        self.ledger = ledger
+        self.ctx = bootstrap_module(ledger)
+        self.lead = self.ctx["lead"]["agent_id"]
+        self.name = name
+        self.coder_name = f"coder-p1-module-1-{name.replace('_', '-')}"
+        coder = spawn_coder(
+            ledger, self.ctx, self.coder_name, f"pkg/{name}.py", f"tests/test_{name}.py"
+        )
+        self.coder = coder["agent_id"]
+        self.file_id = file_id_for(ledger, f"pkg/{name}.py")
+        self.revision = 0
+
+    def submit(self) -> int:
+        self.revision += 1
+        if self.revision > 1:
+            touch_module(self.ledger.repo_root, self.name, f"revision {self.revision}")
+            self.ledger.brief_read(self.coder, self.coder_name)
+        self.ledger.score_record(
+            self.coder_name,
+            self.coder,
+            self.file_id,
+            all_ratings(10),
+            all_applicable(),
+            "self",
+        )
+        return self.ledger.handoff_submit(self.coder_name, self.coder, self.file_id, [], [])[
+            "handoff_id"
+        ]
+
+    def score(self, handoff_id: int, overrides: dict[str, int] | None = None) -> None:
+        self.ledger.score_record(
+            "lead-p1-module-1",
+            self.lead,
+            self.file_id,
+            all_ratings(overrides=overrides),
+            all_applicable(),
+            "lead",
+        )
+        self.ledger.review_compare("lead-p1-module-1", self.lead, handoff_id)
+
+    def give_back(self, handoff_id: int) -> None:
+        self.ledger.return_work("lead-p1-module-1", self.lead, handoff_id, ["retry"], ["testing"])
+
+    def classify(self) -> str:
+        return self.ledger.attempt_record("lead-p1-module-1", self.lead, self.file_id)["outcome"]
+
+    def approve(self, handoff_id: int) -> str:
+        return self.ledger.approve("lead-p1-module-1", self.lead, handoff_id)["state"]
+
+
+def _returned_then_fixed(ledger: Ledger) -> tuple[_FixLoop, int]:
+    loop = _FixLoop(ledger, "round_improved")
+    first = loop.submit()
+    loop.score(first, {"testing": 5})
+    loop.give_back(first)
+    second = loop.submit()
+    loop.score(second)
+    return loop, second
+
+
+def test_attempt_record_waits_for_the_lead_score_of_the_current_handoff(ledger: Ledger) -> None:
+    loop, second = _returned_then_fixed(ledger)
+    loop.give_back(second)
+    third = loop.submit()
+
+    with pytest.raises(LedgerError, match="score_record"):
+        loop.classify()
+    loop.score(third, _WORSE_BUT_PASSING)
+    with pytest.raises(LedgerError, match="attempt_record"):
+        loop.approve(third)
+    assert loop.classify() == "regression"
+    with pytest.raises(LedgerError, match="was classified a regression"):
+        loop.approve(third)
+
+
+def test_attempt_record_refuses_before_the_returned_handoff_is_replaced(ledger: Ledger) -> None:
+    loop, second = _returned_then_fixed(ledger)
+    loop.give_back(second)
+
+    with pytest.raises(LedgerError, match="no handoff has replaced"):
+        loop.classify()
+
+
+def test_approve_needs_the_classification_of_a_replacement_handoff(ledger: Ledger) -> None:
+    loop, _ = _returned_then_fixed(ledger)
+    assert loop.classify() == "improved"
+    third = loop.submit()
+    loop.score(third, _WORSE_BUT_PASSING)
+
+    with pytest.raises(LedgerError, match="attempt_record"):
+        loop.approve(third)
+    assert loop.classify() == "regression"
+    with pytest.raises(LedgerError, match="already classified"):
+        loop.classify()
+    with pytest.raises(LedgerError, match="was classified a regression"):
+        loop.approve(third)
+    rows = ledger.conn.execute("SELECT outcome FROM attempts").fetchall()
+    assert [row["outcome"] for row in rows] == ["regression"]
+
+
+def test_the_fix_submitted_after_a_regression_can_be_classified_and_approved(
+    ledger: Ledger,
+) -> None:
+    loop, second = _returned_then_fixed(ledger)
+    loop.give_back(second)
+    third = loop.submit()
+    loop.score(third, _WORSE_BUT_PASSING)
+    assert loop.classify() == "regression"
+
+    fourth = loop.submit()
+    loop.score(fourth)
+    with pytest.raises(LedgerError, match="attempt_record"):
+        loop.approve(fourth)
+    assert loop.classify() == "plateau"
+    assert loop.approve(fourth) == "approved"
+
+
+def test_a_replacement_handoff_does_not_use_a_second_attempt(ledger: Ledger) -> None:
+    loop = _FixLoop(ledger, "round_plateau")
+    first = loop.submit()
+    loop.score(first, {"testing": 8})
+    loop.give_back(first)
+    ledger.issue_open("lead-p1-module-1", loop.lead, loop.file_id, "Stray", "found by the Lead")
+    second = loop.submit()
+    loop.score(second, {"testing": 8})
+    assert loop.classify() == "plateau"
+    third = loop.submit()
+    loop.score(third, {"testing": 8})
+    assert loop.classify() == "plateau"
+
+    issue = ledger.conn.execute("SELECT attempts, round FROM issues").fetchone()
+    assert (issue["attempts"], issue["round"]) == (1, 1)
+
+
+def test_an_outcome_with_no_classified_handoff_is_classified_again(ledger: Ledger) -> None:
+    loop, second = _returned_then_fixed(ledger)
+    loop.classify()
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE attempts SET classified_handoff_id = NULL")
+
+    with pytest.raises(LedgerError, match="attempt_record"):
+        loop.approve(second)
+    loop.classify()
+    assert loop.approve(second) == "approved"
+
+
+def test_a_second_regression_does_not_restore_a_replaced_discarded_handoff(
+    ledger: Ledger,
+) -> None:
+    loop = _FixLoop(ledger, "round_improved")
+    source = ledger_path_for(ledger, loop.name)
+    first = loop.submit()
+    loop.score(first, {"testing": 5})
+    kept = source.read_text(encoding="utf-8")
+    loop.give_back(first)
+    second = loop.submit()
+    loop.score(second, {"meets_the_brief": 8, "testing": 5})
+    assert loop.classify() == "regression"
+    third = loop.submit()
+    loop.score(third, {"meets_the_brief": 7, "testing": 5})
+
+    assert loop.classify() == "regression"
+    assert source.read_text(encoding="utf-8") == kept
+
+
+@pytest.mark.parametrize("replaced_before_upgrade", [False, True])
+def test_a_regression_recorded_before_the_review_named_its_handoff_stays_discarded(
+    ledger: Ledger, replaced_before_upgrade: bool
+) -> None:
+    loop = _FixLoop(ledger, "round_improved")
+    source = ledger_path_for(ledger, loop.name)
+    first = loop.submit()
+    loop.score(first, {"testing": 5})
+    kept = source.read_text(encoding="utf-8")
+    loop.give_back(first)
+    second = loop.submit()
+    loop.score(second, {"meets_the_brief": 8, "testing": 5})
+    assert loop.classify() == "regression"
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE reviews SET handoff_id = NULL")
+        conn.execute("UPDATE attempts SET classified_handoff_id = NULL")
+
+    third = loop.submit()
+    if replaced_before_upgrade:
+        with write_tx(ledger.conn) as conn:
+            conn.execute(
+                "UPDATE handoffs SET state = 'superseded', decided_notes = ? WHERE handoff_id = ?",
+                (f"Superseded by handoff {third}.", second),
+            )
+        ledger.conn.execute("PRAGMA user_version = 0")
+        connect(ledger.db_path).close()
+        linked = ledger.conn.execute(
+            "SELECT handoff_id FROM reviews WHERE kind = 'lead' ORDER BY review_id"
+        ).fetchall()
+        assert [row["handoff_id"] for row in linked] == [None, second]
+    loop.score(third, {"meets_the_brief": 7, "testing": 5})
+
+    assert loop.classify() == "regression"
+    assert source.read_text(encoding="utf-8") == kept
 
 
 def ledger_path_for(ledger: Ledger, name: str) -> Path:
@@ -1214,6 +1534,7 @@ def test_lead_review_closes_resolved_issues_and_dedupes_open_ones(ledger: Ledger
     assert sorted(closed["closed_issues"]) == sorted(opened["issues"])
     assert closed["issues"] == []
     ledger.review_compare("lead-p1-module-1", lead, second["handoff_id"])
+    ledger.attempt_record("lead-p1-module-1", lead, file_id)
     assert ledger.approve("lead-p1-module-1", lead, second["handoff_id"])["state"] == "approved"
 
     text = ledger.report_build("oracle", ctx["oracle_id"])["text"]

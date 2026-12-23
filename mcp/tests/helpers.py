@@ -217,7 +217,7 @@ def insert_passing_test_run(
         conn.execute(
             "INSERT INTO test_runs (run_id, agent_id, scope, target, command, exit_code, "
             "passed, failed, skipped, output, build_command, build_exit_code, build_output) "
-            "VALUES (?, ?, ?, 'x', 'x', 0, 1, 0, 0, '', ?, ?, ?)",
+            "VALUES (?, ?, ?, NULL, 'x', 0, 1, 0, 0, '', ?, ?, ?)",
             (run_id, agent_id, scope, build_command, build_exit_code, build_output),
         )
 

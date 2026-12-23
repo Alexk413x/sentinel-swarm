@@ -39,7 +39,7 @@ into architecture and code structure.
 - There is no combined score and there are no weights. Each dimension passes or fails
   on its own, and a criterion can fail on its own.
 - A rating below 9 needs a reason and a `ref` (file and line). `score_record` refuses
-  a rating below 9 that lacks either.
+  a rating below 9 that lacks either. The ledger stores each rating's reason with the score.
 
 | Rating | Meaning |
 |---|---|
@@ -97,7 +97,8 @@ into architecture and code structure.
   Manager, or the Oracle.
 - `approve` refuses while the file has an open issue. `issue_open` records a problem by
   hand. `idea_record` records an idea tried against an issue and its outcome.
-- **Blind scoring.** Until the file's Lead has recorded its own score for the file's
+- **Blind scoring.** The file's Lead records one score per handoff, and a second score
+  for the same handoff is refused. Until the file's Lead has recorded its own score for the file's
   current handoff, `issue_list` hides from that Lead the issues the Coder's self
   review opened for that file. They show once the Lead scores.
 
@@ -106,15 +107,24 @@ into architecture and code structure.
 - A score below the target is something to research and improve. The loop stops when
   new scores stop getting better.
 - After each fix, `attempt_record(file_id)` compares the last two Lead reviews:
-  - **Regression:** a dimension fell by `regression_tolerance` or more, or fell by any
-    amount and ended below the floor. The ledger restores the file and test file from
+  - **Regression:** a dimension fell by `regression_tolerance` or more and its ratings fell
+    by at least two points in total (one rating dropped by one point is not a regression),
+    or it fell by any amount and ended below the floor. At the default of 5, two points is
+    enough on a dimension of up to four criteria; architecture (five) and security (six)
+    need three. The ledger restores the file and test file from
     the previous handoff's saved versions. `attempt_record` does not record the failed
     idea; a role records it with `idea_record` so nobody tries it again.
   - **Improved:** no regression, and a targeted dimension rose by `plateau` or more. The
     attempt does not count against the budget.
   - **Plateau:** anything else.
-- `attempt_record` classifies the file's latest attempt once; it refuses an attempt that
-  already has an outcome, so a repeated call never adds an attempt or restores twice.
+- `attempt_record` classifies the file's latest attempt for the file's latest handoff.
+  It refuses until that handoff replaces the returned one and has a Lead score. It refuses
+  a second call for the same handoff, so a repeated call never adds an attempt or restores
+  twice.
+- A Coder can replace a classified handoff without a return, as after a regression.
+  `approve` then needs `attempt_record` again, for the new handoff. The call returns the
+  new comparison's outcome. The attempt keeps its first recorded outcome unless the new
+  handoff regresses, and counts against the budget at most once.
   The comparison is against the review of the kept version: a review that a regression
   discarded is never the baseline for the next attempt, and a later regression restores
   the latest handoff that no earlier regression discarded.
