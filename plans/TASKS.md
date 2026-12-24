@@ -5,6 +5,7 @@
 
 ## Planned
 
+- Release the fixes merged in #68 and #71, which have no release tag. Check: the new version's tag and release are verified live.
 - Make the module gate refuse `go test .` or `./pkg` for tests in subfolders, which do not recurse (`oversight.py` `_target_covers`). Check: a Go test file in a subfolder is not covered by either target.
 - Stop `manager.md` offering a test selector as a module run target; the gate refuses a `::` selector on a file. Check: the role text names only targets the gate accepts.
 - Accept a runner name filter that is also a root folder name (`oversight.py` `_target_covers`). Today `cart` is refused when a `cart/` folder exists. Check: the gate accepts it, or the refusal is kept and documented as intended.
