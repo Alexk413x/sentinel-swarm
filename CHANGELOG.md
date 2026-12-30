@@ -2,6 +2,32 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.12.2] — 2026-12-30 — ask for a swarm in plain words
+
+### Upgrading
+
+- Setup runs again by itself after this update, at the next session, launch, or resume.
+- An existing ledger gains its new columns when it opens. Nothing needs to be run.
+
+### Changed
+
+- The model can load the `run` and `resume` skills, so asking for a swarm run starts it through
+  the launcher. You can still type `/sentinel-swarm:run`.
+
+### Fixed
+
+- Module and phase gates count only a run that passed a test, with no errors, on a target
+  that covers the scope's test files.
+- `approve` refuses a handoff whose file changed after it was submitted, a handoff a
+  regression discarded, and a fix whose attempt has no outcome.
+- A Lead scores a handoff once, and each rating keeps its reason.
+- A one-point rating fall is no longer a regression.
+- `run_status` hides a Coder's self-review issues from its Lead until the Lead scores.
+- An abandoned exploration no longer counts toward a regression.
+- A claim whose dependencies would form a cycle is refused.
+- A Coder's `git branch` runs only as a listing, and `git diff`, `log` and `show` refuse
+  `--output`.
+
 ## [0.12.1] — 2026-12-22 — show the model that answered
 
 ### Upgrading
