@@ -1,12 +1,14 @@
 ---
 name: run
-description: How to start a sentinel-swarm run that takes a PRD to built, tested, reviewed code. Use for "run the swarm", "start sentinel-swarm on this PRD", "build this PRD with the swarm", or "take this PRD to done".
-disable-model-invocation: true
+description: How to start a sentinel-swarm run that takes a PRD to built, tested, reviewed code. Use for "run the swarm", "start sentinel-swarm on this PRD", "build this PRD with the swarm", or "take this PRD to done". Starts paid background sessions, so use it only when the user asks for a swarm run.
 ---
 
 # run
 
 Starts a full sentinel-swarm run: a PRD in, built and reviewed code out.
+
+Start the run with the launcher below. Never start a `swarm-<role>` agent with the Agent
+tool: the host repo denies it, and the deny rules stay.
 
 ## Before you start
 

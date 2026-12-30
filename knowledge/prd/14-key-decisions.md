@@ -1,4 +1,5 @@
 
+- 2026-12-30: The model can load the `run` and `resume` skills, so a user can ask for a swarm in plain words instead of typing the command.
 - 2026-12-19: Local roles are to read web pages with `WebFetch`, proven by tests in stage 1.
 - 2026-12-19: Local role web search supports both keyless Exa and an Exa account's API key, including a free account's.
 - 2026-12-19: Local roles search the web through Exa's hosted MCP server, keyless by default and with the user's `EXA_API_KEY` when set.

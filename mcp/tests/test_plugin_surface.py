@@ -434,9 +434,9 @@ def test_skill_file_exists_with_name_and_description(repo_root: Path, name: str)
 
 
 @pytest.mark.parametrize("name", SKILLS)
-def test_only_the_skills_that_start_sessions_are_user_invoked(repo_root: Path, name: str):
+def test_the_model_can_load_every_skill(repo_root: Path, name: str):
     fields, _ = _split(repo_root / "skills" / name / "SKILL.md")
-    assert fields.get("disable-model-invocation", False) is (name in ("run", "resume"))
+    assert "disable-model-invocation" not in fields
 
 
 @pytest.mark.parametrize("name", SKILLS)

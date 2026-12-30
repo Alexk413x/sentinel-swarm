@@ -212,9 +212,8 @@ shown. Compare a new measurement with the same measure under similar load.
 ## The skill-trigger evals
 
 `evals/` holds a `claude plugin eval` suite that checks skill triggering only. The
-`status`, `setup`, and `swarm-protocol` skills each have a prompt that must load them
-and one that must not. `run` and `resume` carry `disable-model-invocation: true`, and
-their cases pass only when the model never calls them. A phase-breakdown prompt must
+`run`, `resume`, `status`, `setup`, and `swarm-protocol` skills each have a prompt that
+must load them and one that must not. A phase-breakdown prompt must
 load no sentinel-swarm skill but `swarm-protocol`. Every case grants only `Read`,
 `Glob`, `Grep`, and `Skill`, so it needs no shell sandbox, which native Windows lacks.
 The plugin declares no MCP server, so the suite needs no mocks.

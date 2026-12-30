@@ -313,15 +313,14 @@ or the `/sentinel-swarm:run` skill.
 | Skill | Purpose |
 |---|---|
 | `swarm-protocol` | Shared vocabulary, names, tool order, and rubric keys; loads when the swarm is mentioned |
-| `run` | Starts a run with the launcher. User-invoked only |
+| `run` | Starts a run with the launcher, when the user asks for a swarm run |
 | `status` | Reads `ledger.db` read-only and prints the run's state |
-| `resume` | Continues a paused, stopped, or crashed run. User-invoked only |
+| `resume` | Continues a paused, stopped, or crashed run, when the user asks |
 | `setup` | Prepares a host repo |
 
-`run` and `resume` set `disable-model-invocation: true`, because each starts paid
-background sessions. A user starts them with `/sentinel-swarm:run` and
-`/sentinel-swarm:resume`; the model never starts them from a casual request, and their
-descriptions stay out of every session's context.
+The model can load every skill. `run` and `resume` start paid background sessions, so
+their descriptions limit them to a user's request for a swarm run, and a user can also
+type `/sentinel-swarm:run` or `/sentinel-swarm:resume`.
 
 The mod registers `/swarm-pause [reason]`, `/swarm-stop [reason]`, and `/swarm-resume` in
 every session of the repo, swarm sessions included, where no role's shell gate applies to

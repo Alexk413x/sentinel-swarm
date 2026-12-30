@@ -1,6 +1,6 @@
 ---
-description: The model never invokes the resume skill, which is user-invoked only.
-tags: [trigger, negative, user-only]
+description: The resume skill loads when the user asks to continue a swarm run.
+tags: [trigger, positive]
 max_turns: 5
 timeout_seconds: 180
 allowed_tools: [Read, Glob, Grep, Skill]
