@@ -78,7 +78,7 @@ Closing sessions by hand does not stop a run: the watchdog starts them again. Pa
 stop it first.
 
 The run and resume skills only run when you ask for them. The swarm works in your current
-working tree and commits nothing.
+working tree. The ledger commits each approved phase's own paths.
 
 ## Roles
 

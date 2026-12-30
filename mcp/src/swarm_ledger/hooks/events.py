@@ -44,7 +44,70 @@ _WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 SYNC_POST_TOOLS = ("SendMessage", "PushNotification", "Monitor", *_WRITE_TOOLS)
 FIRED_AT_KEY = "sentinel_swarm_fired_at"
 TRANSPORT_KEY = "sentinel_swarm_transport"
-_READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files", "branch"})
+_READONLY_GIT = frozenset({"status", "diff", "log", "show", "ls-files"})
+# git reads a bare `git branch` argument as a branch to create unless a list-mode flag is
+# present. Only exact long names pass, since git also accepts abbreviations such as `--del`.
+# A listing runs only as words that bash, zsh and PowerShell all pass on as parsed: an
+# escape, expansion, comment or doubled quote would change the arguments git gets. Windows
+# PowerShell leaves a `"` inside single quotes unescaped, which splits the argument.
+_BRANCH_QUOTED = r"""(?:"[^"\\$`“”„]+"|'[^'"\\‘’‚‛]+')"""
+_BRANCH_COMMAND = re.compile(
+    rf"\s*git\s+branch"
+    rf"(?:[ \t]+(?:(?:--[a-z-]+=)?{_BRANCH_QUOTED}|[\w./*?=:@^~+{{}}\[\]-]+))*\s*"
+)
+_BRANCH_SHORT_FLAGS = re.compile(r"-[arvli]+")
+_BRANCH_FLAGS = frozenset(
+    {
+        "--all",
+        "--remotes",
+        "--verbose",
+        "--list",
+        "--show-current",
+        "--ignore-case",
+        "--omit-empty",
+        "--quiet",
+        "--color",
+        "--no-color",
+        "--column",
+        "--no-column",
+        "--abbrev",
+        "--no-abbrev",
+        "--no-sort",
+        "--no-format",
+    }
+)
+_BRANCH_ATTACHED_FLAGS = frozenset({"--color", "--column", "--abbrev"})
+_BRANCH_LIST_MODE = frozenset(
+    {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+)
+# git takes the next argument as the value of these, even one that starts with a dash.
+_BRANCH_VALUE_FLAGS = frozenset(
+    {"--sort", "--format", "--points-at", "--contains", "--no-contains", "--merged", "--no-merged"}
+)
+# bash, zsh and PowerShell must all give git the words that the hook parses, or a checked
+# word can reach git as `--output`. A word that starts with a quote ends at its closing quote,
+# because PowerShell splits off any text after it. Windows PowerShell also splits a
+# single-quoted argument that holds `"` or ends in a backslash. An empty value may only
+# end an `=` word, since PowerShell can drop an empty argument.
+_GIT_QUOTED = r"""(?:'[^'"‘’‚‛]*[^'"‘’‚‛\\]'|"(?:[^"\\$`“”„]|\$(?=")|\\[^"$`])+")"""
+_GIT_BARE = r"""(?:[^\s'"‘’‚‛“”„$`()\\]|\\[^\s'"\\$()])"""
+_GIT_EMPTY = r"""(?:(?<==)(?:''|"")(?!\S))"""
+_GIT_WORD = (
+    rf"(?:{_GIT_QUOTED}|{_GIT_BARE}+(?:{_GIT_QUOTED}(?:{_GIT_BARE}+{_GIT_QUOTED})*{_GIT_BARE}*)?"
+    rf"{_GIT_EMPTY}?)"
+)
+_GIT_COMMAND = re.compile(rf"\s*git(?:[ \t]+{_GIT_WORD})+\s*")
+_QUOTED_SPAN = re.compile(rf"""''|""|{_GIT_QUOTED}""")
+# PowerShell's stop-parsing token and comma arrays.
+_PWSH_REWRITTEN = re.compile(r"""(?<!\S)--%|,[-@"]""")
+# The only braces that no shell expands or reads as a script block: `@{...}` and `^{...}`.
+# PowerShell passes on the inner text as its own word, so a dash may start only a number.
+_REF_BRACES = re.compile(r"[@^]\{(?:-\d+|/?\w*(?:\.\w+)*)\}")
+# These never take the next word as a value, so a `--` after one still ends the options.
+_NO_VALUE_FLAGS = frozenset(
+    {"--cached", "--staged", "--stat", "--numstat", "--shortstat", "--name-only"}
+    | {"--name-status", "--oneline", "--patch", "-p"}
+)
 _GIT_RM_FLAGS = frozenset({"-q", "--quiet", "--"})
 _DELETE_COMMAND = re.compile(
     r"\s*(?:git\s+rm|rm|rmdir|rd|del|erase|remove-item|ri|unlink)(?![\w-])", re.IGNORECASE
@@ -481,7 +544,82 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
                 ledger.mark_stale(caller["agent_id"], str(p))
             return True
         return False
-    return argv[0] == "git" and len(argv) > 1 and argv[1] in _READONLY_GIT
+    if argv[:2] == ["git", "branch"]:
+        if _BRANCH_COMMAND.fullmatch(command) is None or _shell_rewrites(command, "branch"):
+            return False
+        return _is_branch_listing(shlex.split(command)[2:])
+    if argv[0] != "git" or len(argv) < 2 or argv[1] not in _READONLY_GIT:
+        return False
+    return _writes_no_file(command)
+
+
+def _shell_rewrites(command: str, subcommand: str) -> bool:
+    masked = _QUOTED_SPAN.sub(
+        lambda m: '"' + re.sub(r"[*?\[{},\s\\]", "_", m[0][1:-1]) + '"', command
+    )
+    if _PWSH_REWRITTEN.search(masked):
+        return True
+    if re.search(r"[{}]", _REF_BRACES.sub("", masked)):
+        return True
+    # `status` and `ls-files` have no `--output`, so a glob can add no write to them.
+    if subcommand in ("status", "ls-files"):
+        return False
+    # A glob can match a file named like an option, unless the options have ended, or literal
+    # text that is not a dash, or a whole `--flag=`, comes first. PowerShell splits at commas.
+    plain = re.sub(r"\\[*?\[]", "_", masked).replace('"', "").replace("\\", "")
+    words = plain.split()
+    for before, word in zip(words, words[1:]):
+        if word == "--" and subcommand != "branch":
+            if not before.startswith("-") or "=" in before or before in _NO_VALUE_FLAGS:
+                return False
+        for part in word.split(","):
+            glob = re.search(r"[*?\[]", part)
+            if glob is None:
+                continue
+            head = part[: glob.start()]
+            if not head or (head.startswith("-") and "=" not in head):
+                return True
+    return False
+
+
+def _writes_no_file(command: str) -> bool:
+    if _GIT_COMMAND.fullmatch(command) is None:
+        return False
+    argv = shlex.split(command)
+    if _shell_rewrites(command, argv[1]):
+        return False
+    # --output is the one option of these subcommands that writes a file. PowerShell can
+    # split a flag at `.` or `:`.
+    flags = (re.split(r"[=.:]", arg, maxsplit=1)[0] for arg in argv[2:])
+    return not any(len(flag) > 2 and "--output".startswith(flag) for flag in flags)
+
+
+def _is_branch_listing(args: list[str]) -> bool:
+    listing = named = False
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--":
+            named = next(rest, None) is not None or named
+            break
+        if not arg.startswith("-"):
+            named = True
+            continue
+        flag, attached, _ = arg.partition("=")
+        if _BRANCH_SHORT_FLAGS.fullmatch(arg):
+            listing = listing or "l" in arg
+            continue
+        if flag in _BRANCH_VALUE_FLAGS:
+            if not attached:
+                value = next(rest, "")
+                # --sort and --format leave list mode off, so a value that the shell expands
+                # into several words, or drops, can create a branch. PowerShell may drop `--`.
+                unstable = flag in ("--sort", "--format") and any(c in value for c in "*?[{@")
+                if unstable or value == "--":
+                    return False
+        elif arg not in _BRANCH_FLAGS and not (attached and flag in _BRANCH_ATTACHED_FLAGS):
+            return False
+        listing = listing or flag in _BRANCH_LIST_MODE
+    return listing or not named
 
 
 def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
@@ -511,7 +649,14 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
         allowed.append("git rm of your own claimed paths")
-        allowed.append("read-only git (status, diff, log, show, ls-files, branch)")
+        allowed.append("read-only git (status, diff, log, show, ls-files) without --output")
+        allowed.append("git branch as a listing only")
+        allowed.append(
+            "for git, single-quote every glob and any argument with a space, `$`, braces or "
+            "parentheses (`@{...}` and `^{...}` need no quotes); start no argument with a quote "
+            "unless the quote closes at its end; use no backslash before a space or quote, and "
+            'no `"` inside quotes (write %x22 in a log format, %22 in a branch format)'
+        )
     if not allowed:
         return _deny_or_override(
             "this role's shell runs only the named host commands in the settings' commands "

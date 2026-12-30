@@ -1,7 +1,6 @@
 ---
 name: resume
-description: Continues an unfinished sentinel-swarm run from its ledger records, after a pause or a crash. Use for "resume the swarm run", "continue the last run", "pick the swarm back up", or "a swarm session died".
-disable-model-invocation: true
+description: Continues an unfinished sentinel-swarm run from its ledger records, after a pause or a crash. Use for "resume the swarm run", "continue the last run", "pick the swarm back up", or "a swarm session died". Starts paid background sessions, so use it only when the user asks to continue a swarm run.
 ---
 
 # resume

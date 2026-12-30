@@ -140,13 +140,15 @@ def scan(
             spin = _spinning(conn, agent, settings)
             if spin is not None:
                 parent = names.get(agent["parent_agent_id"]) or "its parent"
+                parent_row = by_id.get(agent["parent_agent_id"])
+                parent_role = parent_row["role"] if parent_row is not None else ""
+                step = _SPIN_STEP.get(parent_role, _SPIN_STEP_ANY)
                 findings.append(
                     _finding(
                         agent,
                         "spinning",
                         spin,
-                        f"Ask {parent} to review the work: return_work with new direction, "
-                        "or issue_escalate.",
+                        f"Ask {parent} to review the work: {step}",
                     )
                 )
         elif agent["role"] == "driver" and agent_id not in user_waits:
@@ -1249,6 +1251,13 @@ def _driver_unsent(conn: sqlite3.Connection, agent: dict, now: datetime) -> list
 def _failed(row: sqlite3.Row) -> bool:
     exit_code = row["exit_code"]
     return exit_code != 0 or (row["failed"] or 0) > 0
+
+
+_SPIN_STEP = {
+    "lead": "return_work with new direction.",
+    "manager": "issue_escalate.",
+}
+_SPIN_STEP_ANY = "give new direction."
 
 
 def _spinning(conn: sqlite3.Connection, agent: dict, settings: WatchdogSettings) -> str | None:

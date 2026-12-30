@@ -1,12 +1,14 @@
 ---
 name: run
-description: How to start a sentinel-swarm run that takes a PRD to built, tested, reviewed code. Use for "run the swarm", "start sentinel-swarm on this PRD", "build this PRD with the swarm", or "take this PRD to done".
-disable-model-invocation: true
+description: How to start a sentinel-swarm run that takes a PRD to built, tested, reviewed code. Use for "run the swarm", "start sentinel-swarm on this PRD", "build this PRD with the swarm", or "take this PRD to done". Starts paid background sessions, so use it only when the user asks for a swarm run.
 ---
 
 # run
 
 Starts a full sentinel-swarm run: a PRD in, built and reviewed code out.
+
+Start the run with the launcher below. Never start a `swarm-<role>` agent with the Agent
+tool: the host repo denies it, and the deny rules stay.
 
 ## Before you start
 
@@ -22,7 +24,8 @@ Starts a full sentinel-swarm run: a PRD in, built and reviewed code out.
    uses it, so a missing or wrong value blocks every handoff.
 5. The host repo has a code graph at `knowledge/code_graph.db`.
 6. The working tree is on the branch the run should build on, and it is up to date
-   with `main`. The whole swarm works in one working tree and commits nothing.
+   with `main`. The whole swarm works in one working tree. The ledger commits each approved
+   phase's own paths, and no role commits or pushes by hand.
 
 ## Start the run
 

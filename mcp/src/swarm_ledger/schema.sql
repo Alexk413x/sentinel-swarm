@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS reviews (
     reviewer_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
     subject_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
     kind TEXT NOT NULL,
+    -- The handoff a Lead review scored; NULL for a self review and for reviews made before this column.
+    handoff_id INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT,
     outcome TEXT,
     notes TEXT,
     applicable_json TEXT,
@@ -221,6 +223,7 @@ CREATE TABLE IF NOT EXISTS scores (
     dimension TEXT NOT NULL,
     criterion TEXT NOT NULL,
     value INTEGER NOT NULL CHECK (value BETWEEN 1 AND 10),
+    reason TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
@@ -394,6 +397,9 @@ CREATE TABLE IF NOT EXISTS attempts (
     issue_ids_json TEXT,
     targeted_json TEXT,
     outcome TEXT,
+    -- The handoff attempt_record last compared, which approve() requires to be the one it
+    -- approves. The outcome can come from an earlier handoff of the same attempt.
+    classified_handoff_id INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT,
     round INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

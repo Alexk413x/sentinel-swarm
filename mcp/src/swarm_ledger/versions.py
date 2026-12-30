@@ -4,6 +4,10 @@ import hashlib
 from pathlib import Path
 
 
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes() if path.exists() else b"").hexdigest()
+
+
 def save_version(records_dir: Path, file_id: int, agent_id: str | None, path: Path) -> dict:
     if not path.exists():
         return {

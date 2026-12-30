@@ -19,8 +19,9 @@ The shared vocabulary, names, tool order, and rubric keys for a sentinel-swarm r
 ## Sessions
 
 Every role runs as its own Claude Code session, with its own row in agent view. No
-role starts a subagent: no role has the `Agent` tool, and the `pre_agent` hook denies
-an `Agent` call from any swarm session.
+role starts a subagent except the Driver, which has the `Agent` tool. The `pre_agent` hook
+allows the Driver only cartographer's `map-driver` and `map-reviewer`, and denies an `Agent`
+call from every other swarm session.
 
 - Each role's model, tools, and MCP servers live in its project agent file,
   `.claude/agents/swarm-<role>.md` in the host repo. `setup` writes the files from the

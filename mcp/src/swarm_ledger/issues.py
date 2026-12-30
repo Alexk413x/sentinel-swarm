@@ -43,11 +43,11 @@ class IssuesMixin(LedgerHost):
 
     def _lead_scored_current_handoff(self, file_id: int) -> bool:
         handoff = self.conn.execute(
-            "SELECT created_at FROM handoffs WHERE file_id = ? ORDER BY handoff_id DESC LIMIT 1",
+            "SELECT handoff_id FROM handoffs WHERE file_id = ? ORDER BY handoff_id DESC LIMIT 1",
             (file_id,),
         ).fetchone()
-        since = handoff["created_at"] if handoff is not None else None
-        return latest_lead_review(self.conn, file_id, since) is not None
+        handoff_id = handoff["handoff_id"] if handoff is not None else None
+        return latest_lead_review(self.conn, file_id, handoff_id) is not None
 
     def _opened_by_self_review(self, row: dict) -> bool:
         if row["dimension"] is None or row["criterion"] is None:

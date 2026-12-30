@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import posixpath
 import sqlite3
 from collections.abc import Callable
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from . import graph, notify, rubric, settle
@@ -13,6 +16,7 @@ from .review import build_summary, latest_lead_review
 
 _CLEAN_TEST_RUN = (
     "t.state = 'done' AND t.exit_code = 0 AND t.failed = 0 AND t.skipped = t.allowed_skipped "
+    "AND COALESCE(t.errors, 0) = 0 AND COALESCE(t.passed, 0) >= 1 "
     "AND (t.build_command IS NULL OR t.build_exit_code = 0)"
 )
 
@@ -38,6 +42,45 @@ def _returned_message(
             where = f"file {file_id} ({row['path']})" if row is not None else f"file {file_id}"
             lines.append(f"- {where}: {note}")
     return "\n".join(lines)
+
+
+def _norm_path(path: str) -> str:
+    return posixpath.normpath(path.replace("\\", "/"))
+
+
+_PATTERN_CHARS = frozenset("*?[](){}|^$+")
+
+
+# Refuses only a target that surely leaves the test file out. Runners also take filters,
+# regexes and import paths, which the ledger cannot resolve, so those are accepted.
+def _target_covers(repo_root: Path, target: str, path: str) -> bool:
+    name, selector, _ = target.partition("::")
+    if _PATTERN_CHARS.intersection(name):
+        return True
+    if name.endswith("..."):
+        name = name[:-3]
+    held, prefix = _norm_path(path), _norm_path(name)
+    root = _norm_path(str(repo_root))
+    if prefix == root or prefix.startswith(root + "/"):
+        prefix = posixpath.relpath(prefix, root)
+    suffix = PurePosixPath(held).suffix
+    names_a_path = os.path.exists(repo_root / prefix) or (
+        suffix != "" and PurePosixPath(prefix).suffix == suffix
+    )
+    holds = prefix == "." or f"/{held}/".startswith(f"/{prefix}/") or held.endswith(f"/{prefix}")
+    # A `::` selector on a file runs only part of it.
+    return not names_a_path or (holds and not selector)
+
+
+def _needed_target(paths: list[str]) -> str:
+    held = [_norm_path(path) for path in paths]
+    if not all(path.endswith("_test.go") for path in held):
+        return posixpath.commonpath(held) or "."
+    # `go test` takes package folders, not files, and needs `...` to span several.
+    folders = {posixpath.dirname(path) or "." for path in held}
+    common = posixpath.commonpath(list(folders))
+    folder = f"./{common}" if common not in ("", ".") else "."
+    return folder if len(folders) == 1 else f"{folder}/..."
 
 
 class OversightMixin(LedgerHost):
@@ -70,17 +113,42 @@ class OversightMixin(LedgerHost):
         ).fetchone()
         return row["t"] if row is not None else None
 
-    def _passing_scoped_test_after(
+    def _require_scoped_test_after(
         self, conn: sqlite3.Connection, module_id: int, phase_id: int | None, after: str | None
-    ) -> bool:
-        row = conn.execute(
-            "SELECT 1 FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
+    ) -> None:
+        runs = conn.execute(
+            "SELECT t.target FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
             f"WHERE {_CLEAN_TEST_RUN} AND "
             "((t.scope = 'module' AND a.module_id = ?) OR (t.scope = 'phase' AND a.phase_id = ?)) "
-            "AND (? IS NULL OR t.created_at >= ?) LIMIT 1",
+            "AND (? IS NULL OR t.created_at >= ?)",
             (module_id, phase_id, after, after),
-        ).fetchone()
-        return row is not None
+        ).fetchall()
+        paths = [
+            row["test_path"]
+            for row in conn.execute(
+                "SELECT test_path FROM files WHERE module_id = ? AND state != 'superseded' "
+                "AND test_path IS NOT NULL AND test_path != ''",
+                (module_id,),
+            )
+        ]
+        if any(
+            run["target"] is None
+            or all(_target_covers(self.repo_root, run["target"], path) for path in paths)
+            for run in runs
+        ):
+            return
+        missing = (
+            "no passing test run of scope 'module' for this module (or 'phase' for this "
+            "phase) exists after the module's last file approval"
+        )
+        if not runs:
+            raise LedgerError(f"{missing}; call tests_run")
+        used = ", ".join(sorted({repr(run["target"]) for run in runs}))
+        needed = _needed_target(paths)
+        raise LedgerError(
+            f"{missing} on a target that holds the module's test files. Passing runs used "
+            f"target {used}; call tests_run with target={needed!r}"
+        )
 
     def _passing_full_test_after(
         self, conn: sqlite3.Connection, run_id: int, after: str | None
@@ -102,7 +170,7 @@ class OversightMixin(LedgerHost):
         ).fetchone()
         if handoff is None or handoff["self_review_id"] is None:
             return []
-        lead_review = latest_lead_review(conn, file_id, handoff["created_at"])
+        lead_review = latest_lead_review(conn, file_id, handoff["handoff_id"])
         if lead_review is None:
             return []
         self_scores = self._scores_for(handoff["self_review_id"])
@@ -124,11 +192,7 @@ class OversightMixin(LedgerHost):
         self._block_module_review_for_departures(conn, module_id)
 
         last_change = self._module_last_decision(conn, module_id)
-        if not self._passing_scoped_test_after(conn, module_id, phase_id, last_change):
-            raise LedgerError(
-                "no passing test run of scope 'module' for this module (or 'phase' for this "
-                "phase) exists after the module's last file approval; call tests_run"
-            )
+        self._require_scoped_test_after(conn, module_id, phase_id, last_change)
 
         missing = [
             f["file_id"]
