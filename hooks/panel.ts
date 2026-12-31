@@ -682,7 +682,7 @@ export const HELP_SECTIONS: readonly { title: string; lines: readonly string[] }
     title: 'Answering',
     lines: [
       "The Oracle's question: type in its field under Waiting on you and press Enter. Example: use main.",
-      'Press its title to put "Read Directive #7 " in the chat box. On the Agent row, Read → puts the same text and Fix → puts "Read Directive #7 and solve the issue there". None of them sends it: press Esc, add what you want, then send.',
+      'Press its title to collapse or open its description, and Copy takes the text. On the Agent row, Read → puts "Read Directive #7 " in the chat box and Fix → puts "Read Directive #7 and solve the issue there". None of them sends it: press Esc, add what you want, then send.',
       'A permission request: press Allow or Deny before the time shown. After that time, answer it in agent view (claude agents).',
     ],
   },

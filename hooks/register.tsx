@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult } from 'claude-code'
+import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult, UiCopyArgs } from 'claude-code'
 
 import {
   ASK_COLOR,
@@ -153,6 +153,7 @@ const chosenRepo = atom({ plugin: 'sentinel-swarm', key: 'panelRepo' } as const,
 const opened = atom({ plugin: 'sentinel-swarm', key: 'panelOpen' } as const, {} as Record<string, boolean>, { shape: 'open-1' })
 const openTask = atom({ plugin: 'sentinel-swarm', key: 'panelOpenTask' } as const, '', { shape: 'open-task-1' })
 const openAgent = atom({ plugin: 'sentinel-swarm', key: 'panelOpenAgent' } as const, '', { shape: 'open-agent-1' })
+const foldedCards = atom({ plugin: 'sentinel-swarm', key: 'panelFolded' } as const, {} as Record<string, boolean>, { shape: 'folded-1' })
 const openDirective = atom({ plugin: 'sentinel-swarm', key: 'panelOpenDirective' } as const, '', { shape: 'open-directive-1' })
 const openBrief = atom({ plugin: 'sentinel-swarm', key: 'panelOpenBrief' } as const, '', { shape: 'open-brief-1' })
 const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '', { shape: 'notice-1' })
@@ -166,6 +167,7 @@ const swarmRow = atom(
 const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, 0, { shape: 'beat-2' })
 const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
 const TASKS_KEY = 'tasks:'
+const DIRECTIVES_SHOWN = 5
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
   { id: 'messages', label: 'Messages' },
@@ -458,6 +460,7 @@ export const register: Register = on => {
     const asksOf = (name: string, index: number) => (asks[index] ?? []).filter(item => item.agent === name)
     const shownTask = await read($, openTask)
     const shownAgent = await read($, openAgent)
+    const folded = await read($, foldedCards)
     const shownDirective = await read($, openDirective)
     const failure = await read($, notice)
     const drafts = await read($, answers)
@@ -640,7 +643,7 @@ export const register: Register = on => {
         void act($, 'The chat box was not filled', () => fillChat($, item.directiveId ?? 0, ask))
       const heading = (
         <Text bold color={WAIT_COLOR}>
-          {WAIT_GLYPH} {item.title}
+          {folded[item.key] ? '▸' : '▾'} {WAIT_GLYPH} {item.title}
         </Text>
       )
       return (
@@ -653,20 +656,16 @@ export const register: Register = on => {
           paddingX={1}
         >
           <Box key={`head:${item.key}`} flexDirection="row" justifyContent="space-between" gap={1}>
-            {item.directiveId !== null ? (
-              <Button key={`ask:${item.key}`} plain onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
-                {heading}
-              </Button>
-            ) : (
-              heading
-            )}
+            <Button key={`fold:${item.key}`} plain onPress={() => void act($, 'The card did not fold', () => update($, foldedCards, held => ({ ...held, [item.key]: !held[item.key] })))}>
+              {heading}
+            </Button>
             {item.at !== null && !Number.isNaN(Date.parse(item.at)) && (
               <Text key={`at:${item.key}`} dimColor>
                 {new Date(item.at).toLocaleTimeString()}
               </Text>
             )}
           </Box>
-          {item.lines.map((text, i) =>
+          {!folded[item.key] && item.lines.map((text, i) =>
             answerable ? (
               <Button key={`ask:${item.key}:${i}`} plain onPress={focusAnswer}>
                 <Text>{text === '' ? ' ' : text}</Text>
@@ -675,15 +674,20 @@ export const register: Register = on => {
               <Text key={String(i)}>{text === '' ? ' ' : text}</Text>
             ),
           )}
-          {where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
+          {!folded[item.key] && where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
           {item.directiveId !== null && (
-            <Box key={`prefill:${item.key}`} flexDirection="row" gap={1} marginTop={1}>
-              <Text dimColor>Agent:</Text>
-              <Button key={`read:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
-                Read →
-              </Button>
-              <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
-                Fix →
+            <Box key={`prefill:${item.key}`} flexDirection="row" justifyContent="space-between" gap={1} marginTop={1}>
+              <Box flexDirection="row" gap={1}>
+                <Text dimColor>Agent:</Text>
+                <Button key={`read:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
+                  Read →
+                </Button>
+                <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
+                  Fix →
+                </Button>
+              </Box>
+              <Button key={`copy:${item.key}`} onPress={press => void act($, 'The directive was not copied', () => copyText($, item.directiveId ?? 0, copyable(item), press.surface))}>
+                Copy
               </Button>
             </Box>
           )}
@@ -700,16 +704,23 @@ export const register: Register = on => {
           )}
           {item.directiveId !== null && Input !== undefined && (
             <Box key={`field:${item.key}`} flexDirection="column" marginTop={1}>
-              <Input
-                key={answerKey}
-                autoFocus
-                placeholder={`Reply to Directive ${item.directiveId}...`}
-                rows={(answer?.draft ?? '').length > 40 || (answer?.draft ?? '').includes('\n') ? 3 : 1}
-                submitLabel="send"
-                value={answer?.draft ?? ''}
-                onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
-                onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
-              />
+              <Box key={`row:${item.key}`} flexDirection="row" backgroundColor="userMessageBackground">
+                <Box flexShrink={0}>
+                  <Text dimColor>: </Text>
+                </Box>
+                <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+                  <Input
+                    key={answerKey}
+                    autoFocus
+                    placeholder={`Reply to Directive ${item.directiveId}...`}
+                    rows={(answer?.draft ?? '').length > 40 || (answer?.draft ?? '').includes('\n') ? 3 : 1}
+                    submitLabel="send"
+                    value={answer?.draft ?? ''}
+                    onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
+                    onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
+                  />
+                </Box>
+              </Box>
             </Box>
           )}
           {answer?.note && (
@@ -864,7 +875,7 @@ export const register: Register = on => {
       const groupShown = open[groupKey] ?? false
       const cards = groupShown ? todoCards(view) : []
       return (
-        <Box key={groupKey} flexDirection="column">
+        <Box key={`tasks-block:${view.run.run_id}`} flexDirection="column" marginTop={1} marginBottom={1}>
           <Button
             key={groupKey}
             plain
@@ -947,17 +958,15 @@ export const register: Register = on => {
               <Text bold dimColor>
                 Your directives
               </Text>
-              {[...(view.directives ?? [])].reverse().map(directive => {
+              {[...(view.directives ?? [])].reverse().slice(0, DIRECTIVES_SHOWN).map(directive => {
                 const id = `${run.run_id}:${directive.directive_id}`
-                const full = shownDirective === id
                 return (
                   <Box key={`directive:${id}`} flexDirection="column">
-                    <Button key={`directive-open:${id}`} plain onPress={() => void act($, 'The directive did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
-                      <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap={full ? 'wrap' : 'truncate-end'}>
-                        {full ? '▾' : '▸'} {directiveLine(directive, now)}
+                    <Button key={`directive-open:${id}`} plain onPress={() => void act($, 'The messages did not open', async () => { await update($, panelTab, () => 'messages'); await refresh($, true) })}>
+                      <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap="truncate-end">
+                        ▸ {directiveLine(directive, now).replace(/\s+/g, ' ')}
                       </Text>
                     </Button>
-                    {full && <Text>{directive.body}</Text>}
                   </Box>
                 )
               })}
@@ -1041,7 +1050,7 @@ export const register: Register = on => {
                 {group.marks.map(item => (
                   <Box key={`help:${group.id}:${item.symbol}`} flexDirection="row">
                     <Box width={5} flexShrink={0}>
-                      <Text color={item.color}>{item.symbol}</Text>
+                      <Text color={item.color}>{item.symbol === '●○' ? (Math.floor(step / 2) % 2 === 1 ? '○' : '●') : item.symbol === TEST_FRAMES.join('') ? TEST_FRAMES[step % TEST_FRAMES.length] : item.symbol}</Text>
                     </Box>
                     <Box flexGrow={1} flexShrink={1}>
                       <Text dimColor>{item.meaning}</Text>
@@ -1078,19 +1087,6 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {header}
-          <Box key="legend" flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
-            <Box flexDirection="row" flexWrap="wrap">
-              <Text dimColor>agents </Text>
-              <Box key="legend:busy"><Text>{Math.floor(step / 2) % 2 === 1 ? '○' : '●'}</Text></Box>
-              <Text dimColor> busy ○ idle </Text>
-              <Box key="legend:testing"><Text>{TEST_FRAMES[step % TEST_FRAMES.length]}</Text></Box>
-              <Text dimColor> testing ⏸ parked ✕ gone · ended <Text color={WAIT_COLOR}>{WAIT_GLYPH}</Text> waiting on you ✉ unread ↯ wake-up owed</Text>
-            </Box>
-            <Text dimColor>
-              work ○ waiting <Text color={TASK_MARK.active?.[1]}>●</Text> in progress <Text color={TASK_MARK.done?.[1]}>✓</Text> done <Text color={TASK_MARK.problem?.[1]}>!</Text> incomplete
-            </Text>
-            <Text dimColor>dimmed: ended or not started</Text>
-          </Box>
           {failure !== '' && <Text color="error">{failure}</Text>}
           {settings === null || settings.repo !== repo ? (
             <Text dimColor>Press Settings to read {repo}/.claude/sentinel-swarm.local.md.</Text>
@@ -1492,7 +1488,7 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
 
 async function beatIfWorking($: EngineInterface): Promise<void> {
   const { snapshot } = await read($, fetched)
-  const moving = (await read($, panelTab)) === 'settings' || (snapshot !== null && liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent)))
+  const moving = (await read($, panelTab)) === 'help' || (snapshot !== null && liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent)))
   if (!moving) return
   if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => (value + 1) % 4)
 }
@@ -1793,6 +1789,17 @@ async function replyTo($: EngineInterface, key: string, directiveId: number, tex
     $.ui.toast(`Your answer to directive ${directiveId} was not sent: ${errorText(err)}`)
   }
   await refresh($)
+}
+
+function copyable(item: Attention): string {
+  const at = item.at === null || Number.isNaN(Date.parse(item.at)) ? '' : ` · ${new Date(item.at).toLocaleTimeString()}`
+  return [`${item.title}${at}`, ...item.lines].join('\n')
+}
+
+async function copyText($: EngineInterface, directiveId: number, text: string, surface: UiCopyArgs['surface']): Promise<void> {
+  const result = await $.ui.copy({ text, surface })
+  if (!result.isCopied) throw new Error('no clipboard took the text')
+  $.ui.toast(`Directive #${directiveId} is copied.`)
 }
 
 async function fillChat($: EngineInterface, directiveId: number, ask: string): Promise<void> {
