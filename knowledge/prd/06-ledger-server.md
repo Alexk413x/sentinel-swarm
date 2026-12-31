@@ -380,9 +380,10 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
 - A run counts as clean when its state is `done`, its exit code is 0, nothing failed,
   at least one test passed, nothing errored, and every skip matched `allowed_skips`
   (`allowed_skipped` = `skipped`), and, when the row carries a `build_command`, its build
-  exited 0. The counts come from the runner's last summary line
-  (pytest, vitest, jest), so a logged line such as "1 failed attempt" cannot fail a green
-  run; output with no recognised summary line is scanned as a whole, and `go test` is
+  exited 0. The counts are the sums of the runner's summary lines
+  (pytest, vitest, jest), because one command can run several suites. A logged line such as
+  "1 failed attempt" is not a summary line and cannot fail a green run, but a whole summary
+  line that a test prints does count. Output with no recognised summary line is scanned as a whole, and `go test` is
   counted by its `ok`, `FAIL`, and `--- SKIP` lines. The after-run checklist applies the
   same rule to the last full run. `handoff_submit`, `cr_complete`, `module_review`, and
   `phase_review` read clean runs only.

@@ -4,6 +4,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 from swarm_ledger.testing import SUMMARY_CHARS, _parse_counts, run_tests, summarize_output
 
 _PYTHON = f'"{sys.executable}"' if " " in sys.executable else sys.executable
@@ -214,3 +216,46 @@ def test_the_runners_summary_line_is_the_verdict_for_jest_and_vitest() -> None:
 def test_output_with_no_recognised_summary_line_is_still_scanned() -> None:
     counts = _parse_counts("collected\nran 3 passed checks and 1 failed one\n")
     assert (counts.passed, counts.failed) == (3, 1)
+
+
+def test_every_suite_summary_line_counts() -> None:
+    output = (
+        "============ 2 failed, 10 passed, 1 skipped in 1.00s ============\n"
+        "============ 131 passed, 1 error in 2.00s ============\n"
+    )
+    counts = _parse_counts(output)
+    assert (counts.passed, counts.failed, counts.skipped, counts.errors) == (141, 2, 1, 1)
+
+
+def test_a_skip_in_an_earlier_suite_fails_a_run_that_exits_0(tmp_path: Path) -> None:
+    suites = tmp_path / "suites.py"
+    suites.write_text(
+        "print('===== 10 passed, 1 skipped in 1.00s =====')\n"
+        "print('===== 131 passed in 2.00s =====')\n"
+    )
+    result = run_tests(f'"{sys.executable}" "{suites}" {{target}}', "x", tmp_path)
+
+    assert (result.passed, result.skipped, result.ok, result.reason) == (141, 1, False, "1 skipped")
+
+
+@pytest.mark.parametrize("extra", ["2 rerun", "1 reruns", "3 subtests passed"])
+def test_a_summary_line_with_plugin_counts_is_still_a_summary_line(extra: str) -> None:
+    output = (
+        f"===== 10 passed, 1 skipped, {extra} in 1.00s =====\n===== 131 passed in 2.00s =====\n"
+    )
+    counts = _parse_counts(output)
+    assert (counts.passed, counts.skipped) == (141, 1)
+
+
+@pytest.mark.parametrize(
+    ("summary", "reason"),
+    [("1 failed, 2 passed", "1 failed"), ("2 passed, 1 error", "1 errors")],
+)
+def test_the_refusal_names_the_count_when_the_exit_code_is_0(
+    tmp_path: Path, summary: str, reason: str
+) -> None:
+    suite = tmp_path / "suite.py"
+    suite.write_text(f"print('===== {summary} in 1.00s =====')\n")
+    result = run_tests(f'"{sys.executable}" "{suite}" {{target}}', "x", tmp_path)
+
+    assert (result.ok, result.reason) == (False, reason)
