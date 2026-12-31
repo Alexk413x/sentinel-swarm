@@ -24,12 +24,14 @@
 
 ## Done
 
+- 2026-12-30: The Tasks group has blank lines around it, the run box lists five directives at one line each, and the answer row is shaded and starts with one `:`. Evidence: the mod tests failed before the change and pass with it; a scratch terminal session showed that the engine adds its own `:` after a label. Not tried in a live terminal.
+- 2026-12-30: The Help tab's busy and testing symbols move, and Settings has no legend. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
+- 2026-12-30: A waiting card's title collapses its description, and Copy copies the directive text. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: The module review leaves out the deleted test of a file settled as `incomplete`, which no single-file run can hold. Evidence: the new test in `mcp/tests/test_oversight.py` failed before the change and passes with it; a test that exists, or that belongs to an approved file, stays required. Not seen in a live run.
 - 2026-12-30: Release 0.14.0. Evidence: local gates pass on the release commit; the release workflow result and the `release` branch are checked after the push.
 - 2026-12-30: The watchdog files a finding again when the Oracle read it and it still stands after `stuck_minutes`. Evidence: the watchdog tests failed before the change and pass with it. Not seen in a live run.
 - 2026-12-30: An agent row has no hover pop-up; its open card starts with the model and effort. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: A Messages tab lists the run's agent messages and directives, each opening to its full text. Evidence: the panel and mod tests failed before the change and pass with it. Not tried in a live terminal.
-- 2026-12-30: The Settings tab starts with the legend, with moving busy and testing symbols. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: The panel lists directives newest first, and a press opens one to its full text. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: A waiting card has an Agent row with Read and Fix buttons, and the answer field has no label and one row until the text is long. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: Managers, Leads and Coders test only their own files; only the Oracle runs the full suite. Evidence: the new refusal tests failed before the change and pass with it; local gates pass. Not seen in a live run.

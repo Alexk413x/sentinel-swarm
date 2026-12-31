@@ -1198,8 +1198,8 @@ describe('directive order and detail', () => {
   })
   const long = `${'Do the parser first. '.repeat(6)}Then stop.`
 
-  test('lists the newest directive first and opens one to its full text', async ($, on) => {
-    const view = runView({ directives: [sent(7, long), sent(8, 'Second.')] })
+  test('lists the five newest directives, one line each, and a press opens the Messages tab', async ($, on) => {
+    const view = runView({ directives: [1, 2, 3, 4, 5, 6].map(id => sent(id, long)).concat(sent(7, 'Two\nlines.')) })
     const snapshot: PanelSnapshot = { repo: CWD, generated_at: '', runs: [view] }
     const clock = mock.clock(on, { now: 1_000 })
     on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -1210,16 +1210,14 @@ describe('directive order and detail', () => {
 
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as never)
     const order = (await ui.findAll({ type: 'Button' })).map(found => found.text).filter(text => /^▸ #/.test(text))
-    expect(order.map(text => text.slice(2, 4))).toEqual(['#8', '#7'])
+    expect(order.map(text => text.slice(2, 4))).toEqual(['#7', '#6', '#5', '#4', '#3'])
+    expect(order.some(text => text.includes('\n'))).toBe(false)
     expect(await ui.find({ type: 'Text', text: /Then stop\./ })).toBeUndefined()
-
+    expect((await ui.find({ key: 'tasks-block:3' }))?.props.marginTop).toBe(1)
+    expect((await ui.find({ key: 'tasks-block:3' }))?.props.marginBottom).toBe(1)
     await ui.press({ key: 'directive-open:3:7' })
     await clock.settle()
-    expect((await ui.find({ key: 'directive:3:7' }))?.text).toContain('Then stop.')
-
-    await ui.press({ key: 'directive-open:3:7' })
-    await clock.settle()
-    expect(await ui.find({ type: 'Text', text: /Then stop\./ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /Messages \(|No messages yet|Reading the messages/ })).toBeDefined()
     await ui.unmount()
   })
 
@@ -1658,14 +1656,34 @@ describe('the panel draws what waits on you', () => {
     return { filled, sent }
   }
 
-  test('a press on the directive heading puts it in the chat box and sends nothing', async ($, on) => {
+  test('a press on the card header collapses and restores the description, and fills nothing', async ($, on) => {
     const chat = chatBox(on)
-    const { ui, clock, toasts } = await askedPanel($, on)
-    await ui.press({ key: 'ask:question:3:7' })
+    const { ui, clock } = await askedPanel($, on)
+    await ui.press({ key: 'fold:question:3:7' })
     await clock.settle()
-    expect(chat.filled).toEqual(['append:Read Directive #7 '])
-    expect(chat.sent).toEqual([])
-    expect(toasts).toEqual(['Directive #7 is in the chat box. Press Esc to type there.'])
+    expect(await ui.find({ key: 'ask:question:3:7:0' })).toBeUndefined()
+    expect(await ui.find({ key: 'read:question:3:7' })).toBeDefined()
+    expect(await ui.find({ key: 'answer:question:3:7' })).toBeDefined()
+    await ui.press({ key: 'fold:question:3:7' })
+    await clock.settle()
+    expect(await ui.find({ key: 'ask:question:3:7:0' })).toBeDefined()
+    expect(chat.filled).toEqual([])
+    await ui.unmount()
+  })
+
+  test('the copy button at the right of the actions row copies the description', async ($, on) => {
+    const copied: string[] = []
+    on('ui.copy', (_$, e) => {
+      copied.push(e.text)
+      return { value: { isCopied: true } } as never
+    })
+    const { ui, clock, toasts } = await askedPanel($, on)
+    expect((await ui.find({ key: 'prefill:question:3:7' }))?.props.justifyContent).toBe('space-between')
+    await ui.press({ key: 'copy:question:3:7' })
+    await clock.settle()
+    expect(copied.length).toBe(1)
+    expect(copied[0]).toContain('Which branch?')
+    expect(toasts).toEqual(['Directive #7 is copied.'])
     await ui.unmount()
   })
 
@@ -1713,6 +1731,9 @@ describe('the panel draws what waits on you', () => {
     const { ui } = await askedPanel($, on)
     const field = await ui.find({ key: 'answer:question:3:7' })
     expect(field?.props.label ?? '').toBe('')
+    const row = await ui.find({ key: 'row:question:3:7' })
+    expect(row?.props.backgroundColor).toBe('userMessageBackground')
+    expect(row?.text.startsWith(': ')).toBe(true)
     expect(field?.props.placeholder).toBe('Reply to Directive 7...')
     expect((await ui.find({ key: 'field:question:3:7' }))?.props.marginTop).toBe(1)
     expect(await ui.find({ type: 'Text', text: /Type the answer/ })).toBeUndefined()
@@ -2177,19 +2198,21 @@ describe('the testing mark, the background task count, and the help tab', () => 
     await ui.unmount()
   })
 
-  test('the settings tab starts with the legend, whose busy and testing symbols move', async ($, on) => {
+  test('the help tab moves the busy and testing symbols, and the settings tab has no legend', async ($, on) => {
     const { ui, clock } = await panelOf($, on, {})
     await $.session.start({ source: 'startup', cwd: CWD } as never)
     await ui.press({ key: 'tab-settings' })
     await clock.settle()
-    const busy = async () => (await ui.find({ key: 'legend:busy' }))?.text
-    const testing = async () => (await ui.find({ key: 'legend:testing' }))?.text
+    expect(await ui.find({ key: 'legend' })).toBeUndefined()
+    await ui.press({ key: 'tab-help' })
+    await clock.settle()
+    const busy = async () => (await ui.find({ key: 'help:agent:●○' }))?.text.slice(0, 1)
+    const testing = async () => (await ui.find({ key: 'help:agent:◐◓◑◒' }))?.text.slice(0, 1)
     const first = [await busy(), await testing()]
-    expect((await ui.find({ key: 'legend' }))?.text).toContain('waiting on you')
-    expect((await ui.find({ key: 'legend' }))?.text).toContain('dimmed: ended or not started')
+    expect(first).toEqual(['●', '◐'])
     await clock.advance(1_000)
     await clock.settle()
-    expect(await busy()).not.toBe(first[0])
+    expect(await busy()).toBe('○')
     await clock.advance(500)
     await clock.settle()
     expect(await testing()).not.toBe(first[1])

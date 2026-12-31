@@ -158,6 +158,7 @@ declare module 'claude-code' {
       panelOpen: Shaped<Record<string, boolean>>
       panelOpenTask: Shaped<string>
       panelOpenAgent: Shaped<string>
+      panelFolded: Shaped<Record<string, boolean>>
       panelOpenDirective: Shaped<string>
       panelOpenBrief: Shaped<string>
       panelNotice: Shaped<string>

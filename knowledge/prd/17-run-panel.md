@@ -106,10 +106,9 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
   run, newest first, as `from → to`, the time, and the start of the text. An unread one is
   bold, and pressing a line opens up to 4,000 characters. The panel reads them only while
   the tab is open (`messages=1`, `--messages`).
-- The Settings tab starts with a compact legend of the agent and work symbols. Its busy
-  and testing symbols move as they do in the tree.
-- The panel lists directives and waiting questions newest first. Pressing a line under
-  "Your directives" opens its full text, and pressing it again closes it.
+- On the Help tab the busy and testing symbols move as they do in the tree.
+- The panel lists directives and waiting questions newest first. "Your directives" shows the five
+  newest, one line each, and pressing a line opens the Messages tab.
 - Each run also carries `directives`: its open directives from `user_chat`,
   `outside_session`, and `skill`, plus the 5 newest of them that resolved, each with its
   state (`unread`, `seen`, `queued`, `needs_user`, or `resolved`), the time of that state,
@@ -146,14 +145,14 @@ Below them, three tabs, shown with or without a run:
 - **Help** — a grey box lists every mark, one to a row: the agent marks, the work marks,
   and what sits beside an agent (the `(n)` count, the background task count, `✉`, `↯`,
   and `▾`/`▸`). Short sections with examples follow: reading the tree (with "dimmed:
-  ended or not started"), answering (the title press, the `Read →` and `Fix →` buttons, the answer field,
+  ended or not started"), answering (`Copy`, the `Read →` and `Fix →` buttons, the answer field,
   Allow and Deny and their deadline), halting a run (pause, stop with two presses,
   resume), and the `⚠ needs you` button and push notification.
 
 When asked with `todos`, the snapshot carries each agent's list as `todos`, read from
 `<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.
 Without it, `todos` is `null` and no task list file is read. The mod asks only while a
-run's Tasks group is open; the row and `swarm_status` never ask. Opening the group starts
+run's Tasks group (a blank line above and below it) is open; the row and `swarm_status` never ask. Opening the group starts
 a refresh, and the group says "Reading the task lists..." until the lists arrive, or shows
 why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
 
@@ -204,14 +203,16 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     the session shows Claude Code's own prompt in agent view. Every surface the mod API
     lists carries `Button`.
   - A box's header shows, dimmed at its right edge, the time the request was made.
-  - A `needs_user` directive's box can hand the directive to the chat. Pressing its title
-    puts `Read Directive #<id> ` in the prompt box. An `Agent:` row under a blank line holds
+  - Pressing a box's title collapses its description, and pressing it again opens it. The
+    buttons and the answer field stay.
+  - A `needs_user` directive's box can hand the directive to the chat. An `Agent:` row under a blank line holds
     `Read →`, which puts the same text, and `Fix →`, which puts
-    `Read Directive #<id> and solve the issue there`. None of them sends it, so the user can add
+    `Read Directive #<id> and solve the issue there`. `Copy`, at the right of
+    that row, puts the directive's text on the clipboard. None of them sends it, so the user can add
     instructions; a draft already there is kept, with the text on a new line. A toast says
     to press Esc, because a mod cannot move the keyboard to the prompt box.
-  - A `needs_user` directive's box has an answer field. A blank line is above it, it has no
-    label, and its only hint is the placeholder `Reply to Directive <id>...`. The field is one
+  - A `needs_user` directive's box has an answer field. A blank line is above it, its row has
+    a darker background and starts with one `:`, and its only hint is the placeholder `Reply to Directive <id>...`. The field is one
     row, and three once the text passes 40 characters or holds a newline, so a long answer
     wraps and then scrolls inside it. The panel keeps the typed text
     as a draft in `$.state` (`panelAnswers`, keyed by the item), so a refresh redraws
@@ -237,8 +238,8 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
 
 ## Your directives
 
-- A live run's section ends with a **Your directives** list, one line for each directive
-  the document's `directives` carries, in the order sent:
+- A live run's section ends with a **Your directives** list, one line for each of the five
+  newest directives the document's `directives` carries, newest first:
   `#<id> <state> <time ago>[: <note>] · <first 40 characters of the text>`.
 - The state is `unread` (the Oracle has not read it; shown in the warning colour),
   `seen` (the Oracle read it with `directive_inbox`), `queued` (the Oracle
