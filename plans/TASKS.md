@@ -5,8 +5,6 @@
 
 ## Planned
 
-- Fix the comment above `parallelism_cap` in `templates/sentinel-swarm.local.md.example`, which still says the cap counts other swarms' sessions and comes from total memory. Auto mode refused the edit because the file's frontmatter is over 3,000 characters. Check: the comment says the cap counts one run's sessions and defaults to 16.
-- Run the `coordinate-fires` and `coordinate-ignores-single-repo` trigger evals. `claude plugin eval` refused the copied plugin folder as untrusted in a session with no terminal; a person must trust it once or pass `--trust-plugin`. Check: both evals pass in `scripts/evals.sh`.
 - Run the `coordinate` skill live on two repos (`skills/coordinate/SKILL.md`, `knowledge/prd/19-coordinator.md`). Check: both runs launch from one session, a `fleet --wait` returns on a pause, and a directive relays one run's fact to the other.
 - Give an Oracle a ledger tool to message the coordinator, in place of the pause reason (`19-coordinator.md`, "Not built"). Check: a test shows the message in the repo's `fleet` entry without a pause.
 - Order handoff evidence for `cr_complete` without the clock, as test runs now are (`agreements.py` `_cr_evidence`, `_cr_test_evidence`: `created_at >= accepted_at` and `decided_at > accepted_at`). Check: a test with a handoff stamped in the millisecond of acceptance passes for the right reason.
@@ -24,6 +22,8 @@
 
 ## Done
 
+- 2026-12-30 17:43 PST: Run the `coordinate-fires` and `coordinate-ignores-single-repo` trigger evals. Evidence: `scripts/evals.sh --case 'coordinate-*' --trust-plugin`, with a temporary `python` link to `python3`: each case passed 3 of 3 runs with the plugin; without it `coordinate-fires` passed 0 of 3; $1.34.
+- 2026-12-30 17:43 PST: Fix the comment above `parallelism_cap` in `templates/sentinel-swarm.local.md.example`, which now says the cap counts one run's sessions and defaults to 16. Evidence: the diff changes those three lines and keeps the line count; all local gates pass.
 - 2026-12-30 16:43 PST: Add the `coordinate` skill and the read-only `ledger.py fleet` status reader for one swarm run per repo (`knowledge/prd/19-coordinator.md`). Evidence: pytest 2510 passed, 3 skipped, with 14 `test_fleet.py` tests; pyright and ruff clean; 126 mod tests; validate passed; on the live cartographer run `fleet` printed 2,666 bytes against `panel`'s 41,066, and a 45 s `--wait` returned no change. Not done: the two trigger evals did not run, and no coordinated run was made; see Planned.
 - 2026-12-30 16:40 PST: Move the panel's task lists from the Tasks tab into a Tasks group under each run's phases in the Run tab, and remove the Tasks tab. Evidence: 126 mod tests pass; the tests show no `tab-tasks` button, no task text and no `todos` read while the group is closed, and a `todos=1` read when it opens; validate passed; `test_plugin_surface.py` and `test_panel.py` 150 passed. Not seen in a live terminal.
 - 2026-12-30 16:18 PST: Order a test run against a change request's acceptance by row id (`accepted_test_run_id`), not by timestamp. Evidence: a probe showed the test run and `accepted_at` in one millisecond in 12 of 300 runs; `test_handoff_submit_succeeds_once_the_cr_is_completed` failed 1 of 20 runs alone on 978e603; it and `test_agent_release_leaves_a_completed_cr_with_its_recipient` then passed 200 of 200 each with no delay in the tests; the same-millisecond and before-acceptance tests fail on the old evidence code; pytest 2493 passed, 3 skipped, twice.
