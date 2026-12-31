@@ -362,6 +362,9 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
   passes the task's id as `brief`, so only the open task's brief is read; the row shows
   "Reading the brief..." until it arrives, and the next refreshes keep passing the id
   while the task stays open.
+- A working agent (its session is busy or running, and it is not queued, parked, or
+  waiting on the user) swaps between `●` and `○` every second while the pane is open. An
+  idle agent stays `○`.
 - Each task's status glyph:
   - `!` red, **problem**: the file itself is incomplete or was released without
     finishing. Only a file shows it.

@@ -143,6 +143,7 @@ declare module 'claude-code' {
     'sentinel-swarm': {
       session: SentinelSwarmSession | null
       panelFetch: Shaped<PanelFetch>
+      panelBeat: Shaped<boolean>
       swarmRow: Shaped<SwarmRow>
       panelTab: Shaped<PanelTab>
       panelSettings: Shaped<PanelSettings | null>

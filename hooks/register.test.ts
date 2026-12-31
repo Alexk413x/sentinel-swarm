@@ -1540,7 +1540,7 @@ describe('the panel draws what waits on you', () => {
     const toasts: string[] = []
     const clock = mock.clock(on, { now: 1_000 })
     on('ui.open', () => ({ value: { isPlaced: true } }))
-    on('ui.panes', () => ({ value: [] }))
+    on('ui.panes', () => ({ value: [{ id: 'swarm-run' }] }) as never)
     on('ui.toast', (_$, e) => {
       toasts.push(String((e as { text?: unknown }).text ?? ''))
       return { value: undefined }
@@ -1634,6 +1634,25 @@ describe('the panel draws what waits on you', () => {
     const time = new Date('2026-10-30T12:00:00.000Z').toLocaleTimeString()
     expect(head?.text).toContain(time)
     expect((await ui.find({ type: 'Text', text: new RegExp(`^${time}$`) }))?.props.dimColor).toBe(true)
+    await ui.unmount()
+  })
+
+  test('a working agent swaps between a filled and an empty circle every second', async ($, on) => {
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('session.cwd', () => ({ value: CWD }))
+    on('tool.register', () => ({ value: { name: '' } }) as never)
+    on('command.register', () => ({ value: undefined }))
+    const { ui, clock } = await askedPanel($, on)
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await clock.settle()
+    const dots = async () => (await ui.findAll({ type: 'Text', text: /^[●○] $/ })).map(found => found.text)
+    const first = await dots()
+    await clock.advance(1_000)
+    const second = await dots()
+    await clock.advance(1_000)
+    expect(first.length).toBeGreaterThan(0)
+    expect(second).not.toEqual(first)
+    expect(await dots()).toEqual(first)
     await ui.unmount()
   })
 

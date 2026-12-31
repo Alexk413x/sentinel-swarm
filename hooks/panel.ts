@@ -79,14 +79,18 @@ export function panelUrl(port: number, query: PanelQuery): string {
   return `http://127.0.0.1:${port}/panel${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`
 }
 
-export function mark(agent: PanelAgent, waiting = false): [string, string | undefined] {
+export function isWorking(agent: PanelAgent): boolean {
+  return agent.ended_at === null && !agent.queued && !agent.parked && agent.state !== 'parked' && (agent.session === 'busy' || agent.session === 'running')
+}
+
+export function mark(agent: PanelAgent, waiting = false, hollow = false): [string, string | undefined] {
   if (agent.ended_at !== null) return ['·', undefined]
   if (waiting) return [WAIT_GLYPH, WAIT_COLOR]
   if (agent.queued) return ['○', undefined]
   if (agent.parked || agent.state === 'parked') return ['⏸', 'warning']
   if (agent.session === 'gone') return ['✕', 'error']
   if (agent.session === 'idle') return ['○', undefined]
-  return ['●', undefined]
+  return [hollow && isWorking(agent) ? '○' : '●', undefined]
 }
 
 export function flatten(

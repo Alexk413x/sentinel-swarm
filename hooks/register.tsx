@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult } from 'claude-code'
 
-import {
+import { isWorking,
   ASK_COLOR,
   CODE_COLOR,
   modelLabel,
@@ -121,6 +121,7 @@ const OPEN_TOOL = 'mcp__sentinel-swarm__open_panel'
 const STATUS_TOOL = 'mcp__sentinel-swarm__swarm_status'
 const LEDGER_SERVER = 'swarm-ledger'
 const REFRESH_MS = 5_000
+const BEAT_MS = 1_000
 const RUN_MS = 30_000
 const HEALTH_MS = 2_000
 const PANEL_HTTP_MS = 10_000
@@ -153,8 +154,10 @@ const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const,
 const swarmRow = atom(
   { plugin: 'sentinel-swarm', key: 'swarmRow' } as const,
   { phase: 'none', open: 0, asks: 0, confirmStop: false } as SwarmRow,
-  { shape: 'row-1' },
+  { shape: 'row-2' },
 )
+// Flips every second while the open pane shows a working agent.
+const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, false, { shape: 'beat-1' })
 const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
 const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
@@ -352,6 +355,7 @@ export const register: Register = on => {
     if (!panelTimer) {
       panelTimer = true
       $.clock.every(REFRESH_MS, () => void refreshIfOpen($).catch(() => undefined))
+      $.clock.every(BEAT_MS, () => void beatIfWorking($).catch(() => undefined))
     }
     if ((await active($)) !== null) keepSelfWake($)
     return next(e)
@@ -445,6 +449,7 @@ export const register: Register = on => {
     const shownAgent = await read($, openAgent)
     const failure = await read($, notice)
     const drafts = await read($, answers)
+    const hollow = await read($, beat)
     const now = at === null ? Date.now() : Date.parse(at)
     const agentKey = (agent: PanelAgent) => agent.agent_id ?? `${QUEUED_KEY}${agent.name}`
     const toggleAgent = (agent: PanelAgent) =>
@@ -759,7 +764,7 @@ export const register: Register = on => {
       const agent = row.agent
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
-      const [glyph, alert] = mark(agent, asked.length > 0)
+      const [glyph, alert] = mark(agent, asked.length > 0, hollow)
       const model = modelLabel(agent.model)
       const card = agent.queued
         ? `queued: ${agent.park_reason ?? 'waits to start'}`
@@ -1397,6 +1402,12 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+async function beatIfWorking($: EngineInterface): Promise<void> {
+  const { snapshot } = await read($, fetched)
+  if (snapshot === null || !liveAgents(snapshot.runs).some(isWorking)) return
+  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => !value)
 }
 
 async function refreshIfOpen($: EngineInterface): Promise<void> {
