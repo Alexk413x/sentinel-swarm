@@ -415,7 +415,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       agent: oracle,
       title: `asks you (directive ${q.directive_id})`,
       lines: q.question.split('\n'),
-      where: `Type the answer and press Enter: it goes to the Oracle as a reply to directive ${q.directive_id}.`,
+      where: '',
       directiveId: q.directive_id,
       permissionId: null,
     })

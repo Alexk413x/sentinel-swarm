@@ -188,7 +188,8 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     `Read Directive #<id> and solve the issue there`. Neither sends it, so the user can add
     instructions; a draft already there is kept, with the text on a new line. A toast says
     to press Esc, because a mod cannot move the keyboard to the prompt box.
-  - A `needs_user` directive's box has an answer field. The field is three rows tall, so a
+  - A `needs_user` directive's box has an answer field. A blank line is above it, it starts
+    with `: `, and its only hint is the placeholder `Reply to Directive <id>...`. The field is three rows tall, so a
     long answer wraps and then scrolls inside it. The panel keeps the typed text
     as a draft in `$.state` (`panelAnswers`, keyed by the item), so a refresh redraws
     the field with it. Pressing the question's text moves the focus to the

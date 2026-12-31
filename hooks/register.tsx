@@ -651,7 +651,7 @@ export const register: Register = on => {
               <Text key={String(i)}>{text === '' ? ' ' : text}</Text>
             ),
           )}
-          <Text dimColor>{where}</Text>
+          {where !== '' && <Text dimColor>{where}</Text>}
           {item.directiveId !== null && (
             <Box flexDirection="row">
               <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
@@ -670,17 +670,19 @@ export const register: Register = on => {
             </Box>
           )}
           {item.directiveId !== null && Input !== undefined && (
-            <Input
-              key={answerKey}
-              autoFocus
-              label="answer: "
-              placeholder="type the answer"
-              rows={3}
-              submitLabel="send"
-              value={answer?.draft ?? ''}
-              onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
-              onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
-            />
+            <Box key={`field:${item.key}`} flexDirection="column" marginTop={1}>
+              <Input
+                key={answerKey}
+                autoFocus
+                label=": "
+                placeholder={`Reply to Directive ${item.directiveId}...`}
+                rows={3}
+                submitLabel="send"
+                value={answer?.draft ?? ''}
+                onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
+                onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
+              />
+            </Box>
           )}
           {answer?.note && (
             <Text key={`note:${item.key}`} color={answer.sent ? 'success' : failed ? 'error' : undefined} dimColor={!answer.sent && !failed}>

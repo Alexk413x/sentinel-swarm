@@ -1616,6 +1616,16 @@ describe('the panel draws what waits on you', () => {
     await ui.unmount()
   })
 
+  test('the answer field names the directive, under a blank line, with no other hint', async ($, on) => {
+    const { ui } = await askedPanel($, on)
+    const field = await ui.find({ key: 'answer:question:3:7' })
+    expect(field?.props.label).toBe(': ')
+    expect(field?.props.placeholder).toBe('Reply to Directive 7...')
+    expect((await ui.find({ key: 'field:question:3:7' }))?.props.marginTop).toBe(1)
+    expect(await ui.find({ type: 'Text', text: /Type the answer/ })).toBeUndefined()
+    await ui.unmount()
+  })
+
   test('an empty answer says it was not sent', async ($, on) => {
     const { ui, clock } = await askedPanel($, on)
     await (ui as unknown as { input: (target: { key: string; text: string }) => Promise<unknown> }).input({ key: 'answer:question:3:7', text: '   ' })
