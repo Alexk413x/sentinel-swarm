@@ -32,7 +32,7 @@ def test_a_change_keeps_every_other_line_of_the_template(tmp_path: Path) -> None
 
     settings = load_settings(tmp_path)
     assert settings.models["coder"] == ["haiku"]
-    assert settings.models["lead"] == ["opus", "sonnet"]
+    assert settings.models["lead"] == ["sonnet", "opus"]
     assert (settings.effort["coder"], settings.effort["lead"]) == ("high", "medium")
     assert settings.parallelism_cap == 4
     after = path.read_text(encoding="utf-8").splitlines()

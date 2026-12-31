@@ -20,9 +20,9 @@ models:
   # Approved models for the Manager.
   manager: [opus]
   # Approved models for the Lead.
-  lead: [opus, sonnet]
+  lead: [sonnet, opus]
   # Approved models for the Coder.
-  coder: [sonnet, haiku]
+  coder: [haiku, sonnet]
   # Approved models for the Driver. drive_request runs it on the first entry, sonnet.
   driver: [sonnet, opus]
 

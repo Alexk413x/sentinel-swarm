@@ -21,8 +21,8 @@ _DEFAULT_RUNTIME = {
 _DEFAULT_MODELS = {
     "oracle": ["opus", "fable"],
     "manager": ["opus"],
-    "lead": ["opus", "sonnet"],
-    "coder": ["sonnet", "haiku"],
+    "lead": ["sonnet", "opus"],
+    "coder": ["haiku", "sonnet"],
     "driver": ["sonnet", "opus"],
 }
 DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium")

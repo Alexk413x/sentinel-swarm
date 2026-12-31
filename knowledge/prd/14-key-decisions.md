@@ -1,4 +1,5 @@
 
+- 2026-12-31: Leads start on Sonnet and Coders on Haiku by default.
 - 2026-12-30: Stuck agents go up through the Oracle: the watchdog files a finding again while it stays unfixed. No OS notification is involved.
 - 2026-12-30: Managers, Leads and Coders test only their own files or modules, so one scope never blocks another. The Oracle runs the full suite for consistency.
 - 2026-12-30: The run panel marks an agent with a test run in progress with a turning half circle, shows each session's background task count beside the agent, and moves the legend to a Help tab.

@@ -111,7 +111,7 @@ def test_template_name_and_description(repo_root: Path, role: str):
         ("oracle", "cyan", "opus"),
         ("manager", "green", "opus"),
         ("lead", "purple", "sonnet"),
-        ("coder", "orange", "sonnet"),
+        ("coder", "orange", "haiku"),
         ("driver", "yellow", "sonnet"),
     ],
 )
@@ -575,3 +575,12 @@ def test_the_oracle_spinning_step_names_only_tools_each_role_has(repo_root: Path
     step = " ".join(text.split("- `spinning`:", 1)[1].split("- `context_high`:", 1)[0].split())
     assert "a Coder's Lead returns the work with `return_work`" in step
     assert "a Lead's Manager uses `issue_escalate`" in step
+
+
+def test_a_lead_starts_on_sonnet_and_a_coder_on_haiku_by_default() -> None:
+    root = Path(__file__).resolve().parents[2]
+    for role, model in (("lead", "sonnet"), ("coder", "haiku")):
+        text = (root / "templates" / "agents" / f"{role}.md").read_text(encoding="utf-8")
+        assert f"\nmodel: {model}\n" in text
+        example = (root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
+        assert f"\n  {role}: [{model}, " in example

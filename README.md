@@ -90,7 +90,7 @@ working tree. The ledger commits each approved phase's own paths.
 | Oracle | cyan | opus | The user |
 | Manager | green | opus | Oracle |
 | Lead | purple | sonnet | Manager |
-| Coder | orange | sonnet | Lead |
+| Coder | orange | haiku | Lead |
 | Driver | yellow | sonnet | Oracle |
 
 Each parent-child pair follows the same cycle: brief, work, self-review, hand up,

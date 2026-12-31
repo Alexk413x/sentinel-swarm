@@ -50,7 +50,7 @@ def test_settings_defaults(tmp_path: Path) -> None:
     assert settings.runtime["oracle"] == "session"
     assert settings.runtime["coder"] == "session"
     assert settings.models["oracle"] == ["opus", "fable"]
-    assert settings.models["coder"] == ["sonnet", "haiku"]
+    assert settings.models["coder"] == ["haiku", "sonnet"]
     assert settings.rubric.target == 90
     assert settings.rubric.floor == 70
     assert settings.escalation.rounds == 3
@@ -61,7 +61,7 @@ def test_settings_defaults(tmp_path: Path) -> None:
 
 def test_settings_missing_file_falls_back_to_defaults(tmp_path: Path) -> None:
     settings = load_settings(tmp_path / "does-not-exist")
-    assert settings.models["lead"] == ["opus", "sonnet"]
+    assert settings.models["lead"] == ["sonnet", "opus"]
 
 
 def test_settings_overrides_from_frontmatter_fall_back_key_by_key(tmp_path: Path) -> None:

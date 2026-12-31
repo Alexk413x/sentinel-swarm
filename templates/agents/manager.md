@@ -75,7 +75,7 @@ still holds.
 ## Run one Lead
 
 1. `brief_create(child_name="lead-p<phase ordinal>-<module>", child_role="lead",
-   model=<a model from the approved list for lead, by the module's difficulty; or the
+   model=<the first model on the approved list for lead, or a later one only when the module is hard; or the
    model your brief says the user named, with user_named=true> (a `warning` in the result goes to
    your parent with `message_post`, so the user hears it), body=<the brief, which
    carries on any model the user named for the roles below>, module_id=<the

@@ -87,8 +87,8 @@
 |---|---|---|
 | Oracle | opus | opus, fable |
 | Manager | opus | opus |
-| Lead | sonnet | opus, sonnet |
-| Coder | sonnet | sonnet, haiku |
+| Lead | sonnet | sonnet, opus |
+| Coder | haiku | haiku, sonnet |
 | Driver | sonnet | sonnet, opus |
 
 - The settings file holds the approved models per role (`models.<role>`). Choosing a
@@ -123,9 +123,9 @@
   when the user picks it. The defaults stay Claude models. When the local endpoint or
   model is unavailable, the start fails and says how to set it up; no role falls back to a
   Claude model. See [18-local-models.md](18-local-models.md).
-- The parent picks the child's model from the child role's list, by the complexity of
-  the task, and the brief records the choice. Ideally, work reaches a Coder broken down
-  far enough to run on the cheaper model.
+- The first entry of each list is the default. The parent picks a later one only when
+  the task is hard, and the brief records the choice. Work reaches a Coder broken down
+  far enough to run on Haiku.
 - Escalation can raise the model: a fresh Coder in round 2 or 3 can run on the stronger
   model in its list. It can also raise the effort: `brief_create(effort=...)`
   sets the child's `--effort` above the role's setting.
