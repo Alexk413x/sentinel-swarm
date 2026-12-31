@@ -544,13 +544,14 @@ export function openHint(agent: PanelAgent): string {
 
 export const USER_STOPPED = 'the user stopped the run'
 
-export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open'> {
+export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open' | 'asks'> {
   const live = views.find(view => view.run.ended_at === null)
-  if (live === undefined) return { phase: 'idle', open: 0 }
+  if (live === undefined) return { phase: 'idle', open: 0, asks: 0 }
   const open = swarmSummary(views).tasks.open
-  if (live.run.state !== 'paused') return { phase: 'running', open }
+  const asks = attention(live, []).length
+  if (live.run.state !== 'paused') return { phase: 'running', open, asks }
   const stopped = liveAgents([live]).some(agent => agent.park_reason === USER_STOPPED)
-  return { phase: stopped ? 'stopped' : 'paused', open }
+  return { phase: stopped ? 'stopped' : 'paused', open, asks }
 }
 
 export const TODO_MARK: Readonly<Record<PanelTodo['status'], string>> = { pending: '○', in_progress: '●', completed: '✓' }

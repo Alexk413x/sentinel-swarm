@@ -126,6 +126,7 @@ export type PanelSnapshot = {
 export type SwarmRow = {
   phase: 'none' | 'idle' | 'running' | 'paused' | 'stopped'
   open: number
+  asks: number
   confirmStop: boolean
 }
 

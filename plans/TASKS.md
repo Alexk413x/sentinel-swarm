@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: A red `⚠ needs you` button on the swarm row opens the panel when something waits on the user; the chat fill sends only the user's text (the attached question and `answer_directive` tool are removed, as the user asked). Evidence: the row tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: Put a waiting directive in the chat box from its card (title press, or `fix` to also ask for a solution), and give a message that names it the question, with an `answer_directive` tool for the reply. Evidence: the mod tests failed before the change and pass with it; an independent review found a stale snapshot, unquoted paths and a lost-typing window, fixed with tests; local gates pass. Not tried in a live terminal.
 - 2026-12-30 18:37 PST: Make the panel's answer field three rows tall, so a long answer wraps and scrolls inside it instead of running out of view. Evidence: the mod test failed with no `rows` and passes with it (126 pass); the other local gates pass. Not seen in a live terminal.
 - 2026-12-30 18:10 PST: Accept several passing runs that together hold a module's test files, so a module whose tests span two suites can be accepted. This replaces the planned document-only change for `test_command_by_path`. Evidence: the new tests failed before the change; an independent review found an unresolvable target standing in for a suite that never ran, now fixed with a test that fails when the hole is put back; same gates as above. Not run in a live swarm.
