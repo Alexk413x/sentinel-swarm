@@ -958,3 +958,29 @@ def test_a_ledger_without_the_background_column_still_shows(ledger: Ledger) -> N
         conn.execute("ALTER TABLE agents DROP COLUMN background_tasks")
 
     assert _coder_background(ledger, _live_coder_session(ctx)) == 0
+
+
+def test_the_panel_carries_every_message_newest_first_only_when_asked(
+    ledger: Ledger, host: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ctx = _build(ledger)
+    for body in ("first", "second " * 2000):
+        ledger.conn.execute(
+            "INSERT INTO messages (run_id, from_name, to_name, body) VALUES (?, 'a', 'b', ?)",
+            (ctx["run_id"], body),
+        )
+    ledger.conn.commit()
+
+    def messages(*flags: str) -> list | None:
+        assert panel.main(["--repo", str(host), *flags]) == 0
+        out = json.loads(capsys.readouterr().out)
+        assert "error" not in out, out["error"]
+        return out["runs"][0]["messages"]
+
+    assert messages() is None
+    listed = [m for m in messages("--messages") or [] if m["from"] == "a"]
+    assert [(m["to"], m["body"][:6], m["unread"]) for m in listed] == [
+        ("b", "second", True),
+        ("b", "first", True),
+    ]
+    assert len(listed[0]["body"]) == panel.MESSAGE_CHARS

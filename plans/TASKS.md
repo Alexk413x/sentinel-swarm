@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: A Messages tab lists the run's agent messages and directives, each opening to its full text. Evidence: the panel and mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: The Settings tab starts with the legend, with moving busy and testing symbols. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: The panel lists directives newest first, and a press opens one to its full text. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: A waiting card has an Agent row with Read and Fix buttons, and the answer field has no label and one row until the text is long. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.

@@ -50,7 +50,7 @@ export type Attention = {
   permissionId: number | null
 }
 export type PanelVerdict = { decision: 'allow' | 'deny'; reason: string }
-export type PanelQuery = { waiting: readonly string[]; detail: string; brief: string; todos: boolean }
+export type PanelQuery = { waiting: readonly string[]; detail: string; brief: string; todos: boolean; messages?: boolean }
 export type HoldLedger = {
   open: () => Promise<Record<string, unknown> | null>
   wait: (requestId: number) => Promise<Record<string, unknown> | null>
@@ -68,6 +68,7 @@ export function panelArgs(query: PanelQuery): string[] {
     ...(query.detail !== '' ? [`--detail=${query.detail}`] : []),
     ...(query.brief !== '' ? [`--brief=${query.brief}`] : []),
     ...(query.todos ? ['--todos'] : []),
+    ...(query.messages ? ['--messages'] : []),
   ]
 }
 
@@ -77,6 +78,7 @@ export function panelUrl(port: number, query: PanelQuery): string {
     ...(query.detail !== '' ? [`detail=${encodeURIComponent(query.detail)}`] : []),
     ...(query.brief !== '' ? [`brief=${encodeURIComponent(query.brief)}`] : []),
     ...(query.todos ? ['todos=1'] : []),
+    ...(query.messages ? ['messages=1'] : []),
   ]
   return `http://127.0.0.1:${port}/panel${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`
 }

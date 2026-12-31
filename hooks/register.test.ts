@@ -1230,6 +1230,36 @@ describe('directive order and detail', () => {
   })
 })
 
+describe('the messages tab', () => {
+  const entry = (id: string, body: string) => ({ id, from: 'lead-a', to: 'mgr-a', body, at: '2026-11-14T10:05:00Z', unread: id === 'm2' })
+  const long = `${'The parser module is ready. '.repeat(5)}Last words.`
+
+  test('lists every message of the run and opens one to its full text', async ($, on) => {
+    const view = { ...runView(), messages: [entry('m2', long), entry('m1', 'Short.')] }
+    const reads: string[][] = []
+    const clock = mock.clock(on, { now: 1_000 })
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('ui.panes', () => ({ value: [{ id: 'swarm-run' }] }) as never)
+    on('process.run', (_$, e) => {
+      reads.push([...e.argv])
+      return { value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify({ repo: CWD, generated_at: '', runs: [view] }) } }
+    })
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as never)
+    await ui.press({ key: 'tab-messages' })
+    await clock.settle()
+    expect(reads.some(argv => argv.includes('--messages'))).toBe(true)
+    expect((await ui.find({ key: 'message:3:m2' }))?.text).toContain('lead-a → mgr-a')
+    expect((await ui.find({ key: 'message:3:m1' }))?.text).toContain('Short.')
+    expect(await ui.find({ type: 'Text', text: /Last words\./ })).toBeUndefined()
+    await ui.press({ key: 'message-open:3:m2' })
+    await clock.settle()
+    expect((await ui.find({ key: 'message:3:m2' }))?.text).toContain('Last words.')
+    await ui.unmount()
+  })
+})
+
 describe('the panel draws what waits on you', () => {
   const PANE_PROPS = { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } as const
   const LISTING = JSON.stringify([{ sessionId: 'sess-coder', name: 'host-r3-coder-a', status: 'waiting', waitingFor: 'permission prompt' }])

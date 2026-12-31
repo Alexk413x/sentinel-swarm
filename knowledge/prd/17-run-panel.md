@@ -102,6 +102,10 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
   of its live agents that have not expired (`permissions`: the request id, the agent,
   the tool, the input summary, Claude Code's reason, and when it was asked and
   expires), and a paused run's reason (the reason of the run's latest move to `paused`).
+- The Messages tab lists the newest 100 messages between agents and directives of each
+  run, newest first, as `from → to`, the time, and the start of the text. An unread one is
+  bold, and pressing a line opens up to 4,000 characters. The panel reads them only while
+  the tab is open (`messages=1`, `--messages`).
 - The Settings tab starts with a compact legend of the agent and work symbols. Its busy
   and testing symbols move as they do in the tree.
 - The panel lists directives and waiting questions newest first. Pressing a line under

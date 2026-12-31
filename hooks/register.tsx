@@ -169,6 +169,7 @@ const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'r
 const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
+  { id: 'messages', label: 'Messages' },
   { id: 'settings', label: 'Settings' },
   { id: 'help', label: 'Help' },
 ]
@@ -996,6 +997,7 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
+                  if (item.id === 'messages') await refresh($, true)
                 })
               }
             >
@@ -1008,6 +1010,33 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
+
+    if (tab === 'messages') {
+      const listed = runs.flatMap(view => (view.messages ?? []).map(message => ({ message, run: view.run.run_id })))
+      return (
+        <Box flexDirection="column">
+          {header}
+          {listed.length === 0 && <Text dimColor>{runs.some(view => view.messages === undefined || view.messages === null) ? 'Reading the messages...' : 'No messages yet.'}</Text>}
+          {listed.map(({ message, run }) => {
+            const id = `${run}:${message.id}`
+            const full = shownDirective === id
+            const flat = message.body.replace(/\s+/g, ' ').trim()
+            const line = flat.length <= 80 ? flat : `${flat.slice(0, 79)}…`
+            return (
+              <Box key={`message:${id}`} flexDirection="column">
+                <Button key={`message-open:${id}`} plain onPress={() => void act($, 'The message did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
+                  <Text bold={message.unread} wrap={full ? 'wrap' : 'truncate-end'}>
+                    {full ? '▾' : '▸'} {message.from} → {message.to} <Text dimColor>{new Date(message.at).toLocaleTimeString()}</Text>
+                    {full ? '' : ` · ${line}`}
+                  </Text>
+                </Button>
+                {full && <Text>{message.body}</Text>}
+              </Box>
+            )
+          })}
+        </Box>
+      )
+    }
 
     if (tab === 'help') {
       return (
@@ -1509,6 +1538,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
       todos: Object.entries(await read($, opened)).some(([key, shown]) => shown && key.startsWith(TASKS_KEY)),
+      messages: (await read($, panelTab)) === 'messages',
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),

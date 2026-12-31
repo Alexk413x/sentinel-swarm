@@ -8,7 +8,9 @@ export type SentinelSwarmSession = {
 
 export type PanelTodo = { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }
 
-export type PanelTab = 'run' | 'settings' | 'help'
+export type PanelTab = 'run' | 'messages' | 'settings' | 'help'
+
+export type PanelMessage = { id: string; from: string; to: string; body: string; at: string; unread: boolean }
 
 export type PanelSettings = {
   repo: string
@@ -108,7 +110,7 @@ export type PanelDirective = {
   outcome: string | null
 }
 
-export type PanelRunView = { run: PanelRun; agents: PanelAgent[]; counts: PanelCounts; waiting?: PanelRunWaiting; directives?: PanelDirective[] }
+export type PanelRunView = { run: PanelRun; agents: PanelAgent[]; counts: PanelCounts; waiting?: PanelRunWaiting; directives?: PanelDirective[]; messages?: PanelMessage[] | null }
 
 export type PanelRequest =
   | { kind: 'tool'; tool: string; input: string }
