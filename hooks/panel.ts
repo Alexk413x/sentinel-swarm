@@ -43,6 +43,7 @@ export type Attention = {
   title: string
   lines: string[]
   where: string
+  at: string | null
   directiveId: number | null
   permissionId: number | null
 }
@@ -390,6 +391,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: WAIT_TITLE[wait.waitingFor] ?? `waits: ${wait.waitingFor}`,
       lines: requestLines(agent.request),
       where: `Answer it in agent view (claude agents), on session ${wait.name || agent.name}.`,
+      at: null,
       directiveId: null,
       permissionId: null,
     })
@@ -404,6 +406,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: `asks to run ${p.tool} (permission request ${p.request_id})`,
       lines: [`${p.tool}: ${p.summary}`, ...(p.reason ? [p.reason] : [])],
       where: `Answer by ${new Date(p.expires_at).toLocaleTimeString()}, or in agent view after.`,
+      at: p.asked_at,
       directiveId: null,
       permissionId: p.request_id,
     })
@@ -416,6 +419,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: `asks you (directive ${q.directive_id})`,
       lines: q.question.split('\n'),
       where: '',
+      at: q.asked_at,
       directiveId: q.directive_id,
       permissionId: null,
     })
@@ -430,6 +434,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: stalled ? 'the run has stalled' : `${f.agent ?? 'a session'} needs you`,
       lines: f.detail.split('\n'),
       where: stalled ? 'Check it with /sentinel-swarm:status, then message the Oracle.' : 'Answer it in agent view (claude agents).',
+      at: f.since,
       directiveId: null,
       permissionId: null,
     })
@@ -441,6 +446,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: 'the run is paused',
       lines: asked.paused.split('\n'),
       where: 'Fix the cause, then message the Oracle in agent view or run /sentinel-swarm:resume.',
+      at: null,
       directiveId: null,
       permissionId: null,
     })

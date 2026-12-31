@@ -183,6 +183,7 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     went, and the panel refreshes. The box also says when the hold ends, after which
     the session shows Claude Code's own prompt in agent view. Every surface the mod API
     lists carries `Button`.
+  - A box's header shows, dimmed at its right edge, the time the request was made.
   - A `needs_user` directive's box can hand the directive to the chat. Pressing its title
     puts `Read Directive #<id> ` in the prompt box, and its `fix` button puts
     `Read Directive #<id> and solve the issue there`. Neither sends it, so the user can add

@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: Each card header shows the time the request was made, dimmed at its right edge. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: A held permission card shows `Answer by <time>, or in agent view after.` to the right of Allow and Deny. Evidence: the mod tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: The card's answer field has a blank line above it, a `: ` mark, and `Reply to Directive <id>...` as its only hint. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: A red `⚠ needs you` button on the swarm row opens the panel when something waits on the user; the chat fill sends only the user's text (the attached question and `answer_directive` tool are removed, as the user asked). Evidence: the row tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.

@@ -1533,7 +1533,7 @@ describe('the panel draws what waits on you', () => {
     expect(said(taskDetail(task({ has_brief: false, brief: null }), 40))).toContain('No brief recorded.')
   })
 
-  const QUESTION = { questions: [{ directive_id: 7, question: 'Which branch?', asked_at: 'T' }], findings: [], paused: null, permissions: [] }
+  const QUESTION = { questions: [{ directive_id: 7, question: 'Which branch?', asked_at: '2026-10-30T12:00:00.000Z' }], findings: [], paused: null, permissions: [] }
 
   async function askedPanel($: Engine, on: On) {
     const snapshot: PanelSnapshot = { repo: CWD, generated_at: '', runs: [runView({ waiting: QUESTION })] }
@@ -1624,6 +1624,16 @@ describe('the panel draws what waits on you', () => {
     expect(field?.props.placeholder).toBe('Reply to Directive 7...')
     expect((await ui.find({ key: 'field:question:3:7' }))?.props.marginTop).toBe(1)
     expect(await ui.find({ type: 'Text', text: /Type the answer/ })).toBeUndefined()
+    await ui.unmount()
+  })
+
+  test('the card header shows when the request was made, on the far side in grey', async ($, on) => {
+    const { ui } = await askedPanel($, on)
+    const head = await ui.find({ key: 'head:question:3:7' })
+    expect(head?.props.justifyContent).toBe('space-between')
+    const time = new Date('2026-10-30T12:00:00.000Z').toLocaleTimeString()
+    expect(head?.text).toContain(time)
+    expect((await ui.find({ type: 'Text', text: new RegExp(`^${time}$`) }))?.props.dimColor).toBe(true)
     await ui.unmount()
   })
 

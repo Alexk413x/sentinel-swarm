@@ -635,13 +635,20 @@ export const register: Register = on => {
           borderColor={ASK_COLOR}
           paddingX={1}
         >
-          {item.directiveId !== null ? (
-            <Button key={`ask:${item.key}`} plain onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
-              {heading}
-            </Button>
-          ) : (
-            heading
-          )}
+          <Box key={`head:${item.key}`} flexDirection="row" justifyContent="space-between" gap={1}>
+            {item.directiveId !== null ? (
+              <Button key={`ask:${item.key}`} plain onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
+                {heading}
+              </Button>
+            ) : (
+              heading
+            )}
+            {item.at !== null && !Number.isNaN(Date.parse(item.at)) && (
+              <Text key={`at:${item.key}`} dimColor>
+                {new Date(item.at).toLocaleTimeString()}
+              </Text>
+            )}
+          </Box>
           {item.lines.map((text, i) =>
             answerable ? (
               <Button key={`ask:${item.key}:${i}`} plain onPress={focusAnswer}>
