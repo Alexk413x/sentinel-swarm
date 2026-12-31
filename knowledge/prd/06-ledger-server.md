@@ -327,7 +327,9 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   run refuses a target that is missing, or that would run a test file the scope does not
   claim: a scope's test file, with an optional `::` selector, or a folder (or Go `dir/...`)
   whose test files are all the scope's. A command with no `{target}` cannot be narrowed
-  and runs as configured. It builds the scope's command: `test_command_by_scope.<scope>`, else the
+  and runs as configured. `module_review(accepted)` needs passing runs that together hold
+  every test file of the module. It leaves out the test of a file settled as `incomplete`
+  once that test no longer exists on disk. `tests_run` builds the scope's command: `test_command_by_scope.<scope>`, else the
   profile's `test_command`, with `{target}` replaced, or removed for no target. When the
   profile holds `test_command_by_path`, a call may run one command per path prefix and
   record them as one row; see "One command per path prefix" in

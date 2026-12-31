@@ -24,6 +24,7 @@
 
 ## Done
 
+- 2026-12-30: The module review leaves out the deleted test of a file settled as `incomplete`, which no single-file run can hold. Evidence: the new test in `mcp/tests/test_oversight.py` failed before the change and passes with it; a test that exists, or that belongs to an approved file, stays required. Not seen in a live run.
 - 2026-12-30: Release 0.14.0. Evidence: local gates pass on the release commit; the release workflow result and the `release` branch are checked after the push.
 - 2026-12-30: The watchdog files a finding again when the Oracle read it and it still stands after `stuck_minutes`. Evidence: the watchdog tests failed before the change and pass with it. Not seen in a live run.
 - 2026-12-30: An agent row has no hover pop-up; its open card starts with the model and effort. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.

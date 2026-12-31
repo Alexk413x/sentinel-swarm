@@ -1283,6 +1283,37 @@ def test_module_review_refuses_runs_that_leave_one_test_folder_out(ledger: Ledge
         _review_module(ledger, ctx)
 
 
+def _settle_two(ledger: Ledger, state: str, delete: bool) -> None:
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE files SET state = ? WHERE path = 'pkg/low.py'", (state,))
+    if delete:
+        (ledger.repo_root / "two" / "test_low.py").unlink()
+
+
+def test_module_review_leaves_out_the_deleted_test_of_an_incomplete_file(ledger: Ledger) -> None:
+    ctx = _approve_two_test_folders(ledger)
+    _settle_two(ledger, "incomplete", delete=True)
+    _insert_test_run(
+        ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target="one/test_good.py"
+    )
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+@pytest.mark.parametrize(("state", "delete"), [("incomplete", False), ("approved", True)])
+def test_module_review_still_requires_a_test_that_exists_or_belongs_to_an_approved_file(
+    ledger: Ledger, state: str, delete: bool
+) -> None:
+    ctx = _approve_two_test_folders(ledger)
+    _settle_two(ledger, state, delete)
+    _insert_test_run(
+        ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target="one/test_good.py"
+    )
+
+    with pytest.raises(LedgerError, match="no passing test run.*two/test_low.py"):
+        _review_module(ledger, ctx)
+
+
 def test_module_review_does_not_combine_a_target_it_cannot_resolve(ledger: Ledger) -> None:
     ctx = _approve_two_test_folders(ledger)
     with write_tx(ledger.conn) as conn:

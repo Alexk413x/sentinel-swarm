@@ -128,10 +128,12 @@ class OversightMixin(LedgerHost):
         paths = [
             row["test_path"]
             for row in conn.execute(
-                "SELECT test_path FROM files WHERE module_id = ? AND state != 'superseded' "
+                "SELECT test_path, state FROM files WHERE module_id = ? AND state != 'superseded' "
                 "AND test_path IS NOT NULL AND test_path != ''",
                 (module_id,),
             )
+            # No run can hold the deleted test of a file the Oracle settled as incomplete.
+            if row["state"] != "incomplete" or (self.repo_root / row["test_path"]).exists()
         ]
         targets = [run["target"] for run in runs]
         # One run passes unless it surely leaves a test file out. Separate runs, such as one
