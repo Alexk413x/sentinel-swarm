@@ -773,7 +773,7 @@ def _send_refusal(ledger: Ledger, caller: dict, to: str) -> str | None:
     if to in allowed:
         return None
     return (
-        f"SendMessage from {caller['name']} goes to its parent, its children, or "
+        f"SendMessage from {caller['name']} goes to its parent, its children, its siblings, or "
         f"a session it owes a wake-up: {sorted(allowed)}. Reach anyone else through that chain"
     )
 

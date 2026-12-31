@@ -277,7 +277,7 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   has no legitimate exception, so `pre_agent` never calls `override_consume`.
 - `pre_send_message`: denies a `SendMessage` whose `to` does not name a registered
   agent's `session_name` in the caller's own run, and lists the valid names in the
-  reason. Within the run, it allows the caller's parent and children, a
+  reason. Within the run, it allows the caller's parent, children, and siblings, a
   session the caller owes an unsent wake-up, and, for the Oracle, any live agent that
   is not working; it denies any other target and lists the allowed ones. An Oracle send
   to an agent that only the last rule allows is denied unless `message` is one the

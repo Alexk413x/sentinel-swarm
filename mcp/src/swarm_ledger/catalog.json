@@ -1237,7 +1237,7 @@
   {
    "name": "message_post",
    "title": "Message Post",
-   "description": "Posts a message of at most 600 characters to the caller's parent or child\nby name; returns the wake-up call as `next`.",
+   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,

@@ -424,15 +424,15 @@ def test_a_managers_post_to_a_coder_is_refused_and_lists_its_peers(tree: dict, l
 
 
 def test_the_oracles_post_to_a_lead_is_refused(tree: dict, ledger: Ledger) -> None:
-    with pytest.raises(LedgerError, match="parent and its children"):
+    with pytest.raises(LedgerError, match="parent, its children, and its siblings"):
         ledger.message_post("oracle", tree["oracle_id"], tree["lead"]["name"], "do it")
 
 
-def test_a_leads_post_to_a_sibling_lead_is_refused(tree: dict, ledger: Ledger) -> None:
+def test_a_leads_post_to_a_sibling_lead_passes(tree: dict, ledger: Ledger) -> None:
     other = _lead(ledger, tree["manager"], "billing", "lead-billing-agent")
     lead = tree["lead"]
-    with pytest.raises(LedgerError, match="parent and its children"):
-        ledger.message_post(lead["name"], lead["agent_id"], other["name"], "contract?")
+    posted = ledger.message_post(lead["name"], lead["agent_id"], other["name"], "contract?")
+    assert posted["to_name"] == "lead-p1-billing"
 
 
 def _session(ledger: Ledger, agent_id: str, name: str) -> None:

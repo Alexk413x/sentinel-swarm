@@ -675,13 +675,15 @@ def test_message_inbox_skips_a_same_named_agent_s_mail_from_an_earlier_run(
     assert old["read_at"] is None
 
 
-def test_message_post_refuses_a_body_over_600_characters(ledger: Ledger) -> None:
+def test_message_post_refuses_a_body_over_2000_characters(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
-    with pytest.raises(LedgerError, match="at most 600"):
+    with pytest.raises(LedgerError, match="at most 2000"):
         ledger.message_post(
-            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 601
+            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 2_001
         )
-    ledger.message_post("mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 600)
+    ledger.message_post(
+        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 2_000
+    )
 
 
 def test_message_inbox_stops_at_40000_characters_and_leaves_the_rest_unread(
