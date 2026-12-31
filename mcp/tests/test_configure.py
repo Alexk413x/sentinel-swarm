@@ -26,13 +26,13 @@ def test_a_change_keeps_every_other_line_of_the_template(tmp_path: Path) -> None
     path = _settings_file(tmp_path, TEMPLATE.read_text(encoding="utf-8"))
     before = path.read_text(encoding="utf-8").splitlines()
 
-    configure.apply(tmp_path, "coder", models=["haiku"])
+    configure.apply(tmp_path, "coder", models=["opus"])
     configure.apply(tmp_path, "coder", effort="high")
     configure.apply(tmp_path, cap="4")
 
     settings = load_settings(tmp_path)
-    assert settings.models["coder"] == ["haiku"]
-    assert settings.models["lead"] == ["sonnet", "opus"]
+    assert settings.models["coder"] == ["opus"]
+    assert settings.models["lead"] == ["sonnet"]
     assert (settings.effort["coder"], settings.effort["lead"]) == ("high", "low")
     assert settings.parallelism_cap == 4
     after = path.read_text(encoding="utf-8").splitlines()
@@ -146,3 +146,16 @@ def test_a_changed_line_keeps_its_comment(tmp_path: Path) -> None:
     configure.apply(tmp_path, "coder", models=["sonnet"])
 
     assert "  coder: [sonnet]  # my choice\n" in path.read_text(encoding="utf-8")
+
+
+def test_the_screen_lists_models_from_largest_to_smallest(tmp_path: Path) -> None:
+    assert configure.document(tmp_path)["model_choices"] == ["fable", "opus", "sonnet", "haiku"]
+
+
+def test_reset_restores_a_roles_shipped_model_and_effort(tmp_path: Path) -> None:
+    configure.apply(tmp_path, role="coder", models=["opus", "sonnet"], effort="max")
+
+    configure.apply(tmp_path, role="coder", reset=True)
+
+    settings = load_settings(tmp_path)
+    assert (settings.models["coder"], settings.effort["coder"]) == (["haiku"], "low")

@@ -691,7 +691,7 @@
   {
    "name": "brief_create",
    "title": "Brief Create",
-   "description": "Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).\nA Manager brief needs an unlocked phase_id of the run; a Lead brief a module_id of the\ncaller's phase; a Coder brief the file_id claimed for child_name. Pick the model from the\nchild role's approved list by the task's difficulty. user_named=true marks a model the user\nnamed for that role in the PRD or a directive: it may be off the list, and the result's\n`warning` then says to tell the user to add it. A refusal for missing `finding_ids` lists\nthe open ids and titles. Refuses an unknown finding, one that hit a stop rule, or one whose\narea has an open pattern stop directive. Refuses a Driver: only drive_request starts one.",
+   "description": "Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).\nA Manager brief needs an unlocked phase_id of the run; a Lead brief a module_id of the\ncaller's phase; a Coder brief the file_id claimed for child_name. Pass model=\"default\",\nwhich is the `model` of the child's role file, or, only for a hard task, a model from the\nchild role's approved list. user_named=true marks a model the user\nnamed for that role in the PRD or a directive: it may be off the list, and the result's\n`warning` then says to tell the user to add it. A refusal for missing `finding_ids` lists\nthe open ids and titles. Refuses an unknown finding, one that hit a stop rule, or one whose\narea has an open pattern stop directive. Refuses a Driver: only drive_request starts one.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,

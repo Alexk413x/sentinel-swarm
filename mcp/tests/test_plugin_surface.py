@@ -579,13 +579,19 @@ def test_the_oracle_spinning_step_names_only_tools_each_role_has(repo_root: Path
     assert "a Lead's Manager uses `issue_escalate`" in step
 
 
-def test_a_lead_starts_on_sonnet_and_a_coder_on_haiku_by_default() -> None:
+def test_each_role_ships_with_one_selected_model(tmp_path: Path) -> None:
+    models = load_settings(tmp_path).models
+    assert models == {
+        "oracle": ["opus"],
+        "manager": ["opus"],
+        "lead": ["sonnet"],
+        "coder": ["haiku"],
+        "driver": ["sonnet"],
+    }
     root = Path(__file__).resolve().parents[2]
-    for role, model in (("lead", "sonnet"), ("coder", "haiku")):
-        text = (root / "templates" / "agents" / f"{role}.md").read_text(encoding="utf-8")
-        assert f"\nmodel: {model}\n" in text
-        example = (root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
-        assert f"\n  {role}: [{model}, " in example
+    example = (root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
+    for role, names in models.items():
+        assert f"\n  {role}: [{names[0]}]\n" in example
 
 
 def test_leads_and_coders_run_at_low_effort_by_default(tmp_path: Path) -> None:

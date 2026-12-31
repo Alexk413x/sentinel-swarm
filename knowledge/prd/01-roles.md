@@ -85,11 +85,11 @@
 
 | Role | Default model (agent file `model`) | Approved list (settings `models`) |
 |---|---|---|
-| Oracle | opus | opus, fable |
+| Oracle | opus | opus |
 | Manager | opus | opus |
-| Lead | sonnet | sonnet, opus |
-| Coder | haiku | haiku, sonnet |
-| Driver | sonnet | sonnet, opus |
+| Lead | sonnet | sonnet |
+| Coder | haiku | haiku |
+| Driver | sonnet | sonnet |
 
 - The settings file holds the approved models per role (`models.<role>`). Choosing a
   model is automatic by default: each parent picks its child's model from the child
@@ -123,8 +123,10 @@
   when the user picks it. The defaults stay Claude models. When the local endpoint or
   model is unavailable, the start fails and says how to set it up; no role falls back to a
   Claude model. See [18-local-models.md](18-local-models.md).
-- The first entry of each list is the default. The parent picks a later one only when
-  the task is hard, and the brief records the choice. Work reaches a Coder broken down
+- Each role ships with one model selected. `brief_create(model="default")` records the
+  role file's `model` when it is selected, and else the first selected model. A parent
+  picks another only when the user selected more than one and the task is hard.
+  Work reaches a Coder broken down
   far enough to run on Haiku.
 - Escalation can raise the model: a fresh Coder in round 2 or 3 can run on the stronger
   model in its list. It can also raise the effort: `brief_create(effort=...)`

@@ -1365,11 +1365,16 @@ class Ledger(
         if effort is not None and effort not in EFFORT_LEVELS:
             raise LedgerError(f"unknown effort {effort!r}; use one of {list(EFFORT_LEVELS)}")
         self._release_dead_holders(caller, agent_id, child_name)
+        approved = self.settings.models.get(child_role, [])
+        is_default = model == "default"
+        if is_default:
+            preferred = agentfiles.default_model(self.repo_root, child_role, approved)
+            selected = preferred if preferred in approved else next(iter(approved), preferred)
+            model = selected or model
         if not agentfiles.MODEL_NAME.fullmatch(model):
             raise LedgerError(f"{model!r} is not a model name")
-        approved = self.settings.models.get(child_role, [])
         warning = None
-        if model not in approved and not user_named:
+        if model not in approved and not user_named and not is_default:
             raise LedgerError(
                 f"model {model!r} is not approved for {child_role!r}: pick one of "
                 f"{approved}, or, when the user named {model!r} for this role in the PRD "
@@ -1379,7 +1384,7 @@ class Ledger(
             c = resolve(conn, caller, agent_id)
             if child_role not in child_roles_of(c.role):
                 raise LedgerError(f"a {c.role!r} may not brief a {child_role!r}")
-            if model not in approved:
+            if model not in approved and not is_default:
                 if not _user_named(conn, c.run_id, model):
                     raise LedgerError(
                         f"the user did not name {model!r} in the run's PRD or a directive, so "

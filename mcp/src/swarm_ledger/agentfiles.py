@@ -367,14 +367,18 @@ def set_oracle_override(repo_root: Path, model: str | None) -> None:
     path.write_text(model + "\n", encoding="utf-8")
 
 
-def oracle_file_model(repo_root: Path, approved: list[str]) -> str | None:
+def default_model(repo_root: Path, role: str, approved: list[str]) -> str | None:
     try:
-        model = read_agent_file(repo_root, "oracle").get("model")
+        model = read_agent_file(repo_root, role).get("model")
     except LedgerError:
         model = None
     if model:
         return str(model)
     return approved[0] if approved else None
+
+
+def oracle_file_model(repo_root: Path, approved: list[str]) -> str | None:
+    return default_model(repo_root, "oracle", approved)
 
 
 def oracle_model(repo_root: Path, approved: list[str]) -> str | None:

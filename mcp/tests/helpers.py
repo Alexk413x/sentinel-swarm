@@ -22,6 +22,14 @@ SWARM_ROLES = ("oracle", "manager", "lead", "coder")
 
 def settings_text(*, swaps: Iterable[tuple[str, str]] = (), **commands: str) -> str:
     text = _TEMPLATE.read_text(encoding="utf-8")
+    # Most tests brief a child on more than the one model each role ships with.
+    for shipped, approved in (
+        ("oracle: [opus]", "oracle: [opus, fable]"),
+        ("lead: [sonnet]", "lead: [opus, sonnet]"),
+        ("coder: [haiku]", "coder: [sonnet, haiku]"),
+        ("driver: [sonnet]", "driver: [sonnet, opus]"),
+    ):
+        text = text.replace(f"  {shipped}\n", f"  {approved}\n")
     for key, value in commands.items():
         text = text.replace(f"{key}:\n", f"{key}: {value}\n")
     for old, new in swaps:

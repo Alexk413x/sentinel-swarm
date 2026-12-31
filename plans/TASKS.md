@@ -24,6 +24,8 @@
 
 ## Done
 
+- 2026-12-31: Each role ships with one model selected; the Settings screen is spaced out and has a `default` button per role. Evidence: the new tests failed before the change and pass with it. Not tried in a live terminal.
+- 2026-12-31: The Settings screen lists models as Fable, Opus, Sonnet, Haiku. Evidence: the order test failed before the change and passes with it.
 - 2026-12-31: A Coder is refused a test run after 10 failed runs on its file. Evidence: the cap tests failed before the change and pass with it. Not seen in a live run.
 - 2026-12-31: Leads and Coders default to low effort. Evidence: the default-effort test failed before the change and passes with it. Its effect on cost and quality is not measured.
 - 2026-12-31: Leads default to Sonnet and Coders to Haiku. Evidence: the default-model tests failed before the change and pass with it. No live run has used Haiku Coders yet.

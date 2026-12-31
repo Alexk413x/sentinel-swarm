@@ -49,8 +49,8 @@ def test_settings_defaults(tmp_path: Path) -> None:
     settings = load_settings(tmp_path)
     assert settings.runtime["oracle"] == "session"
     assert settings.runtime["coder"] == "session"
-    assert settings.models["oracle"] == ["opus", "fable"]
-    assert settings.models["coder"] == ["haiku", "sonnet"]
+    assert settings.models["oracle"] == ["opus"]
+    assert settings.models["coder"] == ["haiku"]
     assert settings.rubric.target == 90
     assert settings.rubric.floor == 70
     assert settings.escalation.rounds == 3
@@ -61,7 +61,7 @@ def test_settings_defaults(tmp_path: Path) -> None:
 
 def test_settings_missing_file_falls_back_to_defaults(tmp_path: Path) -> None:
     settings = load_settings(tmp_path / "does-not-exist")
-    assert settings.models["lead"] == ["sonnet", "opus"]
+    assert settings.models["lead"] == ["sonnet"]
 
 
 def test_settings_overrides_from_frontmatter_fall_back_key_by_key(tmp_path: Path) -> None:
@@ -87,7 +87,7 @@ def test_settings_overrides_from_frontmatter_fall_back_key_by_key(tmp_path: Path
     assert settings.escalation.attempts_per_round == 3
     assert settings.test_command == "pytest -q {target}"
     assert settings.parallelism_cap == 4
-    assert settings.models["oracle"] == ["opus", "fable"]
+    assert settings.models["oracle"] == ["opus"]
 
 
 @pytest.mark.parametrize(
@@ -1586,3 +1586,25 @@ def test_only_the_oracle_releases_an_orphan(ledger: Ledger) -> None:
 
     with pytest.raises(LedgerError, match="is not the parent"):
         ledger.agent_release("mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-agent-2")
+
+
+def test_a_default_brief_model_is_the_selected_model_over_the_role_file(ledger: Ledger) -> None:
+    ctx = bootstrap_module(ledger)
+    lead_file = ledger.repo_root / ".claude" / "agents" / "swarm-lead.md"
+    lead_file.parent.mkdir(parents=True, exist_ok=True)
+    lead_file.write_text("---\nname: swarm-lead\nmodel: haiku\n---\n", encoding="utf-8")
+    module = ledger.module_add("mgr-p1-phase-1", "mgr-agent", ctx["phase_id"], "other")
+    ledger.settings.models["lead"] = ["sonnet"]
+
+    ledger.brief_create(
+        "mgr-p1-phase-1",
+        "mgr-agent",
+        "lead-p1-other",
+        "lead",
+        "default",
+        "Own other.",
+        module_id=module["module_id"],
+    )
+
+    row = ledger.conn.execute("SELECT model FROM briefs WHERE child_name = 'lead-p1-other'")
+    assert row.fetchone()["model"] == "sonnet"

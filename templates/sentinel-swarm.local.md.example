@@ -16,15 +16,15 @@ models:
   # names none. Name another for one launch with: ledger.py launch --model <name>.
   # Every other role's model is picked by its parent from its list, by the task's
   # difficulty, unless you name one in the PRD or a directive.
-  oracle: [opus, fable]
+  oracle: [opus]
   # Approved models for the Manager.
   manager: [opus]
   # Approved models for the Lead.
-  lead: [sonnet, opus]
+  lead: [sonnet]
   # Approved models for the Coder.
-  coder: [haiku, sonnet]
+  coder: [haiku]
   # Approved models for the Driver. drive_request runs it on the first entry, sonnet.
-  driver: [sonnet, opus]
+  driver: [sonnet]
 
 rubric:
   # The goal for every scored dimension.

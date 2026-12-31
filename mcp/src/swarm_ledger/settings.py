@@ -19,12 +19,13 @@ _DEFAULT_RUNTIME = {
     "driver": "session",
 }
 _DEFAULT_MODELS = {
-    "oracle": ["opus", "fable"],
+    "oracle": ["opus"],
     "manager": ["opus"],
-    "lead": ["sonnet", "opus"],
-    "coder": ["haiku", "sonnet"],
-    "driver": ["sonnet", "opus"],
+    "lead": ["sonnet"],
+    "coder": ["haiku"],
+    "driver": ["sonnet"],
 }
+DEFAULT_MODELS: dict[str, list[str]] = _DEFAULT_MODELS
 DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium") | {"lead": "low", "coder": "low"}
 SETTINGS_PATH = Path(".claude") / "sentinel-swarm.local.md"
 DEFAULT_PARALLELISM_CAP = 16

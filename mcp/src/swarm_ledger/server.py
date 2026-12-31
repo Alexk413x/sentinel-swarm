@@ -374,8 +374,9 @@ def brief_create(
 ) -> dict[str, Any]:
     """Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).
     A Manager brief needs an unlocked phase_id of the run; a Lead brief a module_id of the
-    caller's phase; a Coder brief the file_id claimed for child_name. Pick the model from the
-    child role's approved list by the task's difficulty. user_named=true marks a model the user
+    caller's phase; a Coder brief the file_id claimed for child_name. Pass model="default",
+    which is the `model` of the child's role file, or, only for a hard task, a model from the
+    child role's approved list. user_named=true marks a model the user
     named for that role in the PRD or a directive: it may be off the list, and the result's
     `warning` then says to tell the user to add it. A refusal for missing `finding_ids` lists
     the open ids and titles. Refuses an unknown finding, one that hit a stop rule, or one whose

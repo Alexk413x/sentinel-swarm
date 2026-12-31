@@ -237,6 +237,15 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
   cause and message the Oracle or run `/sentinel-swarm:resume`.
 - The row of an agent with an item shows the warning glyph `⚠` and is never dimmed.
 
+## Settings
+
+- The instructions come first, then `Sessions at once` with `default` at its right end and a
+  wide `-` and `+` around the number, then the roles.
+- Every tab has a blank line under its header buttons.
+- A dim rule separates the messages on the Messages tab.
+- Each role's header row has `default` at its right end, which restores the shipped model
+  and effort. A blank row separates the roles, and the choices have space around them.
+
 ## Your directives
 
 - A live run's section ends with a **Your directives** list, one line for each of the five

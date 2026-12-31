@@ -1,4 +1,5 @@
 
+- 2026-12-31: Each role ships with one model selected, and the selection is the default.
 - 2026-12-31: A Coder gets 10 failed test runs on its file, then goes to its Lead.
 - 2026-12-31: Leads and Coders run at low effort by default.
 - 2026-12-31: Leads start on Sonnet and Coders on Haiku by default.
