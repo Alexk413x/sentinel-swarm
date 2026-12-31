@@ -75,8 +75,8 @@
 - **Swarm row, `swarm_control`, and panel tabs, live.** Seen in a terminal on a scratch
   repo: the row and its buttons, the panel tabs, a Settings write, setup on a first
   install and on a version change, and `swarm_control` stopping a paused run with no
-  sessions. A live run must still show a halt with working sessions and the Tasks tab
-  listing real task lists. The desktop app is untried.
+  sessions. A live run must still show a halt with working sessions and the Run tab's
+  Tasks group listing real task lists. The desktop app is untried.
 - **Session-start Python process on Windows.** The row's first read and the automatic
   setup can start Python at session start. Whether that shows a console window on Windows
   is unchecked.

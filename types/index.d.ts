@@ -8,7 +8,7 @@ export type SentinelSwarmSession = {
 
 export type PanelTodo = { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }
 
-export type PanelTab = 'run' | 'tasks' | 'settings'
+export type PanelTab = 'run' | 'settings'
 
 export type PanelSettings = {
   repo: string

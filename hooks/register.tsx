@@ -155,10 +155,10 @@ const swarmRow = atom(
   { phase: 'none', open: 0, confirmStop: false } as SwarmRow,
   { shape: 'row-1' },
 )
-const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-1' })
+const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
+const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
-  { id: 'tasks', label: 'Tasks' },
   { id: 'settings', label: 'Settings' },
 ]
 const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
@@ -802,6 +802,57 @@ export const register: Register = on => {
         return [...gap, line(row, index)]
       })
 
+    const taskLists = (view: PanelRunView) => {
+      const groupKey = `${TASKS_KEY}${view.run.run_id}`
+      const groupShown = open[groupKey] ?? false
+      const cards = groupShown ? todoCards(view) : []
+      return (
+        <Box key={groupKey} flexDirection="column">
+          <Button
+            key={groupKey}
+            plain
+            onPress={() =>
+              void act($, 'The task lists did not open', async () => {
+                await update($, opened, held => ({ ...held, [groupKey]: !groupShown }))
+                if (!groupShown) await refresh($, true)
+              })
+            }
+          >
+            <Text bold dimColor>
+              {groupShown ? '▾ ' : '▸ '}Tasks
+            </Text>
+          </Button>
+          {groupShown && cards.length === 0 && (
+            <Text dimColor>
+              {'  '}
+              {todosUnread([view]) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
+            </Text>
+          )}
+          {cards.map(card => {
+            const key = `todo:${card.id}`
+            const shown = open[key] ?? card.inProgress > 0
+            return (
+              <Box key={key} flexDirection="column" marginLeft={2}>
+                <Button key={key} plain onPress={() => toggle(key, card.inProgress > 0)}>
+                  <Text bold color={ROLE_COLOR[card.role]} wrap="truncate-end">
+                    {shown ? '▾ ' : '▸ '}
+                    {card.title} ● {card.inProgress} ○ {card.open} ✓ {card.done}
+                  </Text>
+                </Button>
+                {shown &&
+                  card.todos.map(todo => (
+                    <Text key={`${key}:${todo.id}`} dimColor={todo.status === 'completed'} wrap="truncate-end">
+                      {'  '}
+                      {TODO_MARK[todo.status]} {todo.subject}
+                    </Text>
+                  ))}
+              </Box>
+            )
+          })}
+        </Box>
+      )
+    }
+
     const section = (view: PanelRunView, index: number) => {
       const { run, counts } = view
       const key = `run:${run.run_id}`
@@ -833,6 +884,7 @@ export const register: Register = on => {
           </Box>
           {shown && rows.length === 0 && <Text dimColor>No live agents. Show ended to see the whole run.</Text>}
           {shown && rowElements(rows, index)}
+          {shown && taskLists(view)}
           {shown && live && (view.directives ?? []).length > 0 && (
             <Box flexDirection="column">
               <Text bold dimColor>
@@ -873,7 +925,6 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
-                  if (item.id === 'tasks') await refresh($, true)
                 })
               }
             >
@@ -937,48 +988,6 @@ export const register: Register = on => {
               <Text dimColor>Changes apply from the next run.</Text>
             </Box>
           )}
-        </Box>
-      )
-    }
-
-    if (tab === 'tasks') {
-      const listed = runs.map(view => ({ run: view.run.run_id, cards: todoCards(view) })).filter(entry => entry.cards.length > 0)
-      return (
-        <Box flexDirection="column">
-          {header}
-          {listed.length === 0 && (
-            <Text dimColor>
-              {snapshot === null || todosUnread(runs) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
-            </Text>
-          )}
-          {listed.map(({ run, cards }) => (
-            <Box key={`todo-run:${run}`} flexDirection="column">
-              <Text dimColor bold>
-                ⌬ Swarm run {run}
-              </Text>
-              {cards.map(card => {
-                const key = `todo:${card.id}`
-                const shown = open[key] ?? card.inProgress > 0
-                return (
-                  <Box key={key} flexDirection="column">
-                    <Button key={key} plain onPress={() => toggle(key, card.inProgress > 0)}>
-                      <Text bold color={ROLE_COLOR[card.role]} wrap="truncate-end">
-                        {shown ? '▾ ' : '▸ '}
-                        {card.title} ● {card.inProgress} ○ {card.open} ✓ {card.done}
-                      </Text>
-                    </Button>
-                    {shown &&
-                      card.todos.map(todo => (
-                        <Text key={`${key}:${todo.id}`} dimColor={todo.status === 'completed'} wrap="truncate-end">
-                          {'  '}
-                          {TODO_MARK[todo.status]} {todo.subject}
-                        </Text>
-                      ))}
-                  </Box>
-                )
-              })}
-            </Box>
-          ))}
         </Box>
       )
     }
@@ -1386,7 +1395,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       waiting: sessions.flatMap(wait => [wait.sessionId, ...(wait.name ? [wait.name] : [])]),
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
-      todos: (await read($, panelTab)) === 'tasks',
+      todos: Object.entries(await read($, opened)).some(([key, shown]) => shown && key.startsWith(TASKS_KEY)),
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),

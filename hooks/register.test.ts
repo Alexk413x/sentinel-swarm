@@ -1455,7 +1455,7 @@ describe('the panel draws what waits on you', () => {
     await ui.unmount()
   })
 
-  test('task lists are asked for only while the Tasks tab is open', async ($, on) => {
+  test('task lists are asked for only while a Tasks group is open in the Run tab', async ($, on) => {
     const view = (todos: PanelAgent['todos']): PanelRunView => {
       const oracle = runView().agents[0] as PanelAgent
       return runView({ agents: [{ ...oracle, todos, children: [agent({ todos })] }] })
@@ -1476,22 +1476,25 @@ describe('the panel draws what waits on you', () => {
     expect(reads(0).some(url => url.includes('todos'))).toBe(false)
 
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
+    expect(await ui.find({ key: 'tab-tasks' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /Write the file/ })).toBeUndefined()
     let before = urls.length
-    await ui.press({ key: 'tab-tasks' })
+    await ui.press({ key: 'tasks:3' })
     await clock.settle()
     expect(reads(before).some(url => url.includes('todos=1'))).toBe(true)
     expect((await ui.findAll({ type: 'Text', text: /Write the file/ })).length).toBeGreaterThan(0)
 
-    await ui.press({ key: 'tab-run' })
+    await ui.press({ key: 'tasks:3' })
     before = urls.length
     await ui.press({ key: 'refresh' })
     await clock.settle()
     expect(reads(before).length).toBeGreaterThan(0)
     expect(reads(before).some(url => url.includes('todos'))).toBe(false)
+    expect(await ui.find({ type: 'Text', text: /Write the file/ })).toBeUndefined()
     await ui.unmount()
   })
 
-  test('the Tasks tab says it is reading until the lists arrive, and shows why a read failed', async ($, on) => {
+  test('the Tasks group says it is reading until the lists arrive, and shows why a read failed', async ($, on) => {
     const unread = { ...runView(), agents: [agent({ todos: null })] }
     let fails = false
     const { clock } = withServer(
@@ -1505,13 +1508,13 @@ describe('the panel draws what waits on you', () => {
     await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
     await clock.settle()
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
-    await ui.press({ key: 'tab-tasks' })
+    await ui.press({ key: 'tasks:3' })
     await clock.settle()
     expect(await ui.find({ type: 'Text', text: /Reading the task lists/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /No agent task lists/ })).toBeUndefined()
 
     fails = true
-    await ui.press({ key: 'tab-tasks' })
+    await ui.press({ key: 'refresh' })
     await clock.settle()
     expect(await ui.find({ type: 'Text', text: /Reading the task lists/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /no ledger reader/ })).toBeDefined()
@@ -1719,7 +1722,7 @@ describe('the swarm row and the control tool', () => {
     await ui.unmount()
   })
 
-  test('the pane lists each agent task list under its run, below the halt buttons', async ($, on) => {
+  test('the pane lists each agent task list inside its run, under the phases', async ($, on) => {
     on('ui.open', () => ({ value: { isPlaced: true } }))
     const node = { agent_id: 'c1', name: 'coder-a', role: 'coder', task: null, tasks: [], children: [], todos: [{ id: '1', subject: 'Write the file', status: 'in_progress' }] }
     const answers = { '': { repo: CWD, generated_at: '', runs: [{ run: { run_id: 3, state: 'active', ended_at: null }, agents: [node], counts: {} }] } }
@@ -1727,9 +1730,9 @@ describe('the swarm row and the control tool', () => {
     await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
     await w.clock.settle()
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS_TASKS } as never)
-    await ui.press({ key: 'tab-tasks' })
+    await ui.press({ key: 'tasks:3' })
     await w.clock.settle()
-    expect(await ui.find({ type: 'Text', text: /Swarm run 3/ })).toBeDefined()
+    expect(await ui.find({ key: 'run:3' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Write the file/ })).toBeDefined()
     expect(await ui.find({ key: 'swarm-row-pause' })).toBeDefined()
     await ui.unmount()

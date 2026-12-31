@@ -116,22 +116,22 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
 While the pane's repo has a run that has not ended, the pane starts with the state and
 buttons of the swarm row. They act on the repo the pane reads.
 
-Below them, three tabs, shown with or without a run:
+Below them, two tabs, shown with or without a run:
 
-- **Run** — the view the sections below describe.
-- **Tasks** — each agent's Claude task list, under `⌬ Swarm run N`. A card shows the
-  role, the name, and the in-progress, pending, and completed counts. It lists the tasks
-  in id order and starts open when one is in progress. Cards with a task in progress come
-  first.
+- **Run** — the view the sections below describe. Each run's section ends its tree of
+  agents and phases with a **Tasks** group, closed at first, that holds each agent's
+  Claude task list. A card shows the role, the name, and the in-progress, pending, and
+  completed counts. It lists the tasks in id order and starts open when one is in
+  progress. Cards with a task in progress come first.
 - **Settings** — the models and effort of each role and the session cap; see "Changing
   settings from the panel" in [11-setup-and-settings.md](11-setup-and-settings.md).
 
 When asked with `todos`, the snapshot carries each agent's list as `todos`, read from
 `<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.
-Without it, `todos` is `null` and no task list file is read. The mod asks only while the
-Tasks tab is open; the row and `swarm_status` never ask. Opening the tab starts a refresh,
-and the tab says "Reading the task lists..." until the lists arrive, or shows why the
-read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
+Without it, `todos` is `null` and no task list file is read. The mod asks only while a
+run's Tasks group is open; the row and `swarm_status` never ask. Opening the group starts
+a refresh, and the group says "Reading the task lists..." until the lists arrive, or shows
+why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
 
 ## With no active run
 

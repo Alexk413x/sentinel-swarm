@@ -6,7 +6,6 @@
 ## Planned
 
 - Fix the comment above `parallelism_cap` in `templates/sentinel-swarm.local.md.example`, which still says the cap counts other swarms' sessions and comes from total memory. Auto mode refused the edit because the file's frontmatter is over 3,000 characters. Check: the comment says the cap counts one run's sessions and defaults to 16.
-- Move the panel's task lists from the Tasks tab into the Run tab, as a Tasks group under each run's phases, and remove the Tasks tab (`hooks/register.tsx`, `hooks/panel.ts`, `hooks/register.test.ts`, `knowledge/prd/17-run-panel.md`). Check: mod tests show the group under the phases, no Tasks tab, and task files read only while the group is open.
 - Add a `coordinate` skill: an ordinary session splits one goal into a PRD per repo, sets up and launches an Oracle in each repo, watches each run with `ledger.py panel`, and relays between Oracles with `ledger.py directive`. No ledger change in the first version. Check: the skill and its PRD document exist, trigger evals pass, and a two-repo run shows a directive relayed from one run's result to the other.
 - Order handoff evidence for `cr_complete` without the clock, as test runs now are (`agreements.py` `_cr_evidence`, `_cr_test_evidence`: `created_at >= accepted_at` and `decided_at > accepted_at`). Check: a test with a handoff stamped in the millisecond of acceptance passes for the right reason.
 - Make `scripts/evals.sh` run on a host with `python3` and no `python`. Check: the script runs a case on such a host.
@@ -23,6 +22,7 @@
 
 ## Done
 
+- 2026-12-30 16:40 PST: Move the panel's task lists from the Tasks tab into a Tasks group under each run's phases in the Run tab, and remove the Tasks tab. Evidence: 126 mod tests pass; the tests show no `tab-tasks` button, no task text and no `todos` read while the group is closed, and a `todos=1` read when it opens; validate passed; `test_plugin_surface.py` and `test_panel.py` 150 passed. Not seen in a live terminal.
 - 2026-12-30 16:18 PST: Order a test run against a change request's acceptance by row id (`accepted_test_run_id`), not by timestamp. Evidence: a probe showed the test run and `accepted_at` in one millisecond in 12 of 300 runs; `test_handoff_submit_succeeds_once_the_cr_is_completed` failed 1 of 20 runs alone on 978e603; it and `test_agent_release_leaves_a_completed_cr_with_its_recipient` then passed 200 of 200 each with no delay in the tests; the same-millisecond and before-acceptance tests fail on the old evidence code; pytest 2493 passed, 3 skipped, twice.
 - 2026-12-30 16:18 PST: Count `parallelism_cap` per run, default 16, changed per host repo. Evidence: a test starts a spawn at cap 2 while two sessions of another repo's swarm run; pytest 2493 passed, 3 skipped, twice; pyright and ruff clean; 126 mod tests; validate passed. Not run in a live swarm. The template's comment is still to fix; see Planned.
 - 2026-12-30 09:45 PST: Release 0.12.2, with the fixes from #68 and #71. Evidence: all local gates pass; the release workflow run creates the tag and the release branch.
