@@ -650,6 +650,7 @@ export const register: Register = on => {
               autoFocus
               label="answer: "
               placeholder="type the answer"
+              rows={3}
               submitLabel="send"
               value={answer?.draft ?? ''}
               onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}

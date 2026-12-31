@@ -1554,6 +1554,7 @@ describe('the panel draws what waits on you', () => {
   test('the answer field takes the focus first, and a press on the question asks for it', async ($, on) => {
     const { ui, clock, toasts } = await askedPanel($, on)
     expect((await ui.find({ key: 'answer:question:3:7' }))?.props.autoFocus).toBe(true)
+    expect((await ui.find({ key: 'answer:question:3:7' }))?.props.rows).toBe(3)
     expect((await ui.find({ key: 'ask:question:3:7:0' }))?.text).toContain('Which branch?')
     await ui.press({ key: 'ask:question:3:7:0' })
     await clock.settle()

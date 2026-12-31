@@ -179,7 +179,8 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     went, and the panel refreshes. The box also says when the hold ends, after which
     the session shows Claude Code's own prompt in agent view. Every surface the mod API
     lists carries `Button`.
-  - A `needs_user` directive's box has an answer field. The panel keeps the typed text
+  - A `needs_user` directive's box has an answer field. The field is three rows tall, so a
+    long answer wraps and then scrolls inside it. The panel keeps the typed text
     as a draft in `$.state` (`panelAnswers`, keyed by the item), so a refresh redraws
     the field with it. Pressing the question's title or text moves the focus to the
     field (`$.ui.focus`), and the field asks for the focus when the pane takes the
