@@ -188,7 +188,9 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     question to the message's context, as quoted data of at most 2,000 characters marked as
     agent-written. The session replies with the `answer_directive` tool, which passes the
     text to the launcher as one argument, never through a shell, and works only on a turn
-    the user started. Role sessions do not get the tool.
+    the user started. The tool accepts only a directive that a message of the user named, sends
+    to the repo that question came from, and first asks the user to confirm the exact reply,
+    because the Oracle takes it as the user's word. Role sessions do not get the tool.
   - A `needs_user` directive's box has an answer field. The field is three rows tall, so a
     long answer wraps and then scrolls inside it. The panel keeps the typed text
     as a draft in `$.state` (`panelAnswers`, keyed by the item), so a refresh redraws

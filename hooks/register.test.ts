@@ -1761,17 +1761,52 @@ describe('the swarm row and the control tool', () => {
 
   const answer = async ($: Engine) =>
     JSON.stringify(await $.tool.call({ tool: 'mcp__sentinel-swarm__answer_directive', directive_id: 7, reply: 'use `main`; $(id)' } as never))
+  const WAITING = {
+    repo: CWD,
+    generated_at: '',
+    runs: [{ run: { run_id: 3, state: 'active', ended_at: null }, agents: [], waiting: { questions: [{ directive_id: 7, question: 'Which branch?', asked_at: 'T' }], findings: [], paused: null, permissions: [] } }],
+  }
+  function asking(on: On, choice: string) {
+    const asked: string[] = []
+    on('tool.call', { tool: 'AskUserQuestion' }, (_$, e) => {
+      const { questions } = e as unknown as { questions: { question: string }[] }
+      const question = questions[0]?.question ?? ''
+      asked.push(question)
+      return { result: { questions, answers: { [question]: choice } } } as never
+    })
+    return { asked, w: session(on, { shim: { exitCode: 0, stdout: JSON.stringify(WAITING) }, serverDown: true }) }
+  }
+  const names = ($: Engine) => $.prompt.submit({ text: 'Read Directive #7', origin: { kind: 'composer' } } as never)
 
-  test('a reply to a directive goes as one argument, never through a shell', async ($, on) => {
-    const w = session(on)
-    await user($, 'composer')
+  test('a confirmed reply goes to the repo of the question, as one argument', async ($, on) => {
+    const { asked, w } = asking(on, 'Send')
+    await names($)
     expect(await answer($)).toContain('Sent the reply to directive 7')
+    expect(asked[0]).toContain('use `main`; $(id)')
+    expect(asked[0]).toContain(CWD)
     const argv = w.shims.find(args => args.includes('directive')) ?? []
+    expect(argv.slice(argv.indexOf('--repo'), argv.indexOf('--repo') + 2)).toEqual(['--repo', CWD])
     expect(argv.slice(argv.indexOf('--reply-to'))).toEqual(['--reply-to', '7', '--', 'use `main`; $(id)'])
   })
 
+  test('a reply the user does not confirm is not sent', async ($, on) => {
+    const { w } = asking(on, 'Cancel')
+    await names($)
+    expect(await answer($)).toContain('did not confirm')
+    expect(w.shims.some(args => args.includes('directive'))).toBe(false)
+  })
+
+  test('a reply to a directive the user never named is refused', async ($, on) => {
+    const { asked, w } = asking(on, 'Send')
+    await user($, 'composer')
+    expect(await answer($)).toContain('has not named')
+    expect(asked).toEqual([])
+    expect(w.shims.some(args => args.includes('directive'))).toBe(false)
+  })
+
   test('a reply to a directive is refused on a turn the user did not start', async ($, on) => {
-    const w = session(on)
+    const { w } = asking(on, 'Send')
+    await names($)
     await user($, 'peer')
     expect(await answer($)).toContain('Only the user')
     expect(w.shims.some(args => args.includes('directive'))).toBe(false)
