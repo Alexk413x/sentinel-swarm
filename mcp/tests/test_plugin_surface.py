@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from swarm_ledger.settings import load_settings
+
 ROLES = ("oracle", "manager", "lead", "coder", "driver")
 SKILLS = ("swarm-protocol", "run", "status", "resume", "setup", "coordinate")
 KG_TOOLS = (
@@ -584,3 +586,12 @@ def test_a_lead_starts_on_sonnet_and_a_coder_on_haiku_by_default() -> None:
         assert f"\nmodel: {model}\n" in text
         example = (root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
         assert f"\n  {role}: [{model}, " in example
+
+
+def test_leads_and_coders_run_at_low_effort_by_default(tmp_path: Path) -> None:
+    effort = load_settings(tmp_path).effort
+    assert effort["lead"] == effort["coder"] == "low"
+    assert effort["oracle"] == effort["manager"] == effort["driver"] == "medium"
+    root = Path(__file__).resolve().parents[2]
+    example = (root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
+    assert "\n  lead: low\n  coder: low\n" in example

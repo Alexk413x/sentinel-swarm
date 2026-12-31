@@ -129,9 +129,8 @@
 - Escalation can raise the model: a fresh Coder in round 2 or 3 can run on the stronger
   model in its list. It can also raise the effort: `brief_create(effort=...)`
   sets the child's `--effort` above the role's setting.
-- Every role runs at `medium` effort unless the settings file says otherwise: the
-  documented starting point for Opus 5.5, and for well-specified agentic coding on
-  Sonnet 5.5. An explicit level keeps a run from following each user's own
+- Unless the settings file says otherwise, the Lead and the Coder run at `low` effort,
+  to hold down their cost, and every other role at `medium`. An explicit level keeps a run from following each user's own
   `modelSettings`. The registry records each agent's effort. The Lead, Coder, and Driver
   levels are starting points for an effort sweep on the benchmark.
 - `drive_request` picks the Driver's model itself, from the first entry of its approved

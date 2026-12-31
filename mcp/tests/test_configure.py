@@ -33,7 +33,7 @@ def test_a_change_keeps_every_other_line_of_the_template(tmp_path: Path) -> None
     settings = load_settings(tmp_path)
     assert settings.models["coder"] == ["haiku"]
     assert settings.models["lead"] == ["sonnet", "opus"]
-    assert (settings.effort["coder"], settings.effort["lead"]) == ("high", "medium")
+    assert (settings.effort["coder"], settings.effort["lead"]) == ("high", "low")
     assert settings.parallelism_cap == 4
     after = path.read_text(encoding="utf-8").splitlines()
     assert len(after) == len(before)
@@ -45,7 +45,7 @@ def test_the_first_effort_keeps_the_other_roles_at_their_default(tmp_path: Path)
 
     effort = load_settings(tmp_path).effort
     assert effort["lead"] == "high"
-    assert effort["coder"] == effort["oracle"] == "medium"
+    assert (effort["coder"], effort["oracle"]) == ("low", "medium")
 
 
 def test_the_default_level_leaves_the_role_without_an_effort(tmp_path: Path) -> None:

@@ -25,7 +25,7 @@ _DEFAULT_MODELS = {
     "coder": ["haiku", "sonnet"],
     "driver": ["sonnet", "opus"],
 }
-DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium")
+DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium") | {"lead": "low", "coder": "low"}
 SETTINGS_PATH = Path(".claude") / "sentinel-swarm.local.md"
 DEFAULT_PARALLELISM_CAP = 16
 NOTIFY_CHANNELS = ("push",)
@@ -191,6 +191,7 @@ def channels_for(
 class EscalationSettings:
     rounds: int = 3
     attempts_per_round: int = 3
+    test_cap: int = 10
 
 
 @dataclass

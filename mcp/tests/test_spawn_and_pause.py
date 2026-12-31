@@ -198,7 +198,7 @@ def test_load_settings_parses_the_new_per_role_keys(tmp_path: Path) -> None:
     (root / ".claude").mkdir(parents=True)
     text = settings_text(test_command="pytest -q {target}")
     text = text.replace("effort:\n  oracle: medium\n", "effort:\n  oracle: high\n")
-    text = text.replace("  lead: medium\n", "  lead:\n")
+    text = text.replace("  lead: low\n", "  lead:\n")
     text = text.replace("prompt_cache_ttl:\n  oracle:\n", "prompt_cache_ttl:\n  oracle: 1h\n")
     text = text.replace(
         "role_parallelism_cap:\n  oracle:\n", "role_parallelism_cap:\n  oracle: 2\n"
@@ -209,19 +209,21 @@ def test_load_settings_parses_the_new_per_role_keys(tmp_path: Path) -> None:
     assert settings.effort == {
         "oracle": "high",
         "manager": "medium",
-        "coder": "medium",
+        "coder": "low",
         "driver": "medium",
     }
     assert settings.prompt_cache_ttl == {"oracle": "1h", "coder": "5m"}
     assert settings.role_parallelism_cap == {"oracle": 2}
 
 
-def test_load_settings_defaults_every_role_to_medium_effort(tmp_path: Path) -> None:
+def test_load_settings_gives_each_role_its_default_effort(tmp_path: Path) -> None:
     root = tmp_path / "host"
     (root / ".claude").mkdir(parents=True)
     (root / ".claude" / "sentinel-swarm.local.md").write_text("---\ntracking: local\n---\n")
 
-    assert load_settings(root).effort == {role: "medium" for role in ROLES}
+    assert load_settings(root).effort == {
+        role: "low" if role in ("lead", "coder") else "medium" for role in ROLES
+    }
 
 
 def test_session_options_passes_effort_and_prompt_cache_ttl(spawn_host: Path) -> None:

@@ -1223,3 +1223,37 @@ def test_a_module_run_takes_its_own_test_files(tmp_path: Path, target: str) -> N
     ctx, _ = _coder(ledger)
     result = ledger.tests_run("lead-p1-module-1", ctx["lead"]["agent_id"], "module", target)
     assert result["ok"] is True
+
+
+_FAIL = f'{_PYTHON} -c "import sys; sys.exit(1)" {{target}}'
+
+
+def _capped(tmp_path: Path, cap: str) -> tuple[Ledger, dict]:
+    root = _host(tmp_path)
+    swaps = [("  test_cap: 10\n", f"  test_cap: {cap}\n")]
+    (root / ".claude" / "sentinel-swarm.local.md").write_text(
+        settings_text(test_command=_FAIL, swaps=swaps), encoding="utf-8"
+    )
+    ledger = _ledger(root)
+    _, coder = _coder(ledger)
+    return ledger, coder
+
+
+def test_a_coder_at_the_test_cap_is_refused_another_run(tmp_path: Path) -> None:
+    ledger, coder = _capped(tmp_path, "2")
+    for _ in range(2):
+        ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py", force=True)
+
+    with pytest.raises(LedgerError, match="2 failed runs.*message_post.*end your turn"):
+        ledger.tests_run(_CODER, coder["agent_id"], "file", "pkg/good.py", force=True)
+    assert ledger.conn.execute("SELECT COUNT(*) FROM test_runs").fetchone()[0] == 2
+
+
+def test_a_test_cap_of_zero_never_refuses(tmp_path: Path) -> None:
+    ledger, coder = _capped(tmp_path, "0")
+    for _ in range(3):
+        ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py", force=True)
+
+
+def test_the_test_cap_is_ten_unless_the_settings_name_one(tmp_path: Path) -> None:
+    assert load_settings(_host(tmp_path)).escalation.test_cap == 10

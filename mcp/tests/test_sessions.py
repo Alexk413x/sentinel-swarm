@@ -331,7 +331,7 @@ def test_agent_spawn_starts_the_session_with_the_role_files_flags(
         "--model",
         "sonnet",
         "--effort",
-        "medium",
+        "low",
         "--strict-mcp-config",
         "--mcp-config",
     ]

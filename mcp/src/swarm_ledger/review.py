@@ -442,6 +442,7 @@ class ReviewMixin(LedgerHost):
             ).fetchone()
             if file_row is None or target not in (file_row["path"], file_row["test_path"]):
                 raise LedgerError(f"{caller!r} may only run tests for its own file or test file")
+            self._require_under_test_cap(c.agent_id, c.file_id)
 
         self.adopt_run_profile(c.run_id)
         if scope == "full" and target is None:
@@ -513,6 +514,24 @@ class ReviewMixin(LedgerHost):
             test_run_id = int(cur.lastrowid or 0)
         self._launch_run(test_run_id)
         return self._await_run(test_run_id)
+
+    def _require_under_test_cap(self, agent_id: str, file_id: int) -> None:
+        cap = self.settings.escalation.test_cap
+        if cap <= 0:
+            return
+        failed = self.conn.execute(
+            "SELECT COUNT(*) FROM test_runs WHERE agent_id = ? AND scope = 'file' "
+            "AND state = 'done' AND exit_code != 0 AND created_at > COALESCE("
+            "(SELECT MAX(decided_at) FROM handoffs WHERE file_id = ? AND state = 'returned'), '')",
+            (agent_id, file_id),
+        ).fetchone()[0]
+        if failed >= cap:
+            raise LedgerError(
+                f"this file has had {failed} failed runs, the cap (escalation.test_cap). Run no "
+                "more: send your Lead one message_post that says what still fails and why, then "
+                "end your turn. The Lead narrows the work, accepts it as incomplete, or starts a "
+                "fresh Coder."
+            )
 
     def _require_own_tests(
         self,

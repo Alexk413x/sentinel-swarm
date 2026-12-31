@@ -45,6 +45,9 @@
   worker. The test, build, and lint commands and their `_by_path` maps come from the
   run's settings snapshot, which `profile_set` writes: `profile_set` and `tests_run` read the snapshot first, so
   a command set in one worker reaches a test run in another.
+- A Coder that has `escalation.test_cap` failed runs on its file (10 unless set, 0 off),
+  counted from its Lead's last `return_work`, is refused another run and told to report to
+  its Lead.
 - `graph_upsert` holds `.sentinel-swarm/kg.lock`, an exclusive file lock
   (`lock.file_lock`), while codebase-kg writes the code graph, so two workers never
   write it at once.

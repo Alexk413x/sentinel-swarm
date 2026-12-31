@@ -46,6 +46,9 @@ escalation:
   rounds: 3
   # Non-improving attempts per round before the issue moves to the next round.
   attempts_per_round: 3
+  # Failed file test runs a Coder gets, counted from its Lead's last return, before the
+  # ledger refuses another. 0 turns the cap off.
+  test_cap: 10
 
 watchdog:
   # Seconds between two checks. The watchdog runs inside the ledger server.
@@ -213,8 +216,8 @@ session_notifications:
 effort:
   oracle: medium
   manager: medium
-  lead: medium
-  coder: medium
+  lead: low
+  coder: low
   driver: medium
 
 # agent_spawn sets promptCacheTtl for a role listed here. Claude Code accepts only "5m" or
