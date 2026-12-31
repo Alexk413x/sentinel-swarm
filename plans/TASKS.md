@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: A new waiting item sends Claude Code's `PushNotification` once. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried on a live terminal or phone.
 - 2026-12-30: Each card header shows the time the request was made, dimmed at its right edge. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: A held permission card shows `Answer by <time>, or in agent view after.` to the right of Allow and Deny. Evidence: the mod tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: The card's answer field has a blank line above it, a `: ` mark, and `Reply to Directive <id>...` as its only hint. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.

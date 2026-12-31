@@ -1481,6 +1481,23 @@ async function readRow($: EngineInterface): Promise<void> {
   if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0 })
   const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
+  await pushNewRequests($, root, snapshot.runs)
+}
+
+// Claude Code sends this to the desktop, and to the phone while Remote Control is connected.
+async function pushNewRequests($: EngineInterface, root: string, runs: readonly PanelRunView[]): Promise<void> {
+  if ((await active($)) !== null) return
+  const items = runs.flatMap(view => attention(view, []))
+  if (items.length === 0) return
+  const key = `notified:${root}`
+  const held = await $.store.get(key)
+  const sent = Array.isArray(held) ? held.map(String) : []
+  const fresh = items.filter(item => !sent.includes(item.key))
+  if (fresh.length === 0) return
+  // Recorded before the send, so that a refused send does not repeat at every poll.
+  await $.store.set(key, [...sent, ...fresh.map(item => item.key)].slice(-200))
+  const what = fresh.length === 1 ? fresh[0]?.title : `${fresh.length} requests`
+  await $.tool.call({ tool: 'PushNotification', message: `sentinel-swarm needs you: ${what}`, status: 'proactive' })
 }
 
 async function loadSettings($: EngineInterface, repo: string, change: readonly string[] = []): Promise<void> {

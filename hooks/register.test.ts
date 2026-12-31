@@ -1795,6 +1795,22 @@ describe('the swarm row and the control tool', () => {
     })
   }
 
+  test('a new request sends one Claude Code push notification', async ($, on) => {
+    const pushed: string[] = []
+    on('ui.toast', () => ({ value: undefined }))
+    mock.store(on)
+    on('tool.call', { tool: 'PushNotification' }, (_$, e) => {
+      pushed.push(String((e as { message?: unknown }).message))
+      return { result: { message: '', pushSent: true } } as never
+    })
+    const w = session(on, { ...RAN, answers: waitingRun([{ directive_id: 7, question: 'Which branch?', asked_at: 'T' }]) })
+    await $.command.run({ command: 'swarm-pause', args: '' } as never)
+    await w.clock.settle()
+    await $.command.run({ command: 'swarm-pause', args: '' } as never)
+    await w.clock.settle()
+    expect(pushed).toEqual(['sentinel-swarm needs you: asks you (directive 7)'])
+  })
+
   test('the row has no warning when nothing waits', async ($, on) => {
     on('ui.toast', () => ({ value: undefined }))
     const w = session(on, { ...RAN, answers: waitingRun([]) })

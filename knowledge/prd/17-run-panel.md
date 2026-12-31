@@ -54,6 +54,10 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
   `⚠ needs you` button (`⚠ 2 need you` for two), after the pause and stop buttons. It opens
   the pane on the Run tab, so a closed pane does not hide a request. It does not count a
   wait that only `claude agents` reports, until the watchdog records it.
+- When something new starts waiting, a session that is not a swarm role calls Claude Code's
+  `PushNotification`, once per item across sessions (`$.store`). Claude Code delivers it to
+  the desktop, and to the phone while Remote Control is connected, and skips it while the
+  user is at the terminal. It needs an open session in the repo.
 - The state word and buttons follow the newest run that has not ended:
 
 | State | Row shows | Buttons |
