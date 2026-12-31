@@ -11,7 +11,7 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
 - `.claude-plugin/` — `plugin.json`. The repo ships no marketplace: the plugin installs
   as `sentinel-swarm@alexk413x` from `Alexk413x/marketplace`, which reads the `release`
   branch.
-- `skills/` — `swarm-protocol`, `run`, `status`, `resume`, `setup`.
+- `skills/` — `swarm-protocol`, `run`, `status`, `resume`, `setup`, `coordinate`.
 - `hooks/` — `hooks.json`, which carries no command hooks and names one module,
   `register.tsx`: the plugin's mod, which runs every role's ledger hooks in its swarm
   sessions, draws the run panel and the swarm row above the prompt, gives agents the
@@ -39,7 +39,8 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
   `configure` reads and changes role models, efforts,
   and the session cap, `directive` steers a live run from an ordinary session, `close` closes a run the
   ledger cannot finish, `pause` and `resume` pause and resume the run without
-  the Oracle, `stop` halts every session of the run at once, `panel` prints the run panel's snapshot, and `permission` answers a held
+  the Oracle, `stop` halts every session of the run at once, `panel` prints the run panel's snapshot, `fleet` prints a short status of
+  several repos' runs for the `coordinate` skill, and `permission` answers a held
   permission request from the panel.
 - `knowledge/` — `code_graph.db`, the codebase-kg map of this repo, and `prd/`, the
   source-of-truth documents with their index in `prd/README.md`. Both committed.

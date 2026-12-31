@@ -59,6 +59,9 @@ the role files and hook script, and keeps your settings. Old role files are save
 3. Watch the run in agent view: every role is its own session. `/sentinel-swarm:status`
    reads the run's state, and `/sentinel-swarm:resume` picks up a stopped run.
 
+For one goal across several repos, `/sentinel-swarm:coordinate` runs one swarm per repo
+and relays between them from one session.
+
 To take back control, type one of these in any Claude Code session in the repo, a swarm
 session included. They run at once and use no tokens:
 

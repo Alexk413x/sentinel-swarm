@@ -31,6 +31,7 @@ piece can be built and tested alone.
 | `queries.py` | SQL the hooks, the watchdog, the watch listener, and the front share: the live run, the latest live Oracle, the submitted handoffs, and the unread count |
 | `paths.py` | `config_dir`, `claude_json_path`, `same_path`, and `unlink_quiet` |
 | `directive.py` | `mcp/launch/ledger.py directive`: sends the live run's Oracle a directive from an ordinary session |
+| `fleet.py` | `mcp/launch/ledger.py fleet`: a short read-only status of the newest run in each repo named, built from `panel.document`, with a change token per repo and `--wait` for the `coordinate` skill |
 | `pause.py`, `resume.py` | `mcp/launch/ledger.py pause` and `resume`: pause and resume the live run from an ordinary session, through `pauses.user_pause` and `pauses.user_resume` |
 | `permission.py` | Permission requests a role's mod holds for the run panel (`permission_requests`): `open_request`, `wait_answer` (the long poll, which expires a request past `expires_at`), `close` (`expired` or `withdrawn`), `answer`, `open_requests` for the panel and the watchdog, and `input_text` and `one_line`, the one-line input summary the watchdog shares. As `mcp/launch/ledger.py permission`, it answers a request with `--allow` or `--deny` from the panel |
 | `env.py` | The repo root and ledger path an entry point reads from `CLAUDE_PROJECT_DIR` and `SENTINEL_SWARM_LEDGER_DB` |
