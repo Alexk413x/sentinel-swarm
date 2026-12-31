@@ -98,6 +98,7 @@ _GIT_WORD = (
 )
 _GIT_COMMAND = re.compile(rf"\s*git(?:[ \t]+{_GIT_WORD})+\s*")
 _QUOTED_SPAN = re.compile(rf"""''|""|{_GIT_QUOTED}""")
+_TEST_NAME = re.compile(r"(?:::[A-Za-z0-9_.\-]+)+$")
 # PowerShell's stop-parsing token and comma arrays.
 _PWSH_REWRITTEN = re.compile(r"""(?<!\S)--%|,[-@"]""")
 # The only braces that no shell expands or reads as a script block: `@{...}` and `^{...}`.
@@ -539,12 +540,12 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
             return True
     if any(_lint_own_file(ledger, caller, lint, argv) for lint in lints):
         return True
-    if any(
-        "{target}" in test
-        and _lint_own_file(ledger, caller, test, [a.split("::", 1)[0] for a in argv])
-        for test in tests
-    ):
-        return True
+    # A test name may follow "::", and only as a plain word: a shell expands anything else
+    # into more arguments.
+    if "$" not in command:
+        plain = [_TEST_NAME.sub("", a) for a in argv]
+        if any("{target}" in t and _lint_own_file(ledger, caller, t, plain) for t in tests):
+            return True
     if role != "coder":
         return False
     removed = _git_rm_paths(argv)

@@ -282,6 +282,13 @@ def test_pre_shell_allows_the_test_command_and_read_only_git(ledger: Ledger) -> 
         "pytest -q tests",
         "pytest -q tests/test_other.py",
         "pytest -q tests/test_mine.py tests",
+        "pytest -q tests/test_mine.py::x${IFS}tests",
+        "pytest -q tests/test_mine.py::x$IFS--junitxml=src/other.py",
+        "pytest -q tests/test_mine.py::x{,} tests",
+        "pytest -q tests/test_mine.py::{x,../test_other.py}",
+        "pytest -q tests/test_mine.py::x*",
+        "pytest -q tests/test_mine.py::x@(tests)",
+        "pytest -q $HOME tests/test_mine.py",
     ],
 )
 def test_pre_shell_denies_a_coder_tests_outside_its_own_files(ledger: Ledger, command: str) -> None:
@@ -1880,3 +1887,14 @@ def test_a_post_fired_before_the_stop_is_not_counted_twice(ledger: Ledger) -> No
     later = {**late, events.FIRED_AT_KEY: stamp(utcnow().replace(year=utcnow().year + 1))}
     events.handle_post_activity(ledger, later)
     assert _background(ledger, lead_id) == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["pytest -q tests/test_mine.py::test_x", "pytest -q tests/test_mine.py::TestA::test_b-1.0"],
+)
+def test_pre_shell_allows_a_coder_one_test_of_its_own_file(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "sh", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    assert events.handle_pre_shell(ledger, data) is None
