@@ -5,7 +5,6 @@ import {
   ASK_COLOR,
   BACKGROUND_COLOR,
   CODE_COLOR,
-  modelLabel,
   NO_LEDGER,
   ROLE_COLOR,
   SPANNING_ROLES,
@@ -781,10 +780,6 @@ export const register: Register = on => {
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
       const [glyph, alert] = mark(agent, asked.length > 0, step)
-      const model = modelLabel(agent.model)
-      const card = agent.queued
-        ? `queued: ${agent.park_reason ?? 'waits to start'}`
-        : `${model}${agent.effort ? ` · ${agent.effort} effort` : ''}`
       const badges = `${agent.unread ? ` ✉${agent.unread}` : ''}${agent.owed ? ` ↯${agent.owed}` : ''}`
       const taskKey = `${row.key}#task`
       const dim = asked.length === 0 && dimmed(agent)
@@ -818,9 +813,6 @@ export const register: Register = on => {
             {fold}
             <Box key={`${row.key}:name`} flexShrink={0}>
               {title}
-              <Box position="absolute" top={-1} left={0} display="none" hover={{ display: 'flex' }}>
-                <Text inverse> {card} </Text>
-              </Box>
             </Box>
             {agent.background > 0 && (
               <Box flexShrink={0}>

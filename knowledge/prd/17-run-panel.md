@@ -317,8 +317,8 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
 - Each run sits in its own bordered section. Clicking the header line collapses or
   expands it. The newest run starts expanded.
 - Each agent row shows a status glyph, its name in its role colour, its unread and owed
-  counts, and its own task at the right end of the line. Hovering the name shows the
-  model and effort, or a queued row's queue reason.
+  counts, and its own task at the right end of the line. Its open card starts with the
+  role, model, and effort, and shows a queued row's reason. A row has no hover text.
 - After the title, in the `suggestion` theme colour, a row shows the number of
   background tasks the agent's session runs, and nothing for none (`lead-a (3) 2`). It
   is the document's `background`. See "The background task count" below.

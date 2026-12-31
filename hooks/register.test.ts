@@ -2167,6 +2167,16 @@ describe('the testing mark, the background task count, and the help tab', () => 
     await ui.unmount()
   })
 
+  test('no hover pop-up, and the open card starts with the model and effort', async ($, on) => {
+    const { ui, clock } = await panelOf($, on, { model: 'claude-opus-5-6', effort: 'medium' })
+    expect(await ui.find({ type: 'Text', text: /medium effort/ })).toBeUndefined()
+    await ui.press({ key: 'run:3/oracle/coder-a' })
+    await clock.settle()
+    const facts = (await ui.findAll({ type: 'Text' })).map(found => found.text).filter(text => text.includes('medium effort'))
+    expect(facts).toEqual(['coder · opus · medium effort'])
+    await ui.unmount()
+  })
+
   test('the settings tab starts with the legend, whose busy and testing symbols move', async ($, on) => {
     const { ui, clock } = await panelOf($, on, {})
     await $.session.start({ source: 'startup', cwd: CWD } as never)

@@ -23,6 +23,8 @@
 
 ## Done
 
+- 2026-12-30: The watchdog files a finding again when the Oracle read it and it still stands after `stuck_minutes`. Evidence: the watchdog tests failed before the change and pass with it. Not seen in a live run.
+- 2026-12-30: An agent row has no hover pop-up; its open card starts with the model and effort. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: A Messages tab lists the run's agent messages and directives, each opening to its full text. Evidence: the panel and mod tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-30: The Settings tab starts with the legend, with moving busy and testing symbols. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: The panel lists directives newest first, and a press opens one to its full text. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.
