@@ -23,6 +23,7 @@ import {
   flatten,
   HELP_MARKS,
   HELP_SECTIONS,
+  TEST_FRAMES,
   holdForPanel,
   inline,
   isTesting,
@@ -153,6 +154,7 @@ const chosenRepo = atom({ plugin: 'sentinel-swarm', key: 'panelRepo' } as const,
 const opened = atom({ plugin: 'sentinel-swarm', key: 'panelOpen' } as const, {} as Record<string, boolean>, { shape: 'open-1' })
 const openTask = atom({ plugin: 'sentinel-swarm', key: 'panelOpenTask' } as const, '', { shape: 'open-task-1' })
 const openAgent = atom({ plugin: 'sentinel-swarm', key: 'panelOpenAgent' } as const, '', { shape: 'open-agent-1' })
+const openDirective = atom({ plugin: 'sentinel-swarm', key: 'panelOpenDirective' } as const, '', { shape: 'open-directive-1' })
 const openBrief = atom({ plugin: 'sentinel-swarm', key: 'panelOpenBrief' } as const, '', { shape: 'open-brief-1' })
 const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '', { shape: 'notice-1' })
 const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const, {} as Record<string, PanelAnswer>, { shape: 'answers-1' })
@@ -456,6 +458,7 @@ export const register: Register = on => {
     const asksOf = (name: string, index: number) => (asks[index] ?? []).filter(item => item.agent === name)
     const shownTask = await read($, openTask)
     const shownAgent = await read($, openAgent)
+    const shownDirective = await read($, openDirective)
     const failure = await read($, notice)
     const drafts = await read($, answers)
     const step = await read($, beat)
@@ -951,13 +954,20 @@ export const register: Register = on => {
               <Text bold dimColor>
                 Your directives
               </Text>
-              {(view.directives ?? []).map(directive => (
-                <Box key={`directive:${run.run_id}:${directive.directive_id}`}>
-                  <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap="truncate-end">
-                    {directiveLine(directive, now)}
-                  </Text>
-                </Box>
-              ))}
+              {[...(view.directives ?? [])].reverse().map(directive => {
+                const id = `${run.run_id}:${directive.directive_id}`
+                const full = shownDirective === id
+                return (
+                  <Box key={`directive:${id}`} flexDirection="column">
+                    <Button key={`directive-open:${id}`} plain onPress={() => void act($, 'The directive did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
+                      <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap={full ? 'wrap' : 'truncate-end'}>
+                        {full ? '▾' : '▸'} {directiveLine(directive, now)}
+                      </Text>
+                    </Button>
+                    {full && <Text>{directive.body}</Text>}
+                  </Box>
+                )
+              })}
             </Box>
           )}
         </Box>
@@ -1047,6 +1057,19 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {header}
+          <Box key="legend" flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
+            <Box flexDirection="row" flexWrap="wrap">
+              <Text dimColor>agents </Text>
+              <Box key="legend:busy"><Text>{Math.floor(step / 2) % 2 === 1 ? '○' : '●'}</Text></Box>
+              <Text dimColor> busy ○ idle </Text>
+              <Box key="legend:testing"><Text>{TEST_FRAMES[step % TEST_FRAMES.length]}</Text></Box>
+              <Text dimColor> testing ⏸ parked ✕ gone · ended <Text color={WAIT_COLOR}>{WAIT_GLYPH}</Text> waiting on you ✉ unread ↯ wake-up owed</Text>
+            </Box>
+            <Text dimColor>
+              work ○ waiting <Text color={TASK_MARK.active?.[1]}>●</Text> in progress <Text color={TASK_MARK.done?.[1]}>✓</Text> done <Text color={TASK_MARK.problem?.[1]}>!</Text> incomplete
+            </Text>
+            <Text dimColor>dimmed: ended or not started</Text>
+          </Box>
           {failure !== '' && <Text color="error">{failure}</Text>}
           {settings === null || settings.repo !== repo ? (
             <Text dimColor>Press Settings to read {repo}/.claude/sentinel-swarm.local.md.</Text>
@@ -1448,7 +1471,8 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
 
 async function beatIfWorking($: EngineInterface): Promise<void> {
   const { snapshot } = await read($, fetched)
-  if (snapshot === null || !liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent))) return
+  const moving = (await read($, panelTab)) === 'settings' || (snapshot !== null && liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent)))
+  if (!moving) return
   if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => (value + 1) % 4)
 }
 

@@ -424,7 +424,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
     })
   }
   const oracle = agents.find(agent => agent.role === 'oracle')?.name ?? null
-  for (const q of asked.questions) {
+  for (const q of [...asked.questions].reverse()) {
     items.push({
       key: `question:${run}:${q.directive_id}`,
       agent: oracle,

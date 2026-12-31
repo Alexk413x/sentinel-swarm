@@ -1192,6 +1192,44 @@ describe('your directives', () => {
   })
 })
 
+describe('directive order and detail', () => {
+  const sent = (directive_id: number, body: string): PanelDirective => ({
+    directive_id, source: 'user_chat', sender: 'alex', body, status: 'seen', at: '2026-11-14T10:05:00Z', note: null, outcome: null,
+  })
+  const long = `${'Do the parser first. '.repeat(6)}Then stop.`
+
+  test('lists the newest directive first and opens one to its full text', async ($, on) => {
+    const view = runView({ directives: [sent(7, long), sent(8, 'Second.')] })
+    const snapshot: PanelSnapshot = { repo: CWD, generated_at: '', runs: [view] }
+    const clock = mock.clock(on, { now: 1_000 })
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('ui.panes', () => ({ value: [] }))
+    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(snapshot) } }))
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await clock.settle()
+
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as never)
+    const order = (await ui.findAll({ type: 'Button' })).map(found => found.text).filter(text => /^▸ #/.test(text))
+    expect(order.map(text => text.slice(2, 4))).toEqual(['#8', '#7'])
+    expect(await ui.find({ type: 'Text', text: /Then stop\./ })).toBeUndefined()
+
+    await ui.press({ key: 'directive-open:3:7' })
+    await clock.settle()
+    expect((await ui.find({ key: 'directive:3:7' }))?.text).toContain('Then stop.')
+
+    await ui.press({ key: 'directive-open:3:7' })
+    await clock.settle()
+    expect(await ui.find({ type: 'Text', text: /Then stop\./ })).toBeUndefined()
+    await ui.unmount()
+  })
+
+  test('waiting questions come newest first', () => {
+    const questions = [7, 8].map(directive_id => ({ directive_id, question: 'Which?', asked_at: null }))
+    const view = runView({ waiting: { questions, findings: [], paused: null, permissions: [] } })
+    expect(attention(view, []).map(item => item.directiveId)).toEqual([8, 7])
+  })
+})
+
 describe('the panel draws what waits on you', () => {
   const PANE_PROPS = { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } as const
   const LISTING = JSON.stringify([{ sessionId: 'sess-coder', name: 'host-r3-coder-a', status: 'waiting', waitingFor: 'permission prompt' }])
@@ -2044,7 +2082,7 @@ describe('the testing mark, the background task count, and the help tab', () => 
     on('command.register', () => ({ value: undefined }))
     on('ui.open', () => ({ value: { isPlaced: true } }))
     on('ui.panes', () => ({ value: [{ id: 'swarm-run' }] }) as never)
-    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(snapshot) } }))
+    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(e.argv.includes('configure') ? { roles: [], model_choices: [], efforts: [], parallelism_cap: 16, cap_default: true } : snapshot) } }))
     await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
     await clock.settle()
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
@@ -2096,6 +2134,25 @@ describe('the testing mark, the background task count, and the help tab', () => 
     const { ui } = await panelOf($, on, { background: 2 })
     const counts = await ui.findAll({ type: 'Text', text: /^ \d+$/ })
     expect(counts.map(found => [found.text, found.props.color])).toEqual([[' 2', 'suggestion']])
+    await ui.unmount()
+  })
+
+  test('the settings tab starts with the legend, whose busy and testing symbols move', async ($, on) => {
+    const { ui, clock } = await panelOf($, on, {})
+    await $.session.start({ source: 'startup', cwd: CWD } as never)
+    await ui.press({ key: 'tab-settings' })
+    await clock.settle()
+    const busy = async () => (await ui.find({ key: 'legend:busy' }))?.text
+    const testing = async () => (await ui.find({ key: 'legend:testing' }))?.text
+    const first = [await busy(), await testing()]
+    expect((await ui.find({ key: 'legend' }))?.text).toContain('waiting on you')
+    expect((await ui.find({ key: 'legend' }))?.text).toContain('dimmed: ended or not started')
+    await clock.advance(1_000)
+    await clock.settle()
+    expect(await busy()).not.toBe(first[0])
+    await clock.advance(500)
+    await clock.settle()
+    expect(await testing()).not.toBe(first[1])
     await ui.unmount()
   })
 

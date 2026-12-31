@@ -102,6 +102,10 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
   of its live agents that have not expired (`permissions`: the request id, the agent,
   the tool, the input summary, Claude Code's reason, and when it was asked and
   expires), and a paused run's reason (the reason of the run's latest move to `paused`).
+- The Settings tab starts with a compact legend of the agent and work symbols. Its busy
+  and testing symbols move as they do in the tree.
+- The panel lists directives and waiting questions newest first. Pressing a line under
+  "Your directives" opens its full text, and pressing it again closes it.
 - Each run also carries `directives`: its open directives from `user_chat`,
   `outside_session`, and `skill`, plus the 5 newest of them that resolved, each with its
   state (`unread`, `seen`, `queued`, `needs_user`, or `resolved`), the time of that state,
