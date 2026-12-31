@@ -674,9 +674,13 @@ export const register: Register = on => {
           )}
           {where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
           {item.directiveId !== null && (
-            <Box flexDirection="row">
+            <Box key={`prefill:${item.key}`} flexDirection="row" gap={1} marginTop={1}>
+              <Text dimColor>Agent:</Text>
+              <Button key={`read:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
+                Read →
+              </Button>
               <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
-                fix
+                Fix →
               </Button>
             </Box>
           )}
@@ -696,9 +700,8 @@ export const register: Register = on => {
               <Input
                 key={answerKey}
                 autoFocus
-                label=": "
                 placeholder={`Reply to Directive ${item.directiveId}...`}
-                rows={3}
+                rows={(answer?.draft ?? '').length > 40 || (answer?.draft ?? '').includes('\n') ? 3 : 1}
                 submitLabel="send"
                 value={answer?.draft ?? ''}
                 onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}

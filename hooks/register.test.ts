@@ -1559,7 +1559,6 @@ describe('the panel draws what waits on you', () => {
   test('the answer field takes the focus first, and a press on the question asks for it', async ($, on) => {
     const { ui, clock, toasts } = await askedPanel($, on)
     expect((await ui.find({ key: 'answer:question:3:7' }))?.props.autoFocus).toBe(true)
-    expect((await ui.find({ key: 'answer:question:3:7' }))?.props.rows).toBe(3)
     expect((await ui.find({ key: 'ask:question:3:7:0' }))?.text).toContain('Which branch?')
     await ui.press({ key: 'ask:question:3:7:0' })
     await clock.settle()
@@ -1602,6 +1601,27 @@ describe('the panel draws what waits on you', () => {
     await ui.unmount()
   })
 
+  test('the card has an Agent row with Read and Fix buttons under a blank line', async ($, on) => {
+    const chat = chatBox(on)
+    const { ui, clock } = await askedPanel($, on)
+    expect((await ui.find({ key: 'prefill:question:3:7' }))?.props.marginTop).toBe(1)
+    expect((await ui.find({ key: 'prefill:question:3:7' }))?.text.replace(/\s+/g, ' ')).toContain('Agent:')
+    expect((await ui.find({ key: 'read:question:3:7' }))?.text).toBe('Read →')
+    expect((await ui.find({ key: 'fix:question:3:7' }))?.text).toBe('Fix →')
+    await ui.press({ key: 'read:question:3:7' })
+    await clock.settle()
+    expect(chat.filled).toEqual(['append:Read Directive #7 '])
+    await ui.unmount()
+  })
+
+  test('the answer field is one row until the text is long', async ($, on) => {
+    const { ui } = await askedPanel($, on)
+    expect((await ui.find({ key: 'answer:question:3:7' }))?.props.rows).toBe(1)
+    await (ui as unknown as { input: (target: { key: string; text: string }) => Promise<unknown> }).input({ key: 'answer:question:3:7', text: ' '.repeat(60) })
+    expect((await ui.find({ key: 'answer:question:3:7' }))?.props.rows).toBe(3)
+    await ui.unmount()
+  })
+
   test('the fix button asks to read and solve the directive', async ($, on) => {
     const chat = chatBox(on)
     const { ui, clock } = await askedPanel($, on)
@@ -1624,7 +1644,7 @@ describe('the panel draws what waits on you', () => {
   test('the answer field names the directive, under a blank line, with no other hint', async ($, on) => {
     const { ui } = await askedPanel($, on)
     const field = await ui.find({ key: 'answer:question:3:7' })
-    expect(field?.props.label).toBe(': ')
+    expect(field?.props.label ?? '').toBe('')
     expect(field?.props.placeholder).toBe('Reply to Directive 7...')
     expect((await ui.find({ key: 'field:question:3:7' }))?.props.marginTop).toBe(1)
     expect(await ui.find({ type: 'Text', text: /Type the answer/ })).toBeUndefined()
@@ -2090,7 +2110,7 @@ describe('the testing mark, the background task count, and the help tab', () => 
       expect(await ui.find({ key: `help:${symbol}` })).toBeDefined()
     }
     const text = (await ui.findAll({ type: 'Text' })).map(found => found.text).join('\n')
-    for (const said of ['Read Directive #', 'and solve the issue there', 'Neither sends it', 'Allow', 'Deny', 'two presses', '⚠ needs you', 'push notification']) {
+    for (const said of ['Read Directive #', 'and solve the issue there', 'None of them sends it', 'Allow', 'Deny', 'two presses', '⚠ needs you', 'push notification']) {
       expect(text).toContain(said)
     }
     expect(await ui.find({ key: 'run:3' })).toBeUndefined()
