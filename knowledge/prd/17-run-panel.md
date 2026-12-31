@@ -208,7 +208,8 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
   - A `needs_user` directive's box can hand the directive to the chat. An `Agent:` row under a blank line holds
     `Read →`, which puts the same text, and `Fix →`, which puts
     `Read Directive #<id> and solve the issue there`. `Copy`, at the right of
-    that row, puts the directive's text on the clipboard. None of them sends it, so the user can add
+    that row, puts the box's header (title, directive number and
+    time) and the whole text on the clipboard. None of them sends it, so the user can add
     instructions; a draft already there is kept, with the text on a new line. A toast says
     to press Esc, because a mod cannot move the keyboard to the prompt box.
   - A `needs_user` directive's box has an answer field. A blank line is above it, its row has

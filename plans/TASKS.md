@@ -24,6 +24,7 @@
 
 ## Done
 
+- 2026-12-30: Copy takes the card's header with its text, and 0.14.1 is released. Evidence: the mod test failed before the change; local gates pass on the release commit; the release workflow result is checked after the push.
 - 2026-12-30: The Tasks group has blank lines around it, the run box lists five directives at one line each, and the answer row is shaded and starts with one `:`. Evidence: the mod tests failed before the change and pass with it; a scratch terminal session showed that the engine adds its own `:` after a label. Not tried in a live terminal.
 - 2026-12-30: The Help tab's busy and testing symbols move, and Settings has no legend. Evidence: the mod test failed before the change and passes with it. Not tried in a live terminal.
 - 2026-12-30: A waiting card's title collapses its description, and Copy copies the directive text. Evidence: the mod tests failed before the change and pass with it. Not tried in a live terminal.

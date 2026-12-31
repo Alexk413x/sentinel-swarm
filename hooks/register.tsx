@@ -686,7 +686,7 @@ export const register: Register = on => {
                   Fix →
                 </Button>
               </Box>
-              <Button key={`copy:${item.key}`} onPress={press => void act($, 'The directive was not copied', () => copyText($, item.directiveId ?? 0, item.lines.join('\n'), press.surface))}>
+              <Button key={`copy:${item.key}`} onPress={press => void act($, 'The directive was not copied', () => copyText($, item.directiveId ?? 0, copyable(item), press.surface))}>
                 Copy
               </Button>
             </Box>
@@ -1789,6 +1789,11 @@ async function replyTo($: EngineInterface, key: string, directiveId: number, tex
     $.ui.toast(`Your answer to directive ${directiveId} was not sent: ${errorText(err)}`)
   }
   await refresh($)
+}
+
+function copyable(item: Attention): string {
+  const at = item.at === null || Number.isNaN(Date.parse(item.at)) ? '' : ` · ${new Date(item.at).toLocaleTimeString()}`
+  return [`${item.title}${at}`, ...item.lines].join('\n')
 }
 
 async function copyText($: EngineInterface, directiveId: number, text: string, surface: UiCopyArgs['surface']): Promise<void> {

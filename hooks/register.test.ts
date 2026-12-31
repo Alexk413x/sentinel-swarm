@@ -1683,6 +1683,7 @@ describe('the panel draws what waits on you', () => {
     await clock.settle()
     expect(copied.length).toBe(1)
     expect(copied[0]).toContain('Which branch?')
+    expect(copied[0]?.split('\n')[0]).toMatch(/asks you \(directive 7\)/)
     expect(toasts).toEqual(['Directive #7 is copied.'])
     await ui.unmount()
   })

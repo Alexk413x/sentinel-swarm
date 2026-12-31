@@ -2,6 +2,29 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.14.1] — 2026-12-30 — tidier panel cards
+
+### Upgrading
+
+- Setup runs again by itself after this update, at the next session, launch, or resume.
+
+### Added
+
+- A waiting card's header collapses and reopens its description.
+- A `Copy` button on the card copies its header and whole description.
+
+### Changed
+
+- The answer row is shaded and starts with one `:`.
+- The Tasks group has a blank line above and below it.
+- "Your directives" lists the five newest, one line each, and a press opens the Messages tab.
+- The Help tab's busy and testing symbols move. The Settings tab has no legend.
+
+### Fixed
+
+- A module review no longer asks for a run of a test that was deleted when its file was
+  settled as incomplete.
+
 ## [0.14.0] — 2026-12-30 — own tests only, and a fuller panel
 
 ### Upgrading
