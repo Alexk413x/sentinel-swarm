@@ -275,6 +275,22 @@ def test_pre_shell_allows_the_test_command_and_read_only_git(ledger: Ledger) -> 
     assert events.handle_pre_shell(ledger, ok_git) is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pytest -q",
+        "pytest -q tests",
+        "pytest -q tests/test_other.py",
+        "pytest -q tests/test_mine.py tests",
+    ],
+)
+def test_pre_shell_denies_a_coder_tests_outside_its_own_files(ledger: Ledger, command: str) -> None:
+    ctx = _bootstrap(ledger)
+    coder = _spawn_coder(ledger, ctx, "sh", "src/mine.py", "tests/test_mine.py")
+    data = {"agent_id": coder["agent_id"], "tool_input": {"command": command}}
+    assert "tests_run" in _reason(events.handle_pre_shell(ledger, data))
+
+
 def test_the_shell_deny_text_allows_git_branch_only_as_a_listing(ledger: Ledger) -> None:
     ctx = _bootstrap(ledger)
     coder = _spawn_coder(ledger, ctx, "gt", "src/mine.py", "tests/test_mine.py")

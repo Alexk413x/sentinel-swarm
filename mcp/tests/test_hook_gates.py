@@ -121,7 +121,11 @@ def test_a_driver_subagent_runs_only_the_build_command(ledger: Ledger) -> None:
     assert "npm run build" in _reason(denied)
 
 
-def test_the_shell_gate_allows_every_test_command_by_path(tmp_path: Path) -> None:
+def test_the_shell_gate_allows_every_test_command_by_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = ["tests/a.py", "apps/web/src/a.test.ts", "packages/api/a.test.ts"]
+    monkeypatch.setattr(events, "_owned_paths", lambda ledger, caller: own)
     mapped = (
         "test_command_by_path:\n"
         "  apps/web: npx vitest run --root apps/web {target}\n"

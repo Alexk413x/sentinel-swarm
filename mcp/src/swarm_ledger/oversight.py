@@ -158,8 +158,8 @@ class OversightMixin(LedgerHost):
         needed = _needed_target(paths)
         raise LedgerError(
             f"{missing} on a target that holds the module's test files. Passing runs used "
-            f"target {used}; call tests_run with target={needed!r}, or once for each "
-            "test folder left out"
+            f"target {used}; call tests_run with target={needed!r}, or, when that folder "
+            f"holds tests that are not this module's, once for each of: {', '.join(paths)}"
         )
 
     def _passing_full_test_after(

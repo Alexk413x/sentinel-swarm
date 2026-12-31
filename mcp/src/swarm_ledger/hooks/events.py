@@ -467,6 +467,11 @@ def _allowed_templates(ledger: Ledger, role: str) -> list[str]:
     return [t for t in templates if t]
 
 
+def _test_templates(ledger: Ledger) -> list[str]:
+    templates = (ledger.settings.test_command, *ledger.settings.test_command_by_path.values())
+    return [t for t in templates if t]
+
+
 def _targeted_lints(ledger: Ledger, role: str) -> list[str]:
     if role == "driver":
         return []
@@ -525,13 +530,20 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
     if not argv or role == "manager":
         return False
     lints = _targeted_lints(ledger, role)
+    tests = _test_templates(ledger) if role == "coder" else []
     for template in _allowed_templates(ledger, role):
-        if template in lints:
+        if template in lints or template in tests:
             continue
         prefix = shlex.split(template.replace("{target}", ""), posix=_POSIX)
         if prefix and argv[: len(prefix)] == prefix:
             return True
     if any(_lint_own_file(ledger, caller, lint, argv) for lint in lints):
+        return True
+    if any(
+        "{target}" in test
+        and _lint_own_file(ledger, caller, test, [a.split("::", 1)[0] for a in argv])
+        for test in tests
+    ):
         return True
     if role != "coder":
         return False
@@ -648,6 +660,7 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
     if caller["role"] in _HOST_COMMAND_ROLES:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
+        allowed.append("tests only on your own files; run them with tests_run")
         allowed.append("git rm of your own claimed paths")
         allowed.append("read-only git (status, diff, log, show, ls-files) without --output")
         allowed.append("git branch as a listing only")

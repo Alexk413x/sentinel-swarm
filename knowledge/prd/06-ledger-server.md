@@ -323,7 +323,11 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   `notified_at` and `seen_at`. Mark a new tool read-only only when it writes no row, file, or session.
 - `tests_run(scope, target, force, include_slow)` is role-bound: `file` to the Coder
   (its own path or test path only), `module` to the Lead, `phase` to the Manager, `full`
-  to the Oracle. It builds the scope's command: `test_command_by_scope.<scope>`, else the
+  to the Oracle. Only the Oracle runs tests outside its own scope. A `module` or `phase`
+  run refuses a target that is missing, or that would run a test file the scope does not
+  claim: a scope's test file, with an optional `::` selector, or a folder (or Go `dir/...`)
+  whose test files are all the scope's. A command with no `{target}` cannot be narrowed
+  and runs as configured. It builds the scope's command: `test_command_by_scope.<scope>`, else the
   profile's `test_command`, with `{target}` replaced, or removed for no target. When the
   profile holds `test_command_by_path`, a call may run one command per path prefix and
   record them as one row; see "One command per path prefix" in

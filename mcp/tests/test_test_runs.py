@@ -7,6 +7,7 @@ import sys
 import time
 from datetime import timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from helpers import (
@@ -791,7 +792,7 @@ def test_a_file_run_uses_the_command_of_the_longest_matching_prefix(tmp_path: Pa
     assert (default["passed"], default["ok"]) == (3, True)
 
 
-def test_a_module_run_runs_the_prefixes_that_hold_its_files_and_the_default_for_the_rest(
+def test_a_module_run_with_no_target_refuses_the_unnamed_default_suite(
     tmp_path: Path,
 ) -> None:
     root = _by_path_host(
@@ -799,10 +800,8 @@ def test_a_module_run_runs_the_prefixes_that_hold_its_files_and_the_default_for_
     )
     ledger = _ledger(root)
     ctx, _ = _coder(ledger)
-    result = ledger.tests_run("lead-p1-module-1", ctx["lead"]["agent_id"], "module")
-    assert "--web" not in result["command"]
-    assert "--pkg pkg" in result["command"]
-    assert (result["passed"], result["ok"]) == (10, True)
+    with pytest.raises(LedgerError, match="only your module's own tests"):
+        ledger.tests_run("lead-p1-module-1", ctx["lead"]["agent_id"], "module")
 
 
 def test_a_full_run_sums_every_part_and_keeps_one_row_and_a_header_per_part(
@@ -1191,3 +1190,36 @@ def test_profile_set_refuses_a_lint_or_build_path_entry_it_cannot_use(tmp_path: 
         ledger.profile_set("oracle", ctx["oracle_id"], build_command_by_path={"pkg": " "})
     with pytest.raises(LedgerError, match="starts a server or a watcher"):
         ledger.profile_set("oracle", ctx["oracle_id"], build_command_by_path={"web": "npm run dev"})
+
+
+@pytest.mark.parametrize(
+    ("scope", "caller", "role", "target"),
+    [
+        ("module", "lead-p1-module-1", "lead", None),
+        ("module", "lead-p1-module-1", "lead", "."),
+        ("module", "lead-p1-module-1", "lead", "tests"),
+        ("module", "lead-p1-module-1", "lead", "tests/test_other.py"),
+        ("module", "lead-p1-module-1", "lead", "./..."),
+        ("phase", "mgr-p1-phase-1", "manager", None),
+        ("phase", "mgr-p1-phase-1", "manager", "tests"),
+    ],
+)
+def test_a_module_or_phase_run_refuses_tests_outside_its_scope(
+    tmp_path: Path, scope: Literal["module", "phase"], caller: str, role: str, target: str | None
+) -> None:
+    root = _host(tmp_path)
+    (root / "tests" / "test_other.py").write_text("", encoding="utf-8")
+    ledger = _ledger(root)
+    ctx, _ = _coder(ledger)
+    with pytest.raises(LedgerError, match="tests/test_good.py"):
+        ledger.tests_run(caller, ctx[role]["agent_id"], scope, target)
+
+
+@pytest.mark.parametrize(
+    "target", ["tests/test_good.py", "tests/test_good.py::test_x", "tests", "tests/..."]
+)
+def test_a_module_run_takes_its_own_test_files(tmp_path: Path, target: str) -> None:
+    ledger = _ledger(_host(tmp_path))
+    ctx, _ = _coder(ledger)
+    result = ledger.tests_run("lead-p1-module-1", ctx["lead"]["agent_id"], "module", target)
+    assert result["ok"] is True

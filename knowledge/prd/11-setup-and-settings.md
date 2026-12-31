@@ -459,6 +459,9 @@ A repo with several test runners, such as a web app and an API package, sets
   non-superseded file or test file of the module, the phase, or the run; a full run takes
   every prefix in the map. A claimed path outside every prefix also runs the scope's
   usual command. A scope that reaches no prefix runs the usual command alone, as with no map.
+- **Module and phase limits:** every part whose command holds `{target}` must run only the
+  scope's own tests, so a call with no target refuses when a part would run a whole folder.
+  See `tests_run` in [06-ledger-server.md](06-ledger-server.md).
 - **The target of each part:** the scope's usual target when it lies under the prefix,
   otherwise the prefix itself. The usual command keeps the scope's usual target, and a full
   run with no `full_target` still refuses when that command holds `{target}`.

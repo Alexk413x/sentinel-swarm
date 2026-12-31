@@ -144,6 +144,30 @@ def plan_parts(
     return parts
 
 
+_TEST_FILE_RE = re.compile(
+    r"^test_.*\.py$|_test\.(py|go|rb|dart|exs)$|\.(test|spec)\.[cm]?[jt]sx?$"
+    r"|(Test|Tests|Spec)\.(kt|java|swift|cs|scala)$"
+)
+_SKIPPED_DIRS = {"node_modules", "__pycache__", "venv", "build", "dist", "target"}
+
+
+def holds_only(repo_root: Path, target: str, paths: Sequence[str]) -> bool:
+    """Whether a run of `target` runs no test file outside `paths`."""
+    root = repo_root.resolve()
+    owned = {(root / path).resolve() for path in paths}
+    spot = (root / target.split("::", 1)[0].removesuffix("/...")).resolve()
+    if spot in owned:
+        return True
+    if not spot.is_relative_to(root) or not spot.is_dir():
+        return False
+    for folder, names, files in os.walk(spot):
+        names[:] = [n for n in names if not n.startswith(".") and n not in _SKIPPED_DIRS]
+        for name in files:
+            if _TEST_FILE_RE.search(name) and (Path(folder) / name).resolve() not in owned:
+                return False
+    return True
+
+
 def is_pytest(command: str) -> bool:
     return _PYTEST_WORD_RE.search(command) is not None
 

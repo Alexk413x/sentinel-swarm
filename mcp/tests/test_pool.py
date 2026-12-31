@@ -137,6 +137,7 @@ def test_a_test_command_by_path_set_in_one_worker_reaches_tests_run_in_another(
 ) -> None:
     _seed_manager()
     other = _pool(host, 1)
+    (host / "pkg").mkdir(exist_ok=True)
     mapping = {"pkg": "echo 5 passed {target}"}
     try:
         _use(host, workers)
@@ -145,7 +146,7 @@ def test_a_test_command_by_path_set_in_one_worker_reaches_tests_run_in_another(
             {**ORACLE, "test_command": "echo 3 passed", "test_command_by_path": mapping},
         )
         _use(host, other)
-        ran = call("tests_run", {**MANAGER, "scope": "phase", "target": "pkg/x"})
+        ran = call("tests_run", {**MANAGER, "scope": "phase", "target": "pkg"})
     finally:
         other.close()
     assert ran["command"].startswith("echo 5 passed")

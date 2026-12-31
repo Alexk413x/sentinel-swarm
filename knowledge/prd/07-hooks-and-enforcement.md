@@ -462,6 +462,7 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
 | A role calls only its own ledger tools | The role file's `tools` allowlist, which names each `mcp__swarm-ledger__<tool>` in `identity.ROLE_TOOLS`; `server._call` refuses a live agent's call outside its set |
 | A handoff needs passing tests and a current graph | `handoff_submit` |
 | A test run outlives the tool call and no Claude Code shell runs it | `tests_run` starts the detached runner (`testrun.py`); the watchdog and server start sweep runs whose runner is gone to `abandoned` |
+| Only the Oracle runs tests beyond its own files | `tests_run` refuses a `module` or `phase` target that reaches another scope's test files, and `pre_shell` allows a Coder's test command only on its own file or test file |
 | A full run never collects from the repo root, and only declared skips count as clean | `tests_run` refuses a full run with `{target}` and no `full_target`; `test_run_passed` and `_CLEAN_TEST_RUN` need `skipped = allowed_skipped` |
 | A phase is approved only when its build passes | the detached runner runs `build_command` and every `build_command_by_path` command after a full run's tests; `test_run_passed` and `_CLEAN_TEST_RUN` need `build_exit_code = 0` on a row with a `build_command`, and `phase_review(accepted)` reads only a full run with the profile's current build commands |
 | No approval without a handoff and two sets of scores | `approve` |
