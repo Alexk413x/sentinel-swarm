@@ -5,6 +5,7 @@
 
 ## Planned
 
+- Keep a live run's ledger server off a working tree under edit: serve a copy, or pin the pool workers to the server's version. Done when a test shows an edit to the source does not reach a running server.
 - Count every suite for runners with no summary line: a cargo run reads only the first `test result:` line, and a Go suite's `--- SKIP` lines are dropped when the same command also prints a pytest summary (`testing.py` `_parse_counts`). Check: a skip in each case fails the run.
 - Run the `coordinate` skill live on two repos (`skills/coordinate/SKILL.md`, `knowledge/prd/19-coordinator.md`). Check: both runs launch from one session, a `fleet --wait` returns on a pause, and a directive relays one run's fact to the other.
 - Give an Oracle a ledger tool to message the coordinator, in place of the pause reason (`19-coordinator.md`, "Not built"). Check: a test shows the message in the repo's `fleet` entry without a pause.
