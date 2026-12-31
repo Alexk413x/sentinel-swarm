@@ -16,7 +16,7 @@ export type PanelSettings = {
   model_choices: string[]
   efforts: string[]
   parallelism_cap: number | null
-  cap_auto: boolean
+  cap_default: boolean
 }
 
 export type PanelAgent = {

@@ -133,7 +133,7 @@ class CapacityMixin(LedgerHost):
                 self._drop_queued(entry, str(exc))
                 continue
             try:
-                self._require_spawn_slot(brief, listing)
+                self._require_spawn_slot(brief)
             except SpawnDeferred as exc:
                 self._set_queue_reason(entry, str(exc))
                 continue

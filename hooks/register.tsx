@@ -928,10 +928,10 @@ export const register: Register = on => {
               ))}
               <Box flexDirection="row" flexWrap="wrap">
                 <Text bold>sessions at once </Text>
-                <Text>{settings.cap_auto ? `auto${cap === null ? '' : ` (${cap})`}` : (cap ?? 'no cap')} </Text>
+                <Text>{cap ?? 'no cap'} </Text>
                 {choice('cap:less', '-', false, ['--parallelism-cap', String(Math.max(1, (cap ?? 2) - 1))])}
                 {choice('cap:more', '+', false, ['--parallelism-cap', String((cap ?? 0) + 1)])}
-                {choice('cap:auto', 'auto', settings.cap_auto, ['--parallelism-cap', 'auto'])}
+                {choice('cap:default', 'default', settings.cap_default, ['--parallelism-cap', 'default'])}
               </Box>
               <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
               <Text dimColor>Changes apply from the next run.</Text>

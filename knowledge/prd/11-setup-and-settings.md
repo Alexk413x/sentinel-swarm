@@ -189,9 +189,8 @@ commands from the detected stack, confirms codebase-kg, and builds the graph. Se
   skips a script whose name contains `test` and one the settings already list, and
   prints one "Proposed host command" line per script, with its name, run, cwd, and
   interpreter. It writes nothing: the setup skill asks the user which to add.
-- Prints the `parallelism_cap` the ledger will use, whether it is the default for the
-  machine's total memory, and that it counts this run's live sessions plus every other
-  swarm's running sessions on the machine. See "Parallelism" in
+- Prints the `parallelism_cap` the ledger will use, the default of 16, and that each run
+  counts its own live sessions, the Oracle included. See "Parallelism" in
   [05-sessions.md](05-sessions.md).
 - Reports the `notify_events` keys an existing `.claude/sentinel-swarm.local.md` lacks,
   with a block to paste: the whole block when the file has no `notify_events`, or only
@@ -363,8 +362,12 @@ A user needs no manual setup after an install or an update.
 ## Changing settings from the panel
 
 `ledger.py configure --repo <root>` prints the role models, efforts, and session cap as
-JSON. `--role` with `--models` or `--effort`, or `--parallelism-cap <n|auto|off>`, changes
+JSON. `--role` with `--models` or `--effort`, or `--parallelism-cap <n|default|off>`, changes
 them first. The panel's Settings tab runs it.
+
+- `--parallelism-cap default` empties the line, so the cap is 16 again. The tab's `-` and
+  `+` lower and raise the cap by one, and `default` goes back to 16. The JSON's
+  `cap_default` is true while the line is empty.
 
 - A change rewrites only its own lines in `.claude/sentinel-swarm.local.md`, and creates
   the file when it is missing.
@@ -408,7 +411,7 @@ them first. The panel's Settings tab runs it.
 | `memory.headroom_mb` | 1500 | Megabytes of free memory the ledger keeps. `agent_spawn` queues a session whose role's estimate would take free memory below it, the watchdog starts it once memory frees, and every resume of a parked agent follows the same rule: the watchdog's, the ledger's wake-up resume, and `agent_resume`. Empty admits every spawn. See "Memory" in [05-sessions.md](05-sessions.md) |
 | `memory.park_idle_parents` | `true` | Under memory pressure, the watchdog stops an idle Manager or Lead whose children still work and resumes it when a wake-up is owed to it. `false` leaves idle parents to the daemon |
 | `memory.park_blocked_minutes` | 10 | While a spawn waits for memory, the watchdog stops a Coder that has sat idle on a blocker, with no heartbeat for this many minutes, and resumes it when a wake-up is owed to it. `0` turns it off. A value that is not a whole number reads as 10. See "Park blocked Coders" in [05-sessions.md](05-sessions.md) |
-| `parallelism_cap` | empty | The most sessions at once: the run's live agents plus other swarms' running sessions on the machine. Empty sets it from total memory, half of it at 600 MB a session and at least 4; `0` turns it off. See "Parallelism" in [05-sessions.md](05-sessions.md) |
+| `parallelism_cap` | empty | The most live sessions of one run at once, the Oracle included. Each run counts only its own sessions. Empty means 16; `0` turns it off. See "Parallelism" in [05-sessions.md](05-sessions.md) |
 | `time_budget_minutes` | empty | Advisory minutes for the run. Each wake-up and watchdog line for the Oracle or a Manager ends with `elapsed <n>s / <budget>s`, or `elapsed <n>s` when empty. A value that is not a positive whole number reads as empty. See "Time signal" in [05-sessions.md](05-sessions.md) |
 | `base_branch` | empty | `repo_check` tries `main`, then `master` |
 | `commit_phases` | `true` | At phase approval, commit the phase's own claimed files on the run branch; never on the base branch. `false` leaves every commit to the user. See "Phase review" in [02-run-lifecycle.md](02-run-lifecycle.md) |

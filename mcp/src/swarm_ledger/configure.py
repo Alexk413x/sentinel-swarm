@@ -16,7 +16,7 @@ from .settings import SETTINGS_PATH, load_settings
 
 MODEL_CHOICES = ("opus", "sonnet", "haiku", "fable")
 DEFAULT_LEVEL = "default"
-AUTO, OFF = "auto", "off"
+DEFAULT_CAP, OFF = "default", "off"
 
 
 def document(root: Path) -> dict:
@@ -37,7 +37,7 @@ def document(root: Path) -> dict:
         "model_choices": list(dict.fromkeys([*MODEL_CHOICES, *listed])),
         "efforts": [*EFFORT_LEVELS, DEFAULT_LEVEL],
         "parallelism_cap": settings.parallelism_cap,
-        "cap_auto": raw is None or str(raw).strip() == "",
+        "cap_default": raw is None or str(raw).strip() == "",
     }
 
 
@@ -141,9 +141,11 @@ def apply(
             changes += [("effort", name, level) for name, level in current.items() if name != role]
         changes.append(("effort", str(role), "" if effort == DEFAULT_LEVEL else effort))
     if cap is not None:
-        if cap not in (AUTO, OFF) and not (cap.isdigit() and int(cap) > 0):
-            raise LedgerError(f"parallelism_cap takes a number, {AUTO}, or {OFF}, not {cap!r}")
-        changes.append((None, "parallelism_cap", {AUTO: "", OFF: "0"}.get(cap, cap)))
+        if cap not in (DEFAULT_CAP, OFF) and not (cap.isdigit() and int(cap) > 0):
+            raise LedgerError(
+                f"parallelism_cap takes a number, {DEFAULT_CAP}, or {OFF}, not {cap!r}"
+            )
+        changes.append((None, "parallelism_cap", {DEFAULT_CAP: "", OFF: "0"}.get(cap, cap)))
     if not changes:
         return
     edit_file(root / SETTINGS_PATH, changes)
@@ -185,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--role", choices=ROLES)
     parser.add_argument("--models", help="the role's approved models, comma separated")
     parser.add_argument("--effort", choices=(*EFFORT_LEVELS, DEFAULT_LEVEL))
-    parser.add_argument("--parallelism-cap", help=f"a number, {AUTO}, or {OFF}")
+    parser.add_argument("--parallelism-cap", help=f"a number, {DEFAULT_CAP}, or {OFF}")
     args = parser.parse_args(argv)
     root = (args.repo or env.repo_root()).resolve()
     models = None if args.models is None else [m.strip() for m in args.models.split(",")]

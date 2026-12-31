@@ -16,7 +16,7 @@ from helpers import (
 from swarm_ledger.agentfiles import session_options
 from swarm_ledger.hooks import events
 from swarm_ledger.identity import ROLES, LedgerError
-from swarm_ledger.ledger import Ledger, looks_like_swarm_session
+from swarm_ledger.ledger import Ledger
 from swarm_ledger.settings import load_settings
 
 # -- fixtures shared by the plain (non-spawning) tests ---------------------------------------
@@ -141,37 +141,29 @@ def test_oracle_stop_hook_does_not_cite_a_paused_phase(ledger: Ledger) -> None:
     assert result is None
 
 
-# == Item 11: parallelism_cap counts other swarms ==============================================
+# == parallelism_cap counts one run's sessions ================================================
 
 
-def test_looks_like_swarm_session_matches_the_naming_shape() -> None:
-    assert looks_like_swarm_session("other-repo-r7-coder-a") is True
-    assert looks_like_swarm_session("my-host-r1-lead-1") is True
-    assert looks_like_swarm_session("plain-name") is False
-    assert looks_like_swarm_session("no-run-marker-name") is False
-
-
-def test_agent_spawn_cap_counts_other_swarms_on_the_machine(
+def test_agent_spawn_cap_counts_only_this_runs_sessions(
     claude: FakeClaude, spawn_ledger: Ledger
 ) -> None:
     ctx = _spawn_bootstrap(spawn_ledger, claude)
-    # A session from an unrelated repo's run, still running on this machine.
-    claude.add("other-session-id", "other-repo-r9-coder-a")
-    spawn_ledger.settings.parallelism_cap = 1
-    queued = spawn_ledger.agent_spawn("oracle", ctx["oracle_id"], "mgr-p1-phase-1")
-    assert queued["queued"] is True
-    assert "parallelism cap of 1 is reached" in queued["reason"]
-    assert "1 from other swarms on this machine" in queued["reason"]
-
-
-def test_agent_spawn_cap_ignores_a_non_swarm_session_name(
-    claude: FakeClaude, spawn_ledger: Ledger
-) -> None:
-    ctx = _spawn_bootstrap(spawn_ledger, claude)
-    claude.add("other-session-id", "some-developers-terminal")
+    # Sessions of another repo's run, still running on this machine.
+    claude.add("other-session-1", "other-repo-r9-coder-a")
+    claude.add("other-session-2", "other-repo-r9-coder-b")
     spawn_ledger.settings.parallelism_cap = 2
     spawned = spawn_ledger.agent_spawn("oracle", ctx["oracle_id"], "mgr-p1-phase-1")
     assert spawned["state"] == "registered"
+
+
+def test_agent_spawn_queues_at_the_cap_of_this_runs_sessions(
+    claude: FakeClaude, spawn_ledger: Ledger
+) -> None:
+    ctx = _spawn_bootstrap(spawn_ledger, claude)
+    spawn_ledger.settings.parallelism_cap = 1
+    queued = spawn_ledger.agent_spawn("oracle", ctx["oracle_id"], "mgr-p1-phase-1")
+    assert queued["queued"] is True
+    assert queued["reason"] == ("the parallelism cap of 1 is reached (1 live sessions in this run)")
 
 
 def test_agent_spawn_applies_a_per_role_cap(claude: FakeClaude, spawn_ledger: Ledger) -> None:

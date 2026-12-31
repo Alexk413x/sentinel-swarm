@@ -77,12 +77,18 @@ def test_the_oracle_model_goes_to_its_role_file_too(tmp_path: Path) -> None:
     assert configure.document(tmp_path)["roles"][0]["models"] == ["fable"]
 
 
-@pytest.mark.parametrize(("cap", "expected", "auto"), [("off", None, False), ("7", 7, False)])
-def test_the_cap_is_read_back(tmp_path: Path, cap: str, expected: int | None, auto: bool) -> None:
+@pytest.mark.parametrize(
+    ("cap", "expected", "default"),
+    [("off", None, False), ("7", 7, False), ("32", 32, False), ("default", 16, True)],
+)
+def test_the_cap_is_read_back(
+    tmp_path: Path, cap: str, expected: int | None, default: bool
+) -> None:
+    configure.apply(tmp_path, cap="3")
     configure.apply(tmp_path, cap=cap)
 
     document = configure.document(tmp_path)
-    assert (document["parallelism_cap"], document["cap_auto"]) == (expected, auto)
+    assert (document["parallelism_cap"], document["cap_default"]) == (expected, default)
 
 
 @pytest.mark.parametrize(

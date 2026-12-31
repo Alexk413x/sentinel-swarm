@@ -1738,7 +1738,7 @@ describe('the swarm row and the control tool', () => {
   test('the settings tab reads the settings and writes a model choice', async ($, on) => {
     on('ui.open', () => ({ value: { isPlaced: true } }))
     const roles = [{ role: 'coder', models: ['sonnet'], effort: 'medium' }]
-    const settings = { roles, model_choices: ['opus', 'sonnet'], efforts: ['medium', 'default'], parallelism_cap: 4, cap_auto: true }
+    const settings = { roles, model_choices: ['opus', 'sonnet'], efforts: ['medium', 'default'], parallelism_cap: 16, cap_default: true }
     const w = session(on, { shim: { exitCode: 0, stdout: JSON.stringify(settings) }, serverDown: true })
     await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
     await w.clock.settle()

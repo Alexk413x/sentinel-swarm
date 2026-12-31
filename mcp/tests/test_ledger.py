@@ -56,7 +56,7 @@ def test_settings_defaults(tmp_path: Path) -> None:
     assert settings.escalation.rounds == 3
     assert settings.escalation.attempts_per_round == 3
     assert settings.test_command is None
-    assert settings.parallelism_cap is None
+    assert settings.parallelism_cap == 16
 
 
 def test_settings_missing_file_falls_back_to_defaults(tmp_path: Path) -> None:

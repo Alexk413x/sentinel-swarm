@@ -511,35 +511,22 @@ def test_run_start_and_capacity_list_the_other_live_swarms(
     assert [s["run_id"] for s in again["other_swarms"]] == [7]
 
 
-def test_parallelism_cap_defaults_from_total_memory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(memory, "total_mb", lambda: 32_000)
+def test_parallelism_cap_defaults_to_16_and_a_host_can_change_it(tmp_path: Path) -> None:
     root = make_host(tmp_path / "h", settings_text())
-    assert load_settings(root).parallelism_cap == 26
-    assert memory.default_parallelism_cap(4_000) == 4
-    assert memory.default_parallelism_cap(None) is None
-    for raw, cap in (("5", 5), ("0", None)):
+    assert load_settings(root).parallelism_cap == 16
+    for raw, cap in (("5", 5), ("40", 40), ("0", None), ("many", 16)):
         line = "\nparallelism_cap:\n"
         text = settings_text(swaps=[(line, line.replace(":", f": {raw}"))])
         assert load_settings(make_host(tmp_path / f"h{raw}", text)).parallelism_cap == cap
 
 
-def test_total_memory_is_read_on_this_machine() -> None:
-    total = memory.platform_total_mb()
-    assert total is not None and total > 0
-
-
-def test_setup_says_the_cap_counts_other_swarms_sessions(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(memory, "total_mb", lambda: 32_000)
+def test_setup_says_the_cap_counts_one_runs_sessions(tmp_path: Path) -> None:
     report = setup.SetupReport()
     setup.report_parallelism(make_host(tmp_path / "h", settings_text()), report)
     assert report.lines == [
-        "parallelism_cap is 26 (the default for 32000 MB of memory). It counts this run's live "
-        "sessions plus every other swarm's running sessions on this machine. Set "
-        "parallelism_cap in .claude/sentinel-swarm.local.md to change it; 0 turns it off"
+        "parallelism_cap is 16: the most live sessions of one run, the Oracle included. Each "
+        "run counts its own sessions. The default is 16. Set parallelism_cap in "
+        ".claude/sentinel-swarm.local.md to change it; 0 turns it off"
     ]
 
 

@@ -745,17 +745,15 @@ session, and an entry of another run never count.
 
 ## Parallelism
 
-- `agent_spawn` queues the spawn at `parallelism_cap`, counting the run's live agents, the
-  Oracle included, plus other swarms' live sessions on the machine: entries from
-  `claude agents --json` that are running, whose name matches the swarm session-name
-  shape (`<slug>-r<run_id>-<name>`, from `looks_like_swarm_session`), and that are not
-  one of this run's own session names. It returns the queued answer of "Memory" below,
-  with the cap as the reason. Each watchdog pass starts the queued spawn once a release
-  frees a slot, so the parent does not call `agent_spawn` again.
-- Left empty, `parallelism_cap` is set from total memory: half of it, at 600 MB a
-  session, and at least 4 (27 on a 32 GB machine). Unknown total memory leaves no cap,
-  and `0` turns the cap off. Setup prints the value and says that it counts other
-  swarms' sessions.
+- `agent_spawn` queues the spawn at `parallelism_cap`, counting the run's own live agents,
+  the Oracle included. Each run counts only its own sessions: another swarm's sessions on
+  the machine do not count, and each swarm has its own cap. It returns the queued answer
+  of "Memory" below, with the cap as the reason. Each watchdog pass starts the queued
+  spawn once a release frees a slot, so the parent does not call `agent_spawn` again.
+- Left empty, `parallelism_cap` is 16 (`settings.DEFAULT_PARALLELISM_CAP`). A host repo
+  raises or lowers it in its own settings file or from the panel's Settings tab, and `0`
+  turns the cap off. Setup prints the value. Memory admission, in "Memory" below, is the
+  machine-wide limit across swarms.
 - `role_parallelism_cap.<role>` caps that role's own live agents in the run, on top of
   `parallelism_cap`. A spawn past it is queued the same way.
 - `drive_request` starts the Driver through the same `agent_spawn` path, so both caps

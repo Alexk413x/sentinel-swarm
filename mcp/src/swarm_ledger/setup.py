@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import __version__, env, memory, testing
+from . import __version__, env, testing
 from .agentfiles import agent_file_path as role_file
 from .agentfiles import driver_available, enablement
 from .clock import utcnow
@@ -22,6 +22,7 @@ from .paths import claude_json_path, python_command
 from .permissions import start_mode
 from .queries import live_run
 from .settings import (
+    DEFAULT_PARALLELISM_CAP,
     NOTIFY_EVENT_DEFAULTS,
     SETTINGS_PATH,
     SHELL_OPERATORS,
@@ -401,15 +402,10 @@ def report_parallelism(repo: Path, report: SetupReport) -> None:
             f"parallelism_cap is off: the ledger starts every session the plan asks for ({where})"
         )
         return
-    total = memory.total_mb()
-    source = (
-        f"the default for {total} MB of memory"
-        if cap == memory.default_parallelism_cap(total)
-        else where
-    )
     report.add(
-        f"parallelism_cap is {cap} ({source}). It counts this run's live sessions plus every "
-        f"other swarm's running sessions on this machine. Set {where} to change it; 0 turns it off"
+        f"parallelism_cap is {cap}: the most live sessions of one run, the Oracle included. "
+        f"Each run counts its own sessions. The default is {DEFAULT_PARALLELISM_CAP}. Set "
+        f"{where} to change it; 0 turns it off"
     )
 
 

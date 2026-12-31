@@ -1,4 +1,6 @@
 
+- 2026-12-30: `cr_complete` orders a test run against acceptance by row id, not by timestamp, and tests use no artificial delay. Two tests failed about 1 run in 20 when a fake test run shared a millisecond with `accepted_at`.
+- 2026-12-30: `parallelism_cap` counts one run's own live sessions, not other swarms' sessions on the machine, and defaults to 16 instead of a figure from total memory. Each host repo raises or lowers it in its settings.
 - 2026-12-30: The model can load the `run` and `resume` skills, so a user can ask for a swarm in plain words instead of typing the command.
 - 2026-12-19: Local roles are to read web pages with `WebFetch`, proven by tests in stage 1.
 - 2026-12-19: Local role web search supports both keyless Exa and an Exa account's API key, including a free account's.

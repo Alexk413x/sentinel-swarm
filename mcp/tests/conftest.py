@@ -76,7 +76,6 @@ def _plenty_of_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(memory, "free_mb", lambda: 64_000)
     monkeypatch.setattr(memory, "process_rss_mb", lambda pid: None)
     monkeypatch.setattr(memory, "session_pids", dict)
-    monkeypatch.setattr(memory, "total_mb", lambda: None)
 
 
 @pytest.fixture(autouse=True)

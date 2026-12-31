@@ -227,6 +227,70 @@ def test_cr_complete_succeeds_with_the_coders_own_test_run(ledger: Ledger) -> No
     assert completed["evidence_test_run_id"] == result["test_run_id"]
 
 
+def _open_cr_with_a_run(ledger: Ledger, *, run_first: bool) -> tuple[dict, dict, dict]:
+    ctx = bootstrap_module(ledger)
+    coder = spawn_coder(ledger, ctx, "coder-p1-module-1-good", "pkg/good.py", "tests/test_good.py")
+    cr = ledger.cr_open(
+        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "pkg/good.py", "please fix it"
+    )
+    run: dict = {}
+    if run_first:
+        run = ledger.tests_run(
+            "coder-p1-module-1-good", coder["agent_id"], "file", "tests/test_good.py"
+        )
+    ledger.cr_accept("coder-p1-module-1-good", coder["agent_id"], cr["cr_id"], True, "will do")
+    if not run_first:
+        run = ledger.tests_run(
+            "coder-p1-module-1-good", coder["agent_id"], "file", "tests/test_good.py"
+        )
+    return coder, cr, run
+
+
+def _stamp_run(ledger: Ledger, test_run_id: int, created_at: str) -> None:
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE test_runs SET created_at = ? WHERE test_run_id = ?", (created_at, test_run_id)
+        )
+
+
+def test_cr_complete_takes_a_run_recorded_in_the_millisecond_of_acceptance(
+    ledger: Ledger,
+) -> None:
+    coder, cr, run = _open_cr_with_a_run(ledger, run_first=False)
+    _stamp_run(ledger, run["test_run_id"], _cr_row(ledger, cr["cr_id"])["accepted_at"])
+
+    completed = ledger.cr_complete(
+        "coder-p1-module-1-good", coder["agent_id"], cr["cr_id"], "fixed it"
+    )
+
+    assert completed["evidence_test_run_id"] == run["test_run_id"]
+
+
+def test_cr_complete_refuses_a_run_recorded_before_acceptance_whatever_its_time(
+    ledger: Ledger,
+) -> None:
+    coder, cr, run = _open_cr_with_a_run(ledger, run_first=True)
+    assert _cr_row(ledger, cr["cr_id"])["accepted_test_run_id"] == run["test_run_id"]
+    _stamp_run(ledger, run["test_run_id"], "2999-01-01T00:00:00.000Z")
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        ledger.cr_complete("coder-p1-module-1-good", coder["agent_id"], cr["cr_id"], "done")
+
+
+def test_a_request_accepted_by_an_older_ledger_keeps_the_time_rule(ledger: Ledger) -> None:
+    coder, cr, run = _open_cr_with_a_run(ledger, run_first=True)
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE change_requests SET accepted_test_run_id = NULL")
+    with pytest.raises(LedgerError, match="no passing test run"):
+        ledger.cr_complete("coder-p1-module-1-good", coder["agent_id"], cr["cr_id"], "done")
+
+    _stamp_run(ledger, run["test_run_id"], "2999-01-01T00:00:00.000Z")
+    completed = ledger.cr_complete(
+        "coder-p1-module-1-good", coder["agent_id"], cr["cr_id"], "fixed it"
+    )
+    assert completed["evidence_test_run_id"] == run["test_run_id"]
+
+
 def test_test_run_get_returns_the_full_output_to_a_member_of_the_run(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     coder = spawn_coder(ledger, ctx, "coder-p1-module-1-good", "pkg/good.py", "tests/test_good.py")
