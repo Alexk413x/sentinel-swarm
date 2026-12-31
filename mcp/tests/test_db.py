@@ -310,3 +310,17 @@ def test_agent_events_survive_concurrent_writers(tmp_path: Path) -> None:
         assert row["n"] == 400
     finally:
         conn.close()
+
+
+def test_connect_adds_the_background_task_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "ledger.db"
+    conn = connect(db_path)
+    conn.execute("ALTER TABLE agents DROP COLUMN background_tasks")
+    conn.execute("ALTER TABLE agents DROP COLUMN background_stopped_at")
+    conn.execute("PRAGMA user_version = 0")
+    conn.close()
+    conn = connect(db_path)
+    try:
+        assert {"background_tasks", "background_stopped_at"} <= _columns(conn, "agents")
+    finally:
+        conn.close()

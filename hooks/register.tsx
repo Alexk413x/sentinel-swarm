@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult } from 'claude-code'
 
-import { isWorking,
+import {
   ASK_COLOR,
+  BACKGROUND_COLOR,
   CODE_COLOR,
   modelLabel,
   NO_LEDGER,
@@ -20,8 +21,12 @@ import { isWorking,
   directiveLine,
   duration,
   flatten,
+  HELP_MARKS,
+  HELP_SECTIONS,
   holdForPanel,
   inline,
+  isTesting,
+  isWorking,
   liveAgents,
   rowState,
   todoCards,
@@ -121,7 +126,7 @@ const OPEN_TOOL = 'mcp__sentinel-swarm__open_panel'
 const STATUS_TOOL = 'mcp__sentinel-swarm__swarm_status'
 const LEDGER_SERVER = 'swarm-ledger'
 const REFRESH_MS = 5_000
-const BEAT_MS = 1_000
+const BEAT_MS = 500
 const RUN_MS = 30_000
 const HEALTH_MS = 2_000
 const PANEL_HTTP_MS = 10_000
@@ -156,13 +161,14 @@ const swarmRow = atom(
   { phase: 'none', open: 0, asks: 0, confirmStop: false } as SwarmRow,
   { shape: 'row-2' },
 )
-// Flips every second while the open pane shows a working agent.
-const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, false, { shape: 'beat-1' })
+// Counts half seconds, modulo 4, while the open pane shows a working or testing agent.
+const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, 0, { shape: 'beat-2' })
 const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
 const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
   { id: 'settings', label: 'Settings' },
+  { id: 'help', label: 'Help' },
 ]
 const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
 const ROW_MS = 15_000
@@ -449,7 +455,7 @@ export const register: Register = on => {
     const shownAgent = await read($, openAgent)
     const failure = await read($, notice)
     const drafts = await read($, answers)
-    const hollow = await read($, beat)
+    const step = await read($, beat)
     const now = at === null ? Date.now() : Date.parse(at)
     const agentKey = (agent: PanelAgent) => agent.agent_id ?? `${QUEUED_KEY}${agent.name}`
     const toggleAgent = (agent: PanelAgent) =>
@@ -764,7 +770,7 @@ export const register: Register = on => {
       const agent = row.agent
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
-      const [glyph, alert] = mark(agent, asked.length > 0, hollow)
+      const [glyph, alert] = mark(agent, asked.length > 0, step)
       const model = modelLabel(agent.model)
       const card = agent.queued
         ? `queued: ${agent.park_reason ?? 'waits to start'}`
@@ -806,6 +812,14 @@ export const register: Register = on => {
                 <Text inverse> {card} </Text>
               </Box>
             </Box>
+            {agent.background > 0 && (
+              <Box flexShrink={0}>
+                <Text color={BACKGROUND_COLOR} dimColor={dim}>
+                  {' '}
+                  {agent.background}
+                </Text>
+              </Box>
+            )}
             <Box flexGrow={1} flexShrink={1}>
               <Text dimColor wrap="truncate-end">
                 {badges}
@@ -979,6 +993,39 @@ export const register: Register = on => {
       </Box>
     )
 
+    if (tab === 'help') {
+      return (
+        <Box flexDirection="column">
+          {header}
+          <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
+            {HELP_MARKS.map(group => (
+              <Box key={`help:${group.id}`} flexDirection="column">
+                <Text bold>{group.title}</Text>
+                {group.marks.map(item => (
+                  <Box key={`help:${group.id}:${item.symbol}`} flexDirection="row">
+                    <Box width={5} flexShrink={0}>
+                      <Text color={item.color}>{item.symbol}</Text>
+                    </Box>
+                    <Box flexGrow={1} flexShrink={1}>
+                      <Text dimColor>{item.meaning}</Text>
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </Box>
+          {HELP_SECTIONS.map(part => (
+            <Box key={part.title} flexDirection="column" marginTop={1}>
+              <Text bold>{part.title}</Text>
+              {part.lines.map((text, i) => (
+                <Text key={String(i)}>{text}</Text>
+              ))}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+
     if (tab === 'settings') {
       const settings = await read($, panelSettings)
       const change = (args: string[]) => () => void act($, 'The setting did not change', () => loadSettings($, repo, args))
@@ -1053,17 +1100,6 @@ export const register: Register = on => {
         {controls}
         {alerts}
         {waitingOnYou}
-        <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
-          <Text dimColor wrap="truncate-end">
-            agents ● busy ○ idle ⏸ parked ✕ gone · ended <Text color={WAIT_COLOR}>{WAIT_GLYPH}</Text> waiting on you ✉ unread ↯ wake-up owed
-          </Text>
-          <Text dimColor wrap="truncate-end">
-            work ○ waiting <Text color={TASK_MARK.active?.[1]}>●</Text> in progress <Text color={TASK_MARK.done?.[1]}>✓</Text> done <Text color={TASK_MARK.problem?.[1]}>!</Text> incomplete
-          </Text>
-          <Text dimColor wrap="truncate-end">
-            dimmed: ended or not started
-          </Text>
-        </Box>
         {howToStart}
         {runs.map(section)}
       </Box>
@@ -1406,8 +1442,8 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
 
 async function beatIfWorking($: EngineInterface): Promise<void> {
   const { snapshot } = await read($, fetched)
-  if (snapshot === null || !liveAgents(snapshot.runs).some(isWorking)) return
-  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => !value)
+  if (snapshot === null || !liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent))) return
+  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => (value + 1) % 4)
 }
 
 async function refreshIfOpen($: EngineInterface): Promise<void> {

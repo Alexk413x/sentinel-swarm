@@ -362,6 +362,12 @@ def _run_snapshot(
         "GROUP BY to_name",
         run_id,
     )
+    testing = _counts(
+        conn,
+        "SELECT agent_id, COUNT(*) FROM test_runs WHERE run_id = ? AND state = 'running' "
+        "GROUP BY agent_id",
+        run_id,
+    )
     by_name = {
         str(entry["name"]): entry
         for entry in sessions.values()
@@ -378,6 +384,7 @@ def _run_snapshot(
         live = not is_queued and agent["ended_at"] is None
         path = agent.get("transcript_path")
         asks = live and bool({agent["agent_id"], agent.get("session_name")} & waiting)
+        session = None if is_queued else _session_state(agent, sessions, by_name)
         nodes[agent["agent_id"]] = {
             "agent_id": None if is_queued else agent["agent_id"],
             "name": agent["name"],
@@ -394,7 +401,11 @@ def _run_snapshot(
             "queued": is_queued,
             "session_name": agent.get("session_name"),
             "transcript_path": agent.get("transcript_path"),
-            "session": None if is_queued else _session_state(agent, sessions, by_name),
+            "session": session,
+            "testing": live and agent["agent_id"] in testing,
+            "background": (agent.get("background_tasks") or 0)
+            if session not in (None, "gone")
+            else 0,
             "parked": agent.get("parked_at") is not None,
             "park_reason": agent.get("park_reason"),
             "ended_at": agent["ended_at"],

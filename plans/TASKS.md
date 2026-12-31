@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: The run panel shows a turning half circle for an agent with a test run in progress, shows each agent's background task count, and has a Help tab that holds the legend. Evidence: the new tests failed before the change and pass with it; pytest 2523 passed, 3 skipped; pyright and ruff clean; 141 mod tests; validate passed. Not tried in a live terminal or swarm.
 - 2026-12-30 20:32 PST: Remove the plugin's OS notifications, the `os` channel and the level icons, so Claude Code's `PushNotification` is the only alert from the ledger; an older settings file that lists `os` loads and ignores it. Evidence: the `os`-ignored test failed before the change and passes with it; pytest 2511 passed, 3 skipped; pyright and ruff clean; 136 mod tests; validate passed. Not run in a live swarm.
 - 2026-12-30: Release 0.13.0. Evidence: all local gates pass; the release workflow run creates the tag and the release branch.
 - 2026-12-30: A working agent's circle swaps between filled and empty every second in the open panel. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.

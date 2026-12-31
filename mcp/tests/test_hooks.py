@@ -1779,3 +1779,88 @@ def test_pre_shell_says_how_to_rewrite_a_refused_git_command(ledger: Ledger, com
     reason = result["hookSpecificOutput"]["permissionDecisionReason"]
     assert "single-quote every glob" in reason
     assert "no backslash before a space or quote" in reason
+
+
+# -- background task count -----------------------------------------------------------------
+
+_SHELL_TASK = {"id": "b1", "type": "shell", "status": "running", "description": "server"}
+
+
+def _background(ledger: Ledger, agent_id: str) -> int:
+    return _agent_row(ledger, agent_id)["background_tasks"] or 0
+
+
+def test_stop_records_the_background_tasks_of_the_session(ledger: Ledger) -> None:
+    ctx = _bootstrap(ledger)
+    for agent_id in (ctx["lead"]["agent_id"], ctx["oracle_id"]):
+        data = {"session_id": agent_id, "background_tasks": [_SHELL_TASK, _SHELL_TASK]}
+        events.handle_stop(ledger, data)
+        assert _background(ledger, agent_id) == 2
+
+        events.handle_stop(ledger, {**data, "stop_hook_active": True, "background_tasks": []})
+        assert _background(ledger, agent_id) == 0
+
+
+def test_a_stop_without_the_field_keeps_the_count(ledger: Ledger) -> None:
+    lead_id = _bootstrap(ledger)["lead"]["agent_id"]
+    events.handle_stop(ledger, {"session_id": lead_id, "background_tasks": [_SHELL_TASK]})
+    events.handle_stop(ledger, {"session_id": lead_id})
+    assert _background(ledger, lead_id) == 1
+
+
+@pytest.mark.parametrize(
+    ("handler", "tool", "response"),
+    [
+        (events.handle_post_activity, "Bash", {"backgroundTaskId": "b1"}),
+        (events.handle_post_activity, "Agent", {"status": "async_launched"}),
+    ],
+)
+def test_a_started_background_task_counts_before_the_next_stop(
+    ledger: Ledger, handler, tool: str, response: dict
+) -> None:
+    lead_id = _bootstrap(ledger)["lead"]["agent_id"]
+    data = {"session_id": lead_id, "tool_name": tool, "tool_response": response}
+    handler(ledger, data)
+    handler(ledger, data)
+    assert _background(ledger, lead_id) == 2
+
+
+def test_the_swarms_own_listener_is_not_a_background_task(ledger: Ledger) -> None:
+    oracle_id = _bootstrap(ledger)["oracle_id"]
+    started = {"session_id": oracle_id, "tool_name": "Monitor", "tool_response": {"taskId": "m1"}}
+    events.handle_post_any(ledger, started)
+    assert _background(ledger, oracle_id) == 0
+
+    listener = {**_SHELL_TASK, "id": "m1", "type": "monitor"}
+    data = {"session_id": oracle_id, "background_tasks": [listener, _SHELL_TASK]}
+    events.handle_stop(ledger, data)
+    assert _background(ledger, oracle_id) == 1
+
+
+def test_a_foreground_call_counts_no_background_task(ledger: Ledger) -> None:
+    lead_id = _bootstrap(ledger)["lead"]["agent_id"]
+    for tool, response in (
+        ("Bash", {"stdout": "ok"}),
+        ("Agent", {"status": "completed"}),
+        ("Read", "text"),
+    ):
+        data = {"session_id": lead_id, "tool_name": tool, "tool_response": response}
+        events.handle_post_activity(ledger, data)
+    assert _background(ledger, lead_id) == 0
+
+
+def test_a_post_fired_before_the_stop_is_not_counted_twice(ledger: Ledger) -> None:
+    lead_id = _bootstrap(ledger)["lead"]["agent_id"]
+    events.handle_stop(ledger, {"session_id": lead_id, "background_tasks": [_SHELL_TASK]})
+    late = {
+        "session_id": lead_id,
+        "tool_name": "Bash",
+        "tool_response": {"backgroundTaskId": "b1"},
+        events.FIRED_AT_KEY: "2000-01-01T00:00:00.000Z",
+    }
+    events.handle_post_activity(ledger, late)
+    assert _background(ledger, lead_id) == 1
+
+    later = {**late, events.FIRED_AT_KEY: stamp(utcnow().replace(year=utcnow().year + 1))}
+    events.handle_post_activity(ledger, later)
+    assert _background(ledger, lead_id) == 2

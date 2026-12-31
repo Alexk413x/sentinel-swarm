@@ -1708,6 +1708,24 @@ class Ledger(
 
         return {"known": True, "agent_id": agent_id, "current_activity": activity}
 
+    def background_counted(self, agent_id: str, count: int) -> None:
+        with write_tx(self.conn) as conn:
+            conn.execute(
+                f"UPDATE agents SET background_tasks = ?, background_stopped_at = {NOW} "
+                "WHERE agent_id = ?",
+                (count, agent_id),
+            )
+
+    def background_started(self, agent_id: str, fired_at: str | None) -> None:
+        # A post sent without waiting can land after the Stop whose count already holds its task.
+        with write_tx(self.conn) as conn:
+            conn.execute(
+                "UPDATE agents SET background_tasks = COALESCE(background_tasks, 0) + 1 "
+                "WHERE agent_id = ? AND (? IS NULL OR background_stopped_at IS NULL "
+                "OR background_stopped_at < ?)",
+                (agent_id, fired_at, fired_at),
+            )
+
     def agent_stop(
         self,
         agent_id: str,

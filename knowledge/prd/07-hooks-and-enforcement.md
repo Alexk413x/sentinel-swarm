@@ -376,7 +376,10 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   hook, and the tool call it reports came before the stop. After a `Grep` or `Glob` by a
   swarm session, it writes a `graph_gaps` row: the run, the agent, the tool, the
   pattern, the path, and the first 20 result paths from `tool_response`. codebase-kg's
-  own gate decides whether the search may run; this only records it.
+  own gate decides whether the search may run; this only records it. A `Bash` or
+  `PowerShell` result with a `backgroundTaskId`, or an `Agent` result with status
+  `async_launched`, adds one to the caller's background task count, unless
+  `sentinel_swarm_fired_at` is before the Stop that last set the count.
 - `post_shell`: after a Coder's shell call, lists changed paths with `git status
   --porcelain -z`, which gives NUL-separated, unquoted paths (a rename record carries
   the old path as a second field, which is skipped). A change outside the Coder's claim,
@@ -386,9 +389,11 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   reported once per agent: a path an earlier `violation` event of the same agent
   names is not reported again.
 - `pre_compact`: adds one to the agent's `context_overflow_count`.
-- `stop`: first, for any role, when the caller owes itself an unsent test-result
-  wake-up and the stop does not follow the hook's own block, marks it sent and blocks
-  with its pointer. See "Test results" in [05-sessions.md](05-sessions.md). Then it
+- `stop`: in an active run, it first records the number of entries in `background_tasks` that are not monitors
+  as the caller's background task count. Then, for any role, when the caller owes itself
+  an unsent test-result wake-up and the stop does not follow the hook's own block, marks
+  it sent and blocks with its pointer. See "Test results" in
+  [05-sessions.md](05-sessions.md). Then it
   records tokens and cost from the transcript, and applies the stop rules in
   [05-sessions.md](05-sessions.md). For a Manager, Lead, Coder, or Driver it blocks
   while the caller owes a wake-up or has unread messages in its run. The block names

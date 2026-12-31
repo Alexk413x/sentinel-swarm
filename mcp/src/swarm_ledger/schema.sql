@@ -118,6 +118,8 @@ CREATE TABLE IF NOT EXISTS agents (
     cache_write_tokens INTEGER,
     cost_usd REAL,
     actual_model TEXT,
+    background_tasks INTEGER,
+    background_stopped_at TEXT,
     context_overflow_count INTEGER DEFAULT 0,
     tool_uses INTEGER,
     transcript_path TEXT,

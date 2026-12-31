@@ -124,7 +124,7 @@ In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the pr
 While the pane's repo has a run that has not ended, the pane starts with the state and
 buttons of the swarm row. They act on the repo the pane reads.
 
-Below them, two tabs, shown with or without a run:
+Below them, three tabs, shown with or without a run:
 
 - **Run** — the view the sections below describe. Each run's section ends its tree of
   agents and phases with a **Tasks** group, closed at first, that holds each agent's
@@ -133,6 +133,12 @@ Below them, two tabs, shown with or without a run:
   progress. Cards with a task in progress come first.
 - **Settings** — the models and effort of each role and the session cap; see "Changing
   settings from the panel" in [11-setup-and-settings.md](11-setup-and-settings.md).
+- **Help** — a grey box lists every mark, one to a row: the agent marks, the work marks,
+  and what sits beside an agent (the `(n)` count, the background task count, `✉`, `↯`,
+  and `▾`/`▸`). Short sections with examples follow: reading the tree (with "dimmed:
+  ended or not started"), answering (the title press and `fix` button, the answer field,
+  Allow and Deny and their deadline), halting a run (pause, stop with two presses,
+  resume), and the `⚠ needs you` button and push notification.
 
 When asked with `todos`, the snapshot carries each agent's list as `todos`, read from
 `<config>/tasks/<session id>/*.json`, for runs that have not ended and for the newest run.
@@ -301,6 +307,9 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
 - Each agent row shows a status glyph, its name in its role colour, its unread and owed
   counts, and its own task at the right end of the line. Hovering the name shows the
   model and effort, or a queued row's queue reason.
+- After the title, in the `suggestion` theme colour, a row shows the number of
+  background tasks the agent's session runs, and nothing for none (`lead-a (3) 2`). It
+  is the document's `background`. See "The background task count" below.
 - An agent with children or tasks shows its count after its name and a `▾`/`▸` before
   it; clicking the arrow collapses or expands it. The Oracle is not collapsible.
 - The phases no Manager has started yet sit under one **phases not started (n)** row
@@ -334,13 +343,27 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
   - its own task is `approved`;
   - it is a Manager whose phase is still `planned`;
   - it is a queued child with no session yet.
-  A row that works keeps full colour, and so does a row that waits on the user.
+  A row that works keeps full colour, and so does a row that waits on the user or shows
+  the testing mark.
 - Ended agents are hidden while a run is live; **show ended** shows them.
 - Controls: show or hide ended, collapse all, expand all, refresh, and the time of the
-  last read. A grey legend box sits under the Waiting on you box. Its lines name the
-  agent glyphs, including `⚠` for "waiting on you", the work glyphs, and "dimmed: ended
-  or not started".
+  last read. The legend is on the Help tab.
 - The run header counts live, working, parked, gone, queued, and ended agents.
+
+## The background task count
+
+- The count comes from Claude Code's Stop hook input, `background_tasks`: the work in
+  flight in that session, such as a background shell or a subagent. Monitors do not
+  count: the only one a role may run is the swarm's own listener. A test run the ledger
+  starts does not count either.
+- Each Stop of a role session records the count. A Stop without the field leaves it.
+- Between Stops, the count goes up by one when the session starts a task: a `Bash` or
+  `PowerShell` result with a `backgroundTaskId`, or an `Agent` result with status
+  `async_launched`. See `post_any` and
+  `post_activity` in [07-hooks-and-enforcement.md](07-hooks-and-enforcement.md).
+- A task that ends, or that the session stops, leaves the count at the session's next
+  Stop.
+- An ended or queued agent, and an agent whose session is gone, show no count.
 
 ## Tasks
 
@@ -365,6 +388,13 @@ answers it. The hold is a mod hook, since the plugin has no command hooks.
 - A working agent (its session is busy or running, and it is not queued, parked, or
   waiting on the user) swaps between `●` and `○` every second while the pane is open. An
   idle agent stays `○`.
+- An agent with a test run in progress (the document's `testing`: a `test_runs` row of
+  its own in state `running`) shows a turning half circle, `◐ ◓ ◑ ◒`, one step every
+  500 ms while the pane is open. The test runs in its own process while the session is
+  often idle or parked, so the mark takes the place of the idle and parked marks, a
+  parked session with no process included. The ended, queued, and waiting marks win over
+  it, and so does `✕` for a session that is gone and not parked. The mod ticks a counter
+  every 500 ms, only while the pane is open and an agent works or tests.
 - Each task's status glyph:
   - `!` red, **problem**: the file itself is incomplete or was released without
     finishing. Only a file shows it.

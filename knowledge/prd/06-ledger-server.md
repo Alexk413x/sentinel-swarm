@@ -237,6 +237,11 @@ the project's code in the host repo itself. Tracking is `local` only.
   `directives`, `watchdog_findings`, `notifications`, `permission_requests`); the Driver (`drive_requests`,
   `drive_findings`, `drive_stops`); the code graph (`graph_gaps`). Read `schema.sql`
   for the columns.
+- `agents.background_tasks` holds the number of background tasks of the agent's session,
+  and `agents.background_stopped_at` when its last Stop set it. A post sent before that
+  Stop adds nothing. The panel document carries the count as each agent's `background`,
+  and `testing` for an agent with a `running` test run. See
+  [17-run-panel.md](17-run-panel.md).
 - `module_deps` and `file_deps` hold the dependencies a dependent's brief waits on,
   `file_moves` the old paths a moved claim replaces, and
   `graph_gaps` the searches the code graph did not answer. Columns that hold a gate's

@@ -887,3 +887,74 @@ def test_an_agent_shows_the_model_that_answered_not_the_one_asked_for(
 
     assert _node(run, "coder")["model"] == "qwen/qwen4-35b-a3b"
     assert _node(run, "lead")["model"] is None
+
+
+def _start_test_run(ledger: Ledger, run_id: int, agent_id: str) -> None:
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "INSERT INTO test_runs (run_id, agent_id, scope, state) "
+            "VALUES (?, ?, 'file', 'running')",
+            (run_id, agent_id),
+        )
+
+
+def test_an_agent_with_a_running_test_run_is_testing(ledger: Ledger) -> None:
+    ctx = _build(ledger)
+    assert _node(_run_snapshot(ledger), "coder")["testing"] is False
+
+    _start_test_run(ledger, ctx["run_id"], ctx["coder_id"])
+    run = _run_snapshot(ledger)
+
+    assert _node(run, "coder")["testing"] is True
+    assert _node(run, "lead")["testing"] is False
+
+
+def test_a_recorded_test_run_and_an_ended_agent_are_not_testing(ledger: Ledger) -> None:
+    ctx = _build(ledger)
+    insert_passing_test_run(ledger, ctx["run_id"], ctx["coder_id"], "file")
+    assert _node(_run_snapshot(ledger), "coder")["testing"] is False
+
+    _start_test_run(ledger, ctx["run_id"], ctx["coder_id"])
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE agents SET ended_at = '2026-01-01T00:00:00.000Z' WHERE agent_id = ?",
+            (ctx["coder_id"],),
+        )
+
+    assert _node(_run_snapshot(ledger), "coder")["testing"] is False
+
+
+def _live_coder_session(ctx: dict) -> dict:
+    return {ctx["coder_id"]: {"sessionId": ctx["coder_id"], "status": "idle"}}
+
+
+def _coder_background(ledger: Ledger, sessions: dict) -> int:
+    return _node(panel.snapshot(ledger.conn, sessions)["runs"][0], "coder")["background"]
+
+
+def test_the_background_task_count_shows_for_a_live_session_only(ledger: Ledger) -> None:
+    ctx = _build(ledger)
+    sessions = _live_coder_session(ctx)
+    assert _coder_background(ledger, sessions) == 0
+
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE agents SET background_tasks = 2 WHERE agent_id = ?", (ctx["coder_id"],)
+        )
+    assert _coder_background(ledger, sessions) == 2
+    assert _coder_background(ledger, {}) == 0
+
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE agents SET ended_at = '2026-01-01T00:00:00.000Z' WHERE agent_id = ?",
+            (ctx["coder_id"],),
+        )
+    assert _coder_background(ledger, sessions) == 0
+
+
+def test_a_ledger_without_the_background_column_still_shows(ledger: Ledger) -> None:
+    ctx = _build(ledger)
+    with write_tx(ledger.conn) as conn:
+        conn.execute("ALTER TABLE agents DROP COLUMN background_tasks")
+
+    assert _coder_background(ledger, _live_coder_session(ctx)) == 0

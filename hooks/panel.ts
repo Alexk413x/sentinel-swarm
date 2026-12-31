@@ -10,6 +10,8 @@ export const ROLE_COLOR: Readonly<Record<string, string>> = {
   driver: 'yellow',
 }
 export const CODE_COLOR = 'suggestion'
+export const BACKGROUND_COLOR = 'suggestion'
+export const TEST_FRAMES: readonly string[] = ['◐', '◓', '◑', '◒']
 export const WAIT_GLYPH = '⚠'
 export const WAIT_COLOR = 'warning'
 export const ASK_COLOR = 'error'
@@ -83,14 +85,19 @@ export function isWorking(agent: PanelAgent): boolean {
   return agent.ended_at === null && !agent.queued && !agent.parked && agent.state !== 'parked' && (agent.session === 'busy' || agent.session === 'running')
 }
 
-export function mark(agent: PanelAgent, waiting = false, hollow = false): [string, string | undefined] {
+export function isTesting(agent: PanelAgent): boolean {
+  return agent.testing && agent.ended_at === null && !agent.queued && (agent.parked || agent.state === 'parked' || agent.session !== 'gone')
+}
+
+export function mark(agent: PanelAgent, waiting = false, beat = 0): [string, string | undefined] {
   if (agent.ended_at !== null) return ['·', undefined]
   if (waiting) return [WAIT_GLYPH, WAIT_COLOR]
   if (agent.queued) return ['○', undefined]
+  if (isTesting(agent)) return [TEST_FRAMES[beat % TEST_FRAMES.length] ?? '◐', undefined]
   if (agent.parked || agent.state === 'parked') return ['⏸', 'warning']
   if (agent.session === 'gone') return ['✕', 'error']
   if (agent.session === 'idle') return ['○', undefined]
-  return [hollow && isWorking(agent) ? '○' : '●', undefined]
+  return [Math.floor(beat / 2) % 2 === 1 && isWorking(agent) ? '○' : '●', undefined]
 }
 
 export function flatten(
@@ -154,6 +161,7 @@ export function continuation(prefix: readonly Segment[]): Segment[] {
 }
 
 export function dimmed(agent: PanelAgent): boolean {
+  if (isTesting(agent)) return false
   return (
     agent.queued ||
     agent.ended_at !== null ||
@@ -613,3 +621,76 @@ export function pickModel(role: string, approved: readonly string[], model: stri
   if (!approved.includes(model)) return [...approved, model]
   return approved.length > 1 ? approved.filter(name => name !== model) : [...approved]
 }
+
+export type HelpMark = { symbol: string; meaning: string; color?: string }
+
+export const HELP_MARKS: readonly { id: string; title: string; marks: readonly HelpMark[] }[] = [
+  {
+    id: 'agent',
+    title: 'Agent marks',
+    marks: [
+      { symbol: '●○', meaning: 'working: the circle swaps every second' },
+      { symbol: '○', meaning: 'idle, or queued and not started' },
+      { symbol: TEST_FRAMES.join(''), meaning: 'a test run is in progress: the half circle turns' },
+      { symbol: '⏸', meaning: 'parked', color: 'warning' },
+      { symbol: '✕', meaning: 'its session is gone', color: 'error' },
+      { symbol: '·', meaning: 'ended' },
+      { symbol: WAIT_GLYPH, meaning: 'waiting on you', color: WAIT_COLOR },
+    ],
+  },
+  {
+    id: 'work',
+    title: 'Work marks (phases, modules, files)',
+    marks: [
+      { symbol: '○', meaning: 'waiting: nothing has started' },
+      { symbol: '●', meaning: 'in progress', color: TASK_MARK.active?.[1] },
+      { symbol: '✓', meaning: 'done', color: TASK_MARK.done?.[1] },
+      { symbol: '!', meaning: 'incomplete: the file did not finish', color: TASK_MARK.problem?.[1] },
+    ],
+  },
+  {
+    id: 'row',
+    title: 'Beside an agent',
+    marks: [
+      { symbol: '(3)', meaning: 'agents under it in the tree' },
+      { symbol: '2', meaning: "background tasks its session runs, such as shells and monitors. The ledger's test runs do not count.", color: BACKGROUND_COLOR },
+      { symbol: '✉', meaning: 'unread messages' },
+      { symbol: '↯', meaning: 'wake-ups for it that are not sent yet' },
+      { symbol: '▾▸', meaning: 'press to fold or unfold' },
+    ],
+  },
+]
+
+export const HELP_SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
+  {
+    title: 'Reading the tree',
+    lines: [
+      'A row is dimmed: ended or not started.',
+      'Press a name for its card, or a task for its brief.',
+    ],
+  },
+  {
+    title: 'Answering',
+    lines: [
+      "The Oracle's question: type in its field under Waiting on you and press Enter. Example: use main.",
+      'Press its title to put "Read Directive #7 " in the chat box. Its fix button puts "Read Directive #7 and solve the issue there". Neither sends it: press Esc, add what you want, then send.',
+      'A permission request: press Allow or Deny before the time shown. After that time, answer it in agent view (claude agents).',
+    ],
+  },
+  {
+    title: 'Halting a run',
+    lines: [
+      'pause: each agent finishes its turn, then waits.',
+      'stop: ends every swarm session at once. It takes two presses within 5 seconds.',
+      'resume: continues a paused or stopped run.',
+      'Example: /swarm-pause does what the pause button does.',
+    ],
+  },
+  {
+    title: 'When you are elsewhere',
+    lines: [
+      `${WAIT_GLYPH} needs you, on the row above the prompt, opens this pane on the Run tab.`,
+      'Each new item also sends one Claude Code push notification, while a session that is not a swarm agent is open in the repo. Claude Code skips it while you are at the terminal, and reaches your phone while Remote Control is connected.',
+    ],
+  },
+]

@@ -916,6 +916,8 @@ function agent(overrides: Partial<PanelAgent> = {}): PanelAgent {
     session_name: 'host-r3-coder-a',
     transcript_path: 'C:/t/coder.jsonl',
     session: 'busy',
+    testing: false,
+    background: 0,
     parked: false,
     park_reason: null,
     ended_at: null,
@@ -1231,7 +1233,9 @@ describe('the panel draws what waits on you', () => {
     const nameOf = async (name: string) => (await ui.findAll({ type: 'Text', text: new RegExp(`^${name}$`) })).find(t => t.props.color === '#ff8700')
     expect((await nameOf('coder-b'))?.props.dimColor).toBe(true)
     expect((await nameOf('coder-a'))?.props.dimColor).toBe(false)
+    await ui.press({ key: 'tab-help' })
     expect(await ui.find({ type: 'Text', text: /dimmed: ended or not started/ })).toBeDefined()
+    await ui.press({ key: 'tab-run' })
 
     await (ui as unknown as { input: (target: { key: string; text: string }) => Promise<unknown> }).input({ key: 'answer:question:3:7', text: 'use main' })
     await clock.settle()
@@ -1986,3 +1990,92 @@ test('an agent label names the model that answered, and says when none has', () 
   expect(modelLabel(null)).toBe('model pending')
 })
 
+
+describe('the testing mark, the background task count, and the help tab', () => {
+  const PANE_PROPS = { title: 'Swarm', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } as const
+
+  async function panelOf($: Engine, on: On, coder: Partial<PanelAgent>) {
+    const base = runView()
+    const oracle = base.agents[0] as PanelAgent
+    const view = { ...base, agents: [{ ...oracle, session: 'idle' as const, children: [agent(coder)] }] }
+    const snapshot: PanelSnapshot = { repo: CWD, generated_at: '', runs: [view] }
+    const clock = mock.clock(on, { now: 1_000 })
+    on('session.start', (_$, e) => ({ cwd: e.cwd }))
+    on('session.cwd', () => ({ value: CWD }))
+    on('tool.register', () => ({ value: { name: '' } }) as never)
+    on('command.register', () => ({ value: undefined }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('ui.panes', () => ({ value: [{ id: 'swarm-run' }] }) as never)
+    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(snapshot) } }))
+    await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
+    await clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
+    await $.session.start({ cwd: CWD, source: 'startup' } as never)
+    await clock.settle()
+    return { ui, clock }
+  }
+
+  test('testing turns a half circle and wins over idle and parked only', () => {
+    const testing = agent({ testing: true, session: 'idle' })
+    expect([0, 1, 2, 3, 4].map(beat => mark(testing, false, beat)[0])).toEqual(['◐', '◓', '◑', '◒', '◐'])
+    expect(mark(agent({ testing: true, parked: true }))[0]).toBe('◐')
+    expect(mark(agent({ testing: true, state: 'parked' }))[0]).toBe('◐')
+    expect(mark(testing, true)[0]).toBe('⚠')
+    expect(mark(agent({ testing: true, queued: true, session: null }))[0]).toBe('○')
+    expect(mark(agent({ testing: true, ended_at: '2026-10-28T01:00:00Z' }))[0]).toBe('·')
+    expect(mark(agent({ testing: true, session: 'gone' }))[0]).toBe('✕')
+    expect(mark(agent({ testing: true, parked: true, session: 'gone' }))[0]).toBe('◐')
+    expect(dimmed(agent({ testing: true, parked: true, session: 'gone' }))).toBe(false)
+  })
+
+  test('a testing agent turns one step every half second, even with no agent working', async ($, on) => {
+    const { ui, clock } = await panelOf($, on, { testing: true, session: 'idle' })
+    const frames = async () => (await ui.findAll({ type: 'Text', text: /^[◐◓◑◒] $/ })).map(found => found.text)
+    const seen = [await frames()]
+    for (let step = 0; step < 4; step++) {
+      await clock.advance(500)
+      seen.push(await frames())
+    }
+    expect(seen).toEqual([['◐ '], ['◓ '], ['◑ '], ['◒ '], ['◐ ']])
+    await ui.unmount()
+  })
+
+  test('a working agent keeps each circle for a full second', async ($, on) => {
+    const { ui, clock } = await panelOf($, on, {})
+    const dots = async () => (await ui.findAll({ type: 'Text', text: /^[●○] $/ })).map(found => found.text)
+    const seen = [await dots()]
+    for (let step = 0; step < 4; step++) {
+      await clock.advance(500)
+      seen.push(await dots())
+    }
+    const [filled, , hollow] = seen
+    expect(hollow).not.toEqual(filled)
+    expect(seen).toEqual([filled, filled, hollow, hollow, filled])
+    await ui.unmount()
+  })
+
+  test('the background task count follows the title, and nothing shows for none', async ($, on) => {
+    const { ui } = await panelOf($, on, { background: 2 })
+    const counts = await ui.findAll({ type: 'Text', text: /^ \d+$/ })
+    expect(counts.map(found => [found.text, found.props.color])).toEqual([[' 2', 'suggestion']])
+    await ui.unmount()
+  })
+
+  test('the help tab lists every symbol, and the run tab has no legend', async ($, on) => {
+    const { ui, clock } = await panelOf($, on, {})
+    expect(await ui.find({ type: 'Text', text: /waiting on you ✉ unread/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /dimmed: ended or not started/ })).toBeUndefined()
+
+    await ui.press({ key: 'tab-help' })
+    await clock.settle()
+    for (const symbol of ['agent:●○', 'agent:○', 'agent:◐◓◑◒', 'agent:⏸', 'agent:✕', 'agent:·', 'agent:⚠', 'work:○', 'work:●', 'work:✓', 'work:!', 'row:✉', 'row:↯', 'row:2', 'row:(3)', 'row:▾▸']) {
+      expect(await ui.find({ key: `help:${symbol}` })).toBeDefined()
+    }
+    const text = (await ui.findAll({ type: 'Text' })).map(found => found.text).join('\n')
+    for (const said of ['Read Directive #', 'and solve the issue there', 'Neither sends it', 'Allow', 'Deny', 'two presses', '⚠ needs you', 'push notification']) {
+      expect(text).toContain(said)
+    }
+    expect(await ui.find({ key: 'run:3' })).toBeUndefined()
+    await ui.unmount()
+  })
+})
