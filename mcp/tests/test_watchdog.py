@@ -2885,3 +2885,29 @@ def test_a_finding_that_waits_on_the_user_is_not_filed_again(
             ledger.conn, run_id, [finding], now + timedelta(minutes=minutes), timedelta(minutes=15)
         )
     assert len(_directives(ledger)) == 1
+
+
+@pytest.mark.parametrize(
+    "held", ["outcome = 'needs_user'", "queued_at = '2026-01-01T00:00:00.000Z'"]
+)
+def test_a_directive_the_oracle_holds_is_neither_filed_again_nor_closed(
+    ledger: Ledger, claude: FakeClaude, now: datetime, held: str
+) -> None:
+    run_id = _run_id(ledger)
+    _agent(ledger, "sess-coder-1", "coder", "working", started=now)
+    finding = watchdog.Finding(
+        agent_id="sess-coder-1",
+        kind="stuck",
+        name="coder-1",
+        session_name=None,
+        detail="no heartbeat",
+        next_step="Message it.",
+    )
+    after = timedelta(minutes=15)
+    watchdog.record(ledger.conn, run_id, [finding], now, after)
+    with write_tx(ledger.conn) as conn:
+        conn.execute(f"UPDATE directives SET seen_at = ?, {held}", (watchdog.stamp(now),))
+
+    watchdog.record(ledger.conn, run_id, [finding], now + timedelta(minutes=16), after)
+
+    assert [d["state"] for d in _directives(ledger)] == ["open"]

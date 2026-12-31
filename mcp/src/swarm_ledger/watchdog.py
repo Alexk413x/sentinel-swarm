@@ -1612,9 +1612,11 @@ def _file_directives(
         )
 
 
-def _unread(conn: sqlite3.Connection, directive_id: int | None) -> bool:
+def _held(conn: sqlite3.Connection, directive_id: int | None) -> bool:
+    """Whether a directive is still unread, waits on the user, or is queued for later."""
     row = conn.execute(
-        "SELECT 1 FROM directives WHERE directive_id = ? AND state = 'open' AND seen_at IS NULL",
+        "SELECT 1 FROM directives WHERE directive_id = ? AND state = 'open' "
+        "AND (seen_at IS NULL OR outcome IS 'needs_user' OR queued_at IS NOT NULL)",
         (directive_id,),
     ).fetchone()
     return row is not None
@@ -1623,10 +1625,7 @@ def _unread(conn: sqlite3.Connection, directive_id: int | None) -> bool:
 def _unfixed(
     conn: sqlite3.Connection, finding: Finding, row: dict, now: datetime, after: timedelta
 ) -> bool:
-    """Whether the Oracle has had a finding long enough, and left it standing.
-
-    An unread directive is not filed again: the wake-up and resume steps still chase it.
-    """
+    """Whether the Oracle has had a finding long enough, and left it standing."""
     reported = parse_stamp(row["reported_at"])
     return (
         after > timedelta(0)
@@ -1634,7 +1633,7 @@ def _unfixed(
         and now - reported >= after
         and finding.kind != "stray_process"
         and not _needs_own_directive(conn, finding)
-        and not _unread(conn, row["directive_id"])
+        and not _held(conn, row["directive_id"])
     )
 
 
@@ -1708,7 +1707,8 @@ def record(
         conn.executemany(
             "UPDATE directives SET state = 'resolved', resolved_at = ?, "
             "resolution = 'filed again by the watchdog' "
-            "WHERE directive_id = ? AND state = 'open' AND source = 'watchdog'",
+            "WHERE directive_id = ? AND state = 'open' AND source = 'watchdog' "
+            "AND outcome IS NOT 'needs_user' AND queued_at IS NULL",
             [(at, directive_id) for directive_id in replaced],
         )
         reported = [
