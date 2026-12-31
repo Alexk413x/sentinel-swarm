@@ -78,12 +78,21 @@ def _outcome(row: sqlite3.Row) -> str:
     return f"passed: {counts}"
 
 
+FILE_RUN_LIMIT_MS = 180_000
+
+
 def wake_pointer(row: sqlite3.Row) -> str:
     target = f" {row['target']}" if row["target"] else ""
-    return (
+    pointer = (
         f"Test run {row['test_run_id']} ({row['scope']}{target}) is recorded, "
         f"{_outcome(row)}. Read it with test_run_get(test_run_id={row['test_run_id']})."
     )
+    if row["scope"] == "file" and (row["duration_ms"] or 0) > FILE_RUN_LIMIT_MS:
+        pointer += (
+            f" It took {row['duration_ms'] // 1000} s, over 3 minutes: the tests are too slow "
+            "or cover too much for one file. Speed them up, or tell your Lead to split the file."
+        )
+    return pointer
 
 
 def _owe_wakeup(conn: sqlite3.Connection, row: sqlite3.Row) -> None:

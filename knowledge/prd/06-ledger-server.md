@@ -377,7 +377,9 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   back as its result. A longer one returns `state: "running"` with its `test_run_id`
   and a `next` that says to end the turn. When the runner records the result, it owes
   the caller a wake-up from itself (`from_agent_id` = `to_agent_id`, reason
-  `test_run`) whose pointer names the run, its outcome, and `test_run_get`. See "Test
+  `test_run`) whose pointer names the run, its outcome, and `test_run_get`. A `file` run over 3
+  minutes adds to the pointer that the tests are too slow or cover too much for one
+  file; the run is not stopped. See "Test
   results" in [05-sessions.md](05-sessions.md). A call that finds its own run of the
   same command on the same tree still running waits on that run instead of starting
   another.

@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import pytest
 from helpers import (
@@ -1257,3 +1258,26 @@ def test_a_test_cap_of_zero_never_refuses(tmp_path: Path) -> None:
 
 def test_the_test_cap_is_ten_unless_the_settings_name_one(tmp_path: Path) -> None:
     assert load_settings(_host(tmp_path)).escalation.test_cap == 10
+
+
+@pytest.mark.parametrize(
+    ("scope", "duration_ms", "warns"),
+    [("file", 180_001, True), ("file", 180_000, False), ("full", 600_000, False)],
+)
+def test_a_file_run_over_three_minutes_says_so(scope: str, duration_ms: int, warns: bool) -> None:
+    row = {
+        "test_run_id": 7,
+        "scope": scope,
+        "target": "tests/test_a.py",
+        "state": "done",
+        "reason": None,
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "errors": 0,
+        "allowed_skipped": 0,
+        "build_exit_code": None,
+        "duration_ms": duration_ms,
+    }
+    assert ("over 3 minutes" in testrun.wake_pointer(cast(sqlite3.Row, row))) is warns

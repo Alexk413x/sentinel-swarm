@@ -65,6 +65,8 @@ when that text says more wait, or when a wake-up carries no messages.
    test command. A run that lasts longer than about 20 seconds comes back as
    `state: "running"` with its `test_run_id`: end your turn, and a wake-up names the
    result when the ledger records it.
+   A run of your file takes under 3 minutes. A longer one means the tests are too slow
+   or do too much for one file: speed them up, or tell your Lead to split the file.
 7. `graph_upsert(nodes=[...])` for your file's node or nodes. The node shape is
    codebase-kg's: `{"id", "kind", "section", "description", "anchors": [...],
    "edges": [...]}`.
