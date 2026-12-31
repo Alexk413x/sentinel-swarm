@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import __version__, notify, permission, pricing, sessions, wake
 from ..agentfiles import CODEBASE_KG_PLUGIN, plugin_installed
-from ..clock import parse_stamp, utcnow
+from ..clock import parse_stamp, stamp, utcnow
 from ..db import ensure_git_exclude, write_tx
 from ..identity import (
     HOOK_FALLBACK,
@@ -98,6 +98,7 @@ _GIT_WORD = (
 )
 _GIT_COMMAND = re.compile(rf"\s*git(?:[ \t]+{_GIT_WORD})+\s*")
 _QUOTED_SPAN = re.compile(rf"""''|""|{_GIT_QUOTED}""")
+_TEST_NAME = re.compile(r"(?:::[A-Za-z0-9_.\-]+)+$")
 # PowerShell's stop-parsing token and comma arrays.
 _PWSH_REWRITTEN = re.compile(r"""(?<!\S)--%|,[-@"]""")
 # The only braces that no shell expands or reads as a script block: `@{...}` and `^{...}`.
@@ -467,6 +468,11 @@ def _allowed_templates(ledger: Ledger, role: str) -> list[str]:
     return [t for t in templates if t]
 
 
+def _test_templates(ledger: Ledger) -> list[str]:
+    templates = (ledger.settings.test_command, *ledger.settings.test_command_by_path.values())
+    return [t for t in templates if t]
+
+
 def _targeted_lints(ledger: Ledger, role: str) -> list[str]:
     if role == "driver":
         return []
@@ -525,14 +531,21 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
     if not argv or role == "manager":
         return False
     lints = _targeted_lints(ledger, role)
+    tests = _test_templates(ledger) if role == "coder" else []
     for template in _allowed_templates(ledger, role):
-        if template in lints:
+        if template in lints or template in tests:
             continue
         prefix = shlex.split(template.replace("{target}", ""), posix=_POSIX)
         if prefix and argv[: len(prefix)] == prefix:
             return True
     if any(_lint_own_file(ledger, caller, lint, argv) for lint in lints):
         return True
+    # A test name may follow "::", and only as a plain word: a shell expands anything else
+    # into more arguments.
+    if "$" not in command:
+        plain = [_TEST_NAME.sub("", a) for a in argv]
+        if any("{target}" in t and _lint_own_file(ledger, caller, t, plain) for t in tests):
+            return True
     if role != "coder":
         return False
     removed = _git_rm_paths(argv)
@@ -648,6 +661,7 @@ def handle_pre_shell(ledger: Ledger, data: dict) -> dict | None:
     if caller["role"] in _HOST_COMMAND_ROLES:
         allowed += [command_line(c) for c in ledger.settings.commands]
     if caller["role"] == "coder":
+        allowed.append("tests only on your own files; run them with tests_run")
         allowed.append("git rm of your own claimed paths")
         allowed.append("read-only git (status, diff, log, show, ls-files) without --output")
         allowed.append("git branch as a listing only")
@@ -907,6 +921,20 @@ def _record_activity(
         ledger.agent_transcript(caller["agent_id"], str(data["transcript_path"]))
 
 
+def _count_started_task(
+    ledger: Ledger, caller: dict, data: dict, tool_name: str, fired_at: datetime | None = None
+) -> None:
+    response = data.get("tool_response")
+    if not isinstance(response, dict):
+        return
+    if tool_name in ("Bash", "PowerShell"):
+        started = bool(response.get("backgroundTaskId"))
+    else:
+        started = tool_name == "Agent" and response.get("status") == "async_launched"
+    if started:
+        ledger.background_started(caller["agent_id"], stamp(fired_at) if fired_at else None)
+
+
 def handle_post_any(ledger: Ledger, data: dict) -> None:
     caller_id = _caller_id(data)
     if data.get("tool_name") == "PushNotification":
@@ -922,6 +950,7 @@ def handle_post_any(ledger: Ledger, data: dict) -> None:
 
     tool_name = str(data.get("tool_name") or "")
     _record_activity(ledger, caller, data, tool_name)
+    _count_started_task(ledger, caller, data, tool_name)
 
     if tool_name == "Monitor" and caller["role"] == "oracle":
         tool_input = _tool_input(data)
@@ -948,7 +977,9 @@ def handle_post_activity(ledger: Ledger, data: dict) -> None:
     caller = _data_caller(ledger, data)
     if caller is None:
         return
-    _record_activity(ledger, caller, data, tool_name, parse_stamp(data.get(FIRED_AT_KEY)))
+    fired_at = parse_stamp(data.get(FIRED_AT_KEY))
+    _record_activity(ledger, caller, data, tool_name, fired_at)
+    _count_started_task(ledger, caller, data, tool_name, fired_at)
     if tool_name in _SEARCH_TOOLS:
         tool_input = _tool_input(data)
         raw_path = str(tool_input.get("path") or "")
@@ -1378,6 +1409,11 @@ def handle_stop(ledger: Ledger, data: dict) -> dict | None:
     caller = _swarm_caller(ledger, caller_id)
     if caller is None:
         return None
+    tasks = data.get("background_tasks")
+    if isinstance(tasks, list):
+        # The only Monitor a role may run is the swarm's own listener.
+        work = [t for t in tasks if not (isinstance(t, dict) and t.get("type") == "monitor")]
+        ledger.background_counted(caller["agent_id"], len(work))
     if not data.get("stop_hook_active"):
         results = _self_wakeup_text(ledger, caller["agent_id"])
         if results:

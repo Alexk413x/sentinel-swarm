@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import env, notify, pauses
+from . import env, pauses
 from .clock import utcnow
 from .db import row_dict, write_tx
 from .identity import LedgerError
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise LedgerError("no active run")
             if run["state"] == "paused":
                 raise LedgerError("the run is already paused")
-            notice = pauses.user_pause(
+            pauses.user_pause(
                 conn,
                 run,
                 pauses.user_command_oracle(conn, run["run_id"]),
@@ -48,7 +48,6 @@ def main(argv: list[str] | None = None) -> int:
     except LedgerError as exc:
         sys.stderr.write(f"cannot pause the run: {exc}\n")
         return 1
-    notify.deliver(notice)
     paused = row_dict(ledger.conn, "runs", "run_id", run["run_id"])
     print(json.dumps(paused | {"reason": args.reason.strip()}))
     return 0

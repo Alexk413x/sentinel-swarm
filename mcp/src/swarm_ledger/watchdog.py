@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -1612,8 +1612,37 @@ def _file_directives(
         )
 
 
+def _held(conn: sqlite3.Connection, directive_id: int | None) -> bool:
+    """Whether a directive is still unread, waits on the user, or is queued for later."""
+    row = conn.execute(
+        "SELECT 1 FROM directives WHERE directive_id = ? AND state = 'open' "
+        "AND (seen_at IS NULL OR outcome IS 'needs_user' OR queued_at IS NOT NULL)",
+        (directive_id,),
+    ).fetchone()
+    return row is not None
+
+
+def _unfixed(
+    conn: sqlite3.Connection, finding: Finding, row: dict, now: datetime, after: timedelta
+) -> bool:
+    """Whether the Oracle has had a finding long enough, and left it standing."""
+    reported = parse_stamp(row["reported_at"])
+    return (
+        after > timedelta(0)
+        and reported is not None
+        and now - reported >= after
+        and finding.kind != "stray_process"
+        and not _needs_own_directive(conn, finding)
+        and not _held(conn, row["directive_id"])
+    )
+
+
 def record(
-    conn: sqlite3.Connection, run_id: int, findings: list[Finding], now: datetime
+    conn: sqlite3.Connection,
+    run_id: int,
+    findings: list[Finding],
+    now: datetime,
+    chase_after: timedelta = timedelta(0),
 ) -> list[dict]:
     at = stamp(now)
     due: list[tuple[Finding, int]] = []
@@ -1631,6 +1660,7 @@ def record(
             )
         }
         seen: set[tuple[str, str]] = set()
+        replaced: set[int] = set()
         for finding in findings:
             key = _identity(finding.kind, finding.agent_id, finding.name)
             if key in seen:
@@ -1664,9 +1694,23 @@ def record(
                     and not refiled
                     and (not reopened or _directive_open(conn, row["directive_id"]))
                 ):
-                    continue
+                    if not _unfixed(conn, finding, row, now, chase_after):
+                        continue
+                    replaced.add(row["directive_id"])
+                    finding = replace(
+                        finding,
+                        detail=f"still not fixed since {row['first_seen_at']}: {finding.detail}",
+                    )
             due.append((finding, finding_id))
         _file_directives(conn, run_id, due, at)
+        # The reminder stands in for the old directive, which would otherwise block run_finish.
+        conn.executemany(
+            "UPDATE directives SET state = 'resolved', resolved_at = ?, "
+            "resolution = 'filed again by the watchdog' "
+            "WHERE directive_id = ? AND state = 'open' AND source = 'watchdog' "
+            "AND outcome IS NOT 'needs_user' AND queued_at IS NULL",
+            [(at, directive_id) for directive_id in replaced],
+        )
         reported = [
             dict(
                 conn.execute(
@@ -1744,18 +1788,13 @@ def user_notices(
                 kind="warning",
                 event_key=f"directive:{row['directive_id']}",
                 message=message,
-                channels=_os_only(event_channels)
-                if row["kind"] == "needs_user" and on_oracle
-                else event_channels,
+                channels=event_channels,
+                # The Oracle cannot send a push while its own session is the one stuck.
+                owe_push=not (row["kind"] == "needs_user" and on_oracle),
             )
             if notice is not None:
                 notices.append(notice)
     return notices
-
-
-def _os_only(channels: Sequence[str]) -> list[str]:
-    # The Oracle cannot send a PushNotification while its own session is the one stuck.
-    return [c for c in channels if c != "push"]
 
 
 def waiting_questions(conn: sqlite3.Connection, run_id: int) -> list[str]:
@@ -1843,20 +1882,24 @@ class Watchdog:
         if run is not None and run["state"] == "active" and listing is not None:
             listing = self._memory_pass(listing, now)
             findings = scan(self.conn, listing, now, self.settings)
-            reported = record(self.conn, run["run_id"], findings, now)
+            reported = record(
+                self.conn,
+                run["run_id"],
+                findings,
+                now,
+                timedelta(minutes=self.settings.stuck_minutes),
+            )
             for row in reported:
                 self._log(
                     f"reported {row['kind']} for {row['agent_id']} "
                     f"as directive {row['directive_id']}"
                 )
-            for notice in driver_notices(
+            driver_notices(
                 self.conn, run["run_id"], reported, self.notify_channels, self.notify_events
-            ):
-                notify.deliver(notice, log=self._log)
-            for notice in user_notices(
+            )
+            user_notices(
                 self.conn, run["run_id"], reported, self.notify_channels, self.notify_events
-            ):
-                notify.deliver(notice, log=self._log)
+            )
             self._wake_oracle(run, listing, now)
         if run is not None and run["state"] == "paused":
             run = self._try_clear_check(run, now)
@@ -1899,7 +1942,7 @@ class Watchdog:
         )
         oracle = latest_live_oracle(self.conn, run["run_id"])
         with write_tx(self.conn) as conn:
-            notice = pauses.record_pause(
+            pauses.record_pause(
                 conn,
                 run["run_id"],
                 oracle["agent_id"] if oracle else "watchdog",
@@ -1908,7 +1951,6 @@ class Watchdog:
                 self._channels("run_paused"),
                 now,
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"run {run['run_id']} paused: {reason}")
         return self.conn.execute("SELECT * FROM runs WHERE run_id = ?", (run["run_id"],)).fetchone()
 
@@ -1949,7 +1991,7 @@ class Watchdog:
         oracle = latest_live_oracle(self.conn, run["run_id"])
         with write_tx(self.conn) as conn:
             note = pauses.clear_resume(conn, run, oracle["agent_id"] if oracle else "watchdog", now)
-            notice = notify.record(
+            notify.record(
                 conn,
                 run["run_id"],
                 kind="done",
@@ -1957,7 +1999,6 @@ class Watchdog:
                 message=f"The swarm run resumed by itself: {check.label}.",
                 channels=self._channels("run_resumed"),
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"run {run['run_id']}: {note}")
         if check.name == pauses.USAGE_CHECK:
             self._wake_limited(run["run_id"])
@@ -1965,7 +2006,7 @@ class Watchdog:
 
     def _remind(self, run: sqlite3.Row, now: datetime) -> None:
         every = timedelta(minutes=self.settings.remind_minutes)
-        if every <= timedelta(0) or "os" not in self._channels("pause_reminder"):
+        if every <= timedelta(0) or not self._channels("pause_reminder"):
             return
         reason = _pause_reason(self.conn, run["run_id"]) if run["state"] == "paused" else None
         message = reminder(self.conn, run, reason)
@@ -1976,7 +2017,7 @@ class Watchdog:
             return
         self._set_reminded(run["run_id"], stamp(now))
         if last is not None:
-            notify.show(notify.one_line(message), level=notify.LEVELS["warning"], log=self._log)
+            self._log(f"reminder: {notify.one_line(message)}")
 
     def _set_reminded(self, run_id: int, at: str | None) -> None:
         with write_tx(self.conn) as conn:
@@ -2163,11 +2204,11 @@ class Watchdog:
                     f"The swarm's Oracle session {session} {state}, and {count} watchdog "
                     "finding(s) wait for it. Open it in agent view."
                 ),
-                channels=_os_only(self._channels("oracle_unreachable")),
+                channels=self._channels("oracle_unreachable"),
+                owe_push=False,
             )
         if notice is not None:
-            self._log(f"the Oracle's session runs but {state}; notified the user")
-        notify.deliver(notice, log=self._log)
+            self._log(f"the Oracle's session runs but {state}; recorded it, with no push")
 
     def _adopt_resumed(self, agent: sqlite3.Row, bg_id: str | None) -> str:
         with write_tx(self.conn) as conn:
@@ -2205,7 +2246,7 @@ class Watchdog:
 
     def _pause(self, run: sqlite3.Row, oracle: sqlite3.Row, now: datetime) -> None:
         with write_tx(self.conn) as conn:
-            notice = pauses.record_pause(
+            pauses.record_pause(
                 conn,
                 run["run_id"],
                 oracle["agent_id"],
@@ -2214,7 +2255,6 @@ class Watchdog:
                 self._channels("run_paused"),
                 now,
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"paused run {run['run_id']}: {PAUSE_REASON}")
 
     def _check_idle(

@@ -127,8 +127,8 @@ def record_pause(
     check: str | None,
     channels: Sequence[str],
     now: datetime,
-) -> dict | None:
-    """Pauses an active run in the caller's write transaction; returns the notification to show."""
+) -> None:
+    """Pauses an active run in the caller's write transaction."""
     at = stamp(now)
     cur = conn.execute(
         "UPDATE runs SET state = 'paused', pause_check = ?, paused_at = ?, reminded_at = ? "
@@ -136,13 +136,13 @@ def record_pause(
         (check, at, at, run_id),
     )
     if not cur.rowcount:
-        return None
+        return
     event = conn.execute(
         "INSERT INTO agent_events (agent_id, from_state, to_state, reason, at) "
         "VALUES (?, 'active', 'paused', ?, ?)",
         (agent_id, reason, at),
     )
-    return notify.record(
+    notify.record(
         conn,
         run_id,
         kind="warning",
@@ -192,15 +192,13 @@ def user_pause(
     source: str,
     channels: Sequence[str],
     now: datetime,
-) -> dict | None:
+) -> None:
     """Pauses an active run for a user outside the Oracle, in the caller's write transaction.
 
     Records the pause as `run_pause` does and files a directive that tells the Oracle who paused.
     """
     reason = reason.strip()
-    notice = record_pause(
-        conn, run["run_id"], agent_id, f"{reason} (paused by {who})", None, channels, now
-    )
+    record_pause(conn, run["run_id"], agent_id, f"{reason} (paused by {who})", None, channels, now)
     conn.execute(
         "INSERT INTO directives (run_id, source, sender_name, body, created_at) "
         "VALUES (?, ?, ?, ?, ?)",
@@ -214,7 +212,6 @@ def user_pause(
             stamp(now),
         ),
     )
-    return notice
 
 
 def owe_oracle_wakeup(

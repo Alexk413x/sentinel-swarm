@@ -2,7 +2,38 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
-## [0.13.0] — 2026-12-30 — answer the swarm from the chat
+## [0.14.0] — 2026-12-30 — own tests only, and a fuller panel
+
+### Upgrading
+
+- Setup runs again by itself after this update, at the next session, launch, or resume.
+- Managers, Leads and Coders test only their own files. A host repo whose agents ran folder
+  or whole-suite targets now sees those refused. Only the Oracle runs the full suite.
+- The plugin no longer sends OS notifications. An `os` notification channel is ignored.
+
+### Added
+
+- A Messages tab with every agent message and directive, newest first, each opening to its
+  full text.
+- A Help tab, and a legend at the top of Settings with moving busy and testing symbols.
+- `Agent:` `Read →` and `Fix →` buttons on a waiting card.
+- A testing mark, background task counts on each agent row, and totals of agents,
+  background tasks, and tasks left on the swarm row.
+- The watchdog files a finding again when the Oracle read it and it still stands after
+  `stuck_minutes`.
+
+### Changed
+
+- Directives list newest first, and each opens to its full text.
+- The answer box has no label, and is one row until the text is long.
+- An agent row has no hover text. Its open card shows the model and effort.
+
+### Fixed
+
+- A Coder's shell could run tests outside its own files, including through a crafted
+  `::` test name.
+
+ — 2026-12-30 — answer the swarm from the chat
 
 ### Upgrading
 

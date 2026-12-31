@@ -29,6 +29,8 @@ ADDED_COLUMNS = (
     ("agents", "last_resume_detail", "TEXT"),
     ("agents", "resume_from_id", "TEXT"),
     ("agents", "prior_session_ids", "TEXT"),
+    ("agents", "background_tasks", "INTEGER"),
+    ("agents", "background_stopped_at", "TEXT"),
     ("files", "no_test_reason", "TEXT"),
     ("briefs", "voided_at", "TEXT"),
     ("wakeups", "paid_by_send", "INTEGER NOT NULL DEFAULT 0"),

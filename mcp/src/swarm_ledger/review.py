@@ -33,7 +33,7 @@ from .identity import (
 from .queries import logical_state
 from .rubric import Rating
 from .settings import command_line
-from .testing import build_command, plan_parts, summarize_output, tree_fingerprint
+from .testing import build_command, holds_only, plan_parts, summarize_output, tree_fingerprint
 
 _SCOPE_ROLE = {"file": "coder", "module": "lead", "phase": "manager", "full": "oracle"}
 _PARENT_ROLE = {"manager": "oracle", "lead": "manager", "coder": "lead"}
@@ -454,6 +454,8 @@ class ReviewMixin(LedgerHost):
             module_id=c.module_id,
             phase_id=c.phase_id,
         )
+        if scope in ("module", "phase"):
+            self._require_own_tests(scope, target, include_slow, c.run_id, c.module_id, c.phase_id)
         command = " ; ".join(part_command for _, part_command in parts)
         parts_json = (
             json.dumps([{"prefix": prefix, "command": text} for prefix, text in parts])
@@ -511,6 +513,30 @@ class ReviewMixin(LedgerHost):
             test_run_id = int(cur.lastrowid or 0)
         self._launch_run(test_run_id)
         return self._await_run(test_run_id)
+
+    def _require_own_tests(
+        self,
+        scope: str,
+        target: str | None,
+        include_slow: bool,
+        run_id: int | None,
+        module_id: int | None,
+        phase_id: int | None,
+    ) -> None:
+        paths = self._scope_paths(scope, run_id, module_id, phase_id)
+        by_path = self.settings.test_command_by_path
+        for prefix, part_target in plan_parts(by_path, scope, target, paths):
+            template = by_path[prefix] if prefix is not None else self.settings.test_template(scope)
+            # A command with no {target} runs what it runs, and refusing it would block the gates.
+            if "{target}" not in (template or ""):
+                continue
+            if part_target is None or not holds_only(self.repo_root, part_target, paths):
+                raise LedgerError(
+                    f"a {scope} run takes only your {scope}'s own tests: call tests_run once "
+                    f"for each of its test files (the {scope} holds "
+                    f"{', '.join(sorted(paths)) or 'no files yet'}). A folder works only when "
+                    "every test file under it is yours. The Oracle runs the full suite"
+                )
 
     def test_parts_for(
         self,
@@ -1642,8 +1668,6 @@ class ReviewMixin(LedgerHost):
             if restore_from is not None:
                 self._restore_handoff(conn, file_row, restore_from)
 
-        for notice in notices:
-            notify.deliver(notice)
         return {
             "outcome": outcome,
             "rounds": rounds,

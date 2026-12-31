@@ -291,14 +291,13 @@ class MessagesMixin(LedgerHost):
                 is None
             ):
                 raise LedgerError(f"unknown directive_id {directive_id!r}")
-            notice = None
             if outcome == "needs_user":
                 conn.execute(
                     "UPDATE directives SET state = 'open', outcome = ?, resolution = ?, "
                     "resolved_at = NULL, question = ? WHERE directive_id = ?",
                     (outcome, resolution, resolution, directive_id),
                 )
-                notice = self._needs_user_notice(conn, c.run_id, directive_id, resolution)
+                self._record_needs_user(conn, c.run_id, directive_id, resolution)
             else:
                 conn.execute(
                     f"UPDATE directives SET state = 'resolved', outcome = ?, resolution = ?, "
@@ -306,7 +305,6 @@ class MessagesMixin(LedgerHost):
                     (outcome, resolution, directive_id),
                 )
             self._settle_directive_wakeups(conn, c.run_id)
-        notify.deliver(notice)
 
         return row_dict(self.conn, "directives", "directive_id", directive_id)
 
@@ -331,8 +329,7 @@ class MessagesMixin(LedgerHost):
                 (run_id, c.name, question, question, question),
             )
             directive_id = int(cur.lastrowid or 0)
-            notice = self._needs_user_notice(conn, run_id, directive_id, question)
-        notify.deliver(notice)
+            self._record_needs_user(conn, run_id, directive_id, question)
 
         return row_dict(self.conn, "directives", "directive_id", directive_id) | {
             "next": (
@@ -341,12 +338,12 @@ class MessagesMixin(LedgerHost):
             )
         }
 
-    def _needs_user_notice(
+    def _record_needs_user(
         self, conn: sqlite3.Connection, run_id: int | None, directive_id: int, question: str
-    ) -> dict | None:
+    ) -> None:
         if run_id is None:
-            return None
-        return notify.record(
+            return
+        notify.record(
             conn,
             run_id,
             kind="warning",

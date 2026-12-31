@@ -225,7 +225,9 @@ The detail lives in the ledger, not in the message.
 
 ## Close the module
 
-1. `tests_run(scope="module", target=<the module's directory or test selector>)` once
+1. `tests_run(scope="module", target=<one of the module's test files>)`, once for each of
+   them. A folder works only when every test file under it is the module's. Never run
+   the whole suite: the Oracle does. Run them once
    every file in the module is approved or accepted as incomplete. When it returns
    `state: "running"`, end your turn: a wake-up names the result when the ledger
    records it.

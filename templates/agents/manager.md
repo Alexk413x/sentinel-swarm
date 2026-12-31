@@ -130,7 +130,7 @@ this machine, never a Remote Control one.
 3. Review two things: whether the Lead met the tasks in its brief, and the items
    where the two most recent scores for a file did not agree. You do not score every
    file, and `score_record` does not accept a Manager's score.
-4. `tests_run(scope="phase", target=<the module's directory or test selector>)` once
+4. `tests_run(scope="phase", target=<one of the module's test files>)`, once for each, once
    every file in the module is approved or accepted as incomplete. Module scope
    belongs to the Lead; your phase-scope run on the module's target counts for
    `module_review`.
@@ -156,7 +156,8 @@ this machine, never a Remote Control one.
 
 ## Close the phase
 
-1. `tests_run(scope="phase", target=<the phase's directory or test selector>)` once
+1. `tests_run(scope="phase", target=<one of the phase's test files>)`, once for each, never
+   the whole suite, once
    every Lead has reported and every module has an accepted `module_review`. Do not
    read or quote the output as your own finding: the ledger holds the record. When a
    `tests_run` returns `state: "running"`, end your turn: a wake-up names the result

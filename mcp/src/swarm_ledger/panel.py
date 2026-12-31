@@ -16,6 +16,8 @@ from .queries import recent_directives
 
 ROLE_ORDER = {"oracle": 0, "manager": 1, "lead": 2, "coder": 3, "driver": 4}
 SUMMARY_CHARS = 90
+MESSAGES_SHOWN = 100
+MESSAGE_CHARS = 4000
 OWN_COLUMN = {"manager": "phase_id", "lead": "module_id", "coder": "file_id"}
 STATUS_STATES = {
     "done": ("approved", "superseded"),
@@ -309,6 +311,7 @@ def snapshot(
     detail: str | None = None,
     brief: str | None = None,
     todos: bool = False,
+    messages: bool = False,
 ) -> dict:
     rows = conn.execute(
         "SELECT * FROM runs WHERE ? IS NULL OR run_id = ? ORDER BY run_id DESC",
@@ -317,19 +320,45 @@ def snapshot(
     newest = conn.execute("SELECT MAX(run_id) FROM runs").fetchone()[0]
     return {
         "runs": [
-            _run_snapshot(
-                conn,
-                sessions,
-                run,
-                waiting,
-                detail,
-                brief,
-                todos=todos,
-                read_todos=run["ended_at"] is None or run["run_id"] == newest,
-            )
+            {
+                **_run_snapshot(
+                    conn,
+                    sessions,
+                    run,
+                    waiting,
+                    detail,
+                    brief,
+                    todos=todos,
+                    read_todos=run["ended_at"] is None or run["run_id"] == newest,
+                ),
+                "messages": _messages(conn, run["run_id"]) if messages else None,
+            }
             for run in rows
         ]
     }
+
+
+def _messages(conn: sqlite3.Connection, run_id: int) -> list[dict]:
+    """The run's newest messages between agents, and its directives, newest first."""
+    rows = conn.execute(
+        "SELECT 'm' || message_id AS id, from_name AS sender, to_name AS receiver, body, "
+        "created_at, read_at IS NULL AS unread FROM messages WHERE run_id = ? "
+        "UNION ALL SELECT 'd' || directive_id, COALESCE(sender_name, source), 'oracle', body, "
+        "created_at, state = 'open' FROM directives WHERE run_id = ? "
+        "ORDER BY created_at DESC, id DESC LIMIT ?",
+        (run_id, run_id, MESSAGES_SHOWN),
+    ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "from": row["sender"],
+            "to": row["receiver"],
+            "body": row["body"][:MESSAGE_CHARS],
+            "at": row["created_at"],
+            "unread": bool(row["unread"]),
+        }
+        for row in rows
+    ]
 
 
 def _run_snapshot(
@@ -362,6 +391,12 @@ def _run_snapshot(
         "GROUP BY to_name",
         run_id,
     )
+    testing = _counts(
+        conn,
+        "SELECT agent_id, COUNT(*) FROM test_runs WHERE run_id = ? AND state = 'running' "
+        "GROUP BY agent_id",
+        run_id,
+    )
     by_name = {
         str(entry["name"]): entry
         for entry in sessions.values()
@@ -378,6 +413,7 @@ def _run_snapshot(
         live = not is_queued and agent["ended_at"] is None
         path = agent.get("transcript_path")
         asks = live and bool({agent["agent_id"], agent.get("session_name")} & waiting)
+        session = None if is_queued else _session_state(agent, sessions, by_name)
         nodes[agent["agent_id"]] = {
             "agent_id": None if is_queued else agent["agent_id"],
             "name": agent["name"],
@@ -394,7 +430,11 @@ def _run_snapshot(
             "queued": is_queued,
             "session_name": agent.get("session_name"),
             "transcript_path": agent.get("transcript_path"),
-            "session": None if is_queued else _session_state(agent, sessions, by_name),
+            "session": session,
+            "testing": live and agent["agent_id"] in testing,
+            "background": (agent.get("background_tasks") or 0)
+            if session not in (None, "gone")
+            else 0,
             "parked": agent.get("parked_at") is not None,
             "park_reason": agent.get("park_reason"),
             "ended_at": agent["ended_at"],
@@ -570,6 +610,7 @@ def document(
     detail: str | None = None,
     brief: str | None = None,
     todos: bool = False,
+    messages: bool = False,
 ) -> dict:
     path = ledger_path(repo_root)
     base = {"repo": str(repo_root), "generated_at": stamp(utcnow())}
@@ -584,7 +625,10 @@ def document(
             error = str(exc)
             continue
         try:
-            return {**base, **snapshot(conn, sessions, run_id, waiting, detail, brief, todos)}
+            return {
+                **base,
+                **snapshot(conn, sessions, run_id, waiting, detail, brief, todos, messages),
+            }
         except sqlite3.Error as exc:
             error = str(exc)
         finally:
@@ -632,6 +676,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="carry each agent's Claude task list; else todos is null",
     )
+    parser.add_argument(
+        "--messages",
+        action="store_true",
+        help="carry each run's messages and directives; else messages is null",
+    )
     args = parser.parse_args(argv)
     doc = document(
         (args.repo or Path.cwd()).resolve(),
@@ -640,6 +689,7 @@ def main(argv: list[str] | None = None) -> int:
         detail=args.detail,
         brief=args.brief,
         todos=args.todos,
+        messages=args.messages,
     )
     sys.stdout.write(json.dumps(doc))
     return 0

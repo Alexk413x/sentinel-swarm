@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import __version__, notify
+from . import __version__
 from .pool import REPO_ROOT_METHOD, CallError, Pool, WorkerError, error_text, run_tool
 
 if TYPE_CHECKING:
@@ -56,12 +56,6 @@ def _ledger() -> Ledger:
     return _instance
 
 
-def _delivered(reply: dict[str, Any]) -> dict[str, Any]:
-    for argv in reply.get("notify") or []:
-        notify.runner(argv)
-    return reply
-
-
 def call_method(tool: str | None, agent_id: str | None, method: str, kwargs: dict[str, Any]) -> Any:
     global last_call_at
     last_call_at = time.monotonic()
@@ -69,7 +63,7 @@ def call_method(tool: str | None, agent_id: str | None, method: str, kwargs: dic
     result: Any
     try:
         if _pool is not None:
-            reply = _delivered(_pool.call(request))
+            reply = _pool.call(request)
             if not reply.get("ok"):
                 raise CallError(str(reply.get("error") or "the worker reported an unnamed error"))
             result = reply.get("result")
@@ -117,7 +111,7 @@ def run_hook(root: Path, event: str, payload: str) -> tuple[str, str]:
             raise UnknownHook(event)
         return run_event(event, payload, root)
     try:
-        reply = _delivered(_hook_pool.call({"kind": "hook", "event": event, "payload": payload}))
+        reply = _hook_pool.call({"kind": "hook", "event": event, "payload": payload})
     except WorkerError as exc:
         return "", f"swarm_ledger.hooks {event}: {exc}\n"
     if reply.get("unknown"):

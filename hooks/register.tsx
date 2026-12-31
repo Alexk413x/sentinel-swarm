@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult } from 'claude-code'
 
-import { isWorking,
+import {
   ASK_COLOR,
+  BACKGROUND_COLOR,
   CODE_COLOR,
-  modelLabel,
   NO_LEDGER,
   ROLE_COLOR,
   SPANNING_ROLES,
@@ -20,8 +20,13 @@ import { isWorking,
   directiveLine,
   duration,
   flatten,
+  HELP_MARKS,
+  HELP_SECTIONS,
+  TEST_FRAMES,
   holdForPanel,
   inline,
+  isTesting,
+  isWorking,
   liveAgents,
   rowState,
   todoCards,
@@ -121,7 +126,7 @@ const OPEN_TOOL = 'mcp__sentinel-swarm__open_panel'
 const STATUS_TOOL = 'mcp__sentinel-swarm__swarm_status'
 const LEDGER_SERVER = 'swarm-ledger'
 const REFRESH_MS = 5_000
-const BEAT_MS = 1_000
+const BEAT_MS = 500
 const RUN_MS = 30_000
 const HEALTH_MS = 2_000
 const PANEL_HTTP_MS = 10_000
@@ -148,21 +153,24 @@ const chosenRepo = atom({ plugin: 'sentinel-swarm', key: 'panelRepo' } as const,
 const opened = atom({ plugin: 'sentinel-swarm', key: 'panelOpen' } as const, {} as Record<string, boolean>, { shape: 'open-1' })
 const openTask = atom({ plugin: 'sentinel-swarm', key: 'panelOpenTask' } as const, '', { shape: 'open-task-1' })
 const openAgent = atom({ plugin: 'sentinel-swarm', key: 'panelOpenAgent' } as const, '', { shape: 'open-agent-1' })
+const openDirective = atom({ plugin: 'sentinel-swarm', key: 'panelOpenDirective' } as const, '', { shape: 'open-directive-1' })
 const openBrief = atom({ plugin: 'sentinel-swarm', key: 'panelOpenBrief' } as const, '', { shape: 'open-brief-1' })
 const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '', { shape: 'notice-1' })
 const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const, {} as Record<string, PanelAnswer>, { shape: 'answers-1' })
 const swarmRow = atom(
   { plugin: 'sentinel-swarm', key: 'swarmRow' } as const,
-  { phase: 'none', open: 0, asks: 0, confirmStop: false } as SwarmRow,
-  { shape: 'row-2' },
+  { phase: 'none', open: 0, asks: 0, agents: 0, background: 0, confirmStop: false } as SwarmRow,
+  { shape: 'row-3' },
 )
-// Flips every second while the open pane shows a working agent.
-const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, false, { shape: 'beat-1' })
+// Counts half seconds, modulo 4, while the open pane shows a working or testing agent.
+const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, 0, { shape: 'beat-2' })
 const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
 const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
+  { id: 'messages', label: 'Messages' },
   { id: 'settings', label: 'Settings' },
+  { id: 'help', label: 'Help' },
 ]
 const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
 const ROW_MS = 15_000
@@ -394,10 +402,13 @@ export const register: Register = on => {
           </Text>
           <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
             <Text bold color={row.phase === 'running' ? SWARM_GREEN : SWARM_ORANGE}>
-              SWARM{row.open > 0 ? ` ${row.open}` : ''}
+              SWARM
             </Text>
           </Button>
         </Box>
+        {row.agents > 0 && <Text>{row.agents === 1 ? '1 agent' : `${row.agents} agents`}</Text>}
+        {row.background > 0 && <Text color="suggestion">{`${row.background} bg`}</Text>}
+        {row.open > 0 && <Text dimColor>{row.open === 1 ? '1 task left' : `${row.open} tasks left`}</Text>}
         {haltButtons($, $.ui.resolve(e), row.phase, row.confirmStop)}
         {row.asks > 0 && (
           <Button
@@ -447,9 +458,10 @@ export const register: Register = on => {
     const asksOf = (name: string, index: number) => (asks[index] ?? []).filter(item => item.agent === name)
     const shownTask = await read($, openTask)
     const shownAgent = await read($, openAgent)
+    const shownDirective = await read($, openDirective)
     const failure = await read($, notice)
     const drafts = await read($, answers)
-    const hollow = await read($, beat)
+    const step = await read($, beat)
     const now = at === null ? Date.now() : Date.parse(at)
     const agentKey = (agent: PanelAgent) => agent.agent_id ?? `${QUEUED_KEY}${agent.name}`
     const toggleAgent = (agent: PanelAgent) =>
@@ -665,9 +677,13 @@ export const register: Register = on => {
           )}
           {where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
           {item.directiveId !== null && (
-            <Box flexDirection="row">
+            <Box key={`prefill:${item.key}`} flexDirection="row" gap={1} marginTop={1}>
+              <Text dimColor>Agent:</Text>
+              <Button key={`read:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
+                Read →
+              </Button>
               <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
-                fix
+                Fix →
               </Button>
             </Box>
           )}
@@ -687,9 +703,8 @@ export const register: Register = on => {
               <Input
                 key={answerKey}
                 autoFocus
-                label=": "
                 placeholder={`Reply to Directive ${item.directiveId}...`}
-                rows={3}
+                rows={(answer?.draft ?? '').length > 40 || (answer?.draft ?? '').includes('\n') ? 3 : 1}
                 submitLabel="send"
                 value={answer?.draft ?? ''}
                 onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
@@ -764,11 +779,7 @@ export const register: Register = on => {
       const agent = row.agent
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
-      const [glyph, alert] = mark(agent, asked.length > 0, hollow)
-      const model = modelLabel(agent.model)
-      const card = agent.queued
-        ? `queued: ${agent.park_reason ?? 'waits to start'}`
-        : `${model}${agent.effort ? ` · ${agent.effort} effort` : ''}`
+      const [glyph, alert] = mark(agent, asked.length > 0, step)
       const badges = `${agent.unread ? ` ✉${agent.unread}` : ''}${agent.owed ? ` ↯${agent.owed}` : ''}`
       const taskKey = `${row.key}#task`
       const dim = asked.length === 0 && dimmed(agent)
@@ -802,10 +813,15 @@ export const register: Register = on => {
             {fold}
             <Box key={`${row.key}:name`} flexShrink={0}>
               {title}
-              <Box position="absolute" top={-1} left={0} display="none" hover={{ display: 'flex' }}>
-                <Text inverse> {card} </Text>
-              </Box>
             </Box>
+            {agent.background > 0 && (
+              <Box flexShrink={0}>
+                <Text color={BACKGROUND_COLOR} dimColor={dim}>
+                  {' '}
+                  {agent.background}
+                </Text>
+              </Box>
+            )}
             <Box flexGrow={1} flexShrink={1}>
               <Text dimColor wrap="truncate-end">
                 {badges}
@@ -931,13 +947,20 @@ export const register: Register = on => {
               <Text bold dimColor>
                 Your directives
               </Text>
-              {(view.directives ?? []).map(directive => (
-                <Box key={`directive:${run.run_id}:${directive.directive_id}`}>
-                  <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap="truncate-end">
-                    {directiveLine(directive, now)}
-                  </Text>
-                </Box>
-              ))}
+              {[...(view.directives ?? [])].reverse().map(directive => {
+                const id = `${run.run_id}:${directive.directive_id}`
+                const full = shownDirective === id
+                return (
+                  <Box key={`directive:${id}`} flexDirection="column">
+                    <Button key={`directive-open:${id}`} plain onPress={() => void act($, 'The directive did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
+                      <Text color={directive.status === 'unread' ? WAIT_COLOR : undefined} dimColor={directive.status === 'resolved'} wrap={full ? 'wrap' : 'truncate-end'}>
+                        {full ? '▾' : '▸'} {directiveLine(directive, now)}
+                      </Text>
+                    </Button>
+                    {full && <Text>{directive.body}</Text>}
+                  </Box>
+                )
+              })}
             </Box>
           )}
         </Box>
@@ -966,6 +989,7 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
+                  if (item.id === 'messages') await refresh($, true)
                 })
               }
             >
@@ -978,6 +1002,66 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
+
+    if (tab === 'messages') {
+      const listed = runs.flatMap(view => (view.messages ?? []).map(message => ({ message, run: view.run.run_id })))
+      return (
+        <Box flexDirection="column">
+          {header}
+          {listed.length === 0 && <Text dimColor>{runs.some(view => view.messages === undefined || view.messages === null) ? 'Reading the messages...' : 'No messages yet.'}</Text>}
+          {listed.map(({ message, run }) => {
+            const id = `${run}:${message.id}`
+            const full = shownDirective === id
+            const flat = message.body.replace(/\s+/g, ' ').trim()
+            const line = flat.length <= 80 ? flat : `${flat.slice(0, 79)}…`
+            return (
+              <Box key={`message:${id}`} flexDirection="column">
+                <Button key={`message-open:${id}`} plain onPress={() => void act($, 'The message did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
+                  <Text bold={message.unread} wrap={full ? 'wrap' : 'truncate-end'}>
+                    {full ? '▾' : '▸'} {message.from} → {message.to} <Text dimColor>{new Date(message.at).toLocaleTimeString()}</Text>
+                    {full ? '' : ` · ${line}`}
+                  </Text>
+                </Button>
+                {full && <Text>{message.body}</Text>}
+              </Box>
+            )
+          })}
+        </Box>
+      )
+    }
+
+    if (tab === 'help') {
+      return (
+        <Box flexDirection="column">
+          {header}
+          <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
+            {HELP_MARKS.map(group => (
+              <Box key={`help:${group.id}`} flexDirection="column">
+                <Text bold>{group.title}</Text>
+                {group.marks.map(item => (
+                  <Box key={`help:${group.id}:${item.symbol}`} flexDirection="row">
+                    <Box width={5} flexShrink={0}>
+                      <Text color={item.color}>{item.symbol}</Text>
+                    </Box>
+                    <Box flexGrow={1} flexShrink={1}>
+                      <Text dimColor>{item.meaning}</Text>
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </Box>
+          {HELP_SECTIONS.map(part => (
+            <Box key={part.title} flexDirection="column" marginTop={1}>
+              <Text bold>{part.title}</Text>
+              {part.lines.map((text, i) => (
+                <Text key={String(i)}>{text}</Text>
+              ))}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
 
     if (tab === 'settings') {
       const settings = await read($, panelSettings)
@@ -994,6 +1078,19 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {header}
+          <Box key="legend" flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
+            <Box flexDirection="row" flexWrap="wrap">
+              <Text dimColor>agents </Text>
+              <Box key="legend:busy"><Text>{Math.floor(step / 2) % 2 === 1 ? '○' : '●'}</Text></Box>
+              <Text dimColor> busy ○ idle </Text>
+              <Box key="legend:testing"><Text>{TEST_FRAMES[step % TEST_FRAMES.length]}</Text></Box>
+              <Text dimColor> testing ⏸ parked ✕ gone · ended <Text color={WAIT_COLOR}>{WAIT_GLYPH}</Text> waiting on you ✉ unread ↯ wake-up owed</Text>
+            </Box>
+            <Text dimColor>
+              work ○ waiting <Text color={TASK_MARK.active?.[1]}>●</Text> in progress <Text color={TASK_MARK.done?.[1]}>✓</Text> done <Text color={TASK_MARK.problem?.[1]}>!</Text> incomplete
+            </Text>
+            <Text dimColor>dimmed: ended or not started</Text>
+          </Box>
           {failure !== '' && <Text color="error">{failure}</Text>}
           {settings === null || settings.repo !== repo ? (
             <Text dimColor>Press Settings to read {repo}/.claude/sentinel-swarm.local.md.</Text>
@@ -1053,17 +1150,6 @@ export const register: Register = on => {
         {controls}
         {alerts}
         {waitingOnYou}
-        <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
-          <Text dimColor wrap="truncate-end">
-            agents ● busy ○ idle ⏸ parked ✕ gone · ended <Text color={WAIT_COLOR}>{WAIT_GLYPH}</Text> waiting on you ✉ unread ↯ wake-up owed
-          </Text>
-          <Text dimColor wrap="truncate-end">
-            work ○ waiting <Text color={TASK_MARK.active?.[1]}>●</Text> in progress <Text color={TASK_MARK.done?.[1]}>✓</Text> done <Text color={TASK_MARK.problem?.[1]}>!</Text> incomplete
-          </Text>
-          <Text dimColor wrap="truncate-end">
-            dimmed: ended or not started
-          </Text>
-        </Box>
         {howToStart}
         {runs.map(section)}
       </Box>
@@ -1406,8 +1492,9 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
 
 async function beatIfWorking($: EngineInterface): Promise<void> {
   const { snapshot } = await read($, fetched)
-  if (snapshot === null || !liveAgents(snapshot.runs).some(isWorking)) return
-  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => !value)
+  const moving = (await read($, panelTab)) === 'settings' || (snapshot !== null && liveAgents(snapshot.runs).some(agent => isWorking(agent) || isTesting(agent)))
+  if (!moving) return
+  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => (value + 1) % 4)
 }
 
 async function refreshIfOpen($: EngineInterface): Promise<void> {
@@ -1443,6 +1530,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
       todos: Object.entries(await read($, opened)).some(([key, shown]) => shown && key.startsWith(TASKS_KEY)),
+      messages: (await read($, panelTab)) === 'messages',
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),
@@ -1485,11 +1573,11 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
 
 async function readRow($: EngineInterface): Promise<void> {
   const root = await ledgerRoot($)
-  const set = async (next: Pick<SwarmRow, 'phase' | 'open' | 'asks'>) => {
+  const set = async (next: Omit<SwarmRow, 'confirmStop'>) => {
     const held = await read($, swarmRow)
-    if (held.phase !== next.phase || held.open !== next.open || held.asks !== next.asks) await update($, swarmRow, row => ({ ...row, ...next }))
+    if (held.phase !== next.phase || held.open !== next.open || held.asks !== next.asks || held.agents !== next.agents || held.background !== next.background) await update($, swarmRow, row => ({ ...row, ...next }))
   }
-  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0 })
+  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0, agents: 0, background: 0 })
   const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
   await pushNewRequests($, root, snapshot.runs)

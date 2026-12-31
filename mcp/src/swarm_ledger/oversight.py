@@ -158,8 +158,8 @@ class OversightMixin(LedgerHost):
         needed = _needed_target(paths)
         raise LedgerError(
             f"{missing} on a target that holds the module's test files. Passing runs used "
-            f"target {used}; call tests_run with target={needed!r}, or once for each "
-            "test folder left out"
+            f"target {used}; call tests_run with target={needed!r}, or, when that folder "
+            f"holds tests that are not this module's, once for each of: {', '.join(paths)}"
         )
 
     def _passing_full_test_after(
@@ -466,12 +466,11 @@ class OversightMixin(LedgerHost):
                 ),
                 pointer=f"Module {module_id} was returned; read why with message_inbox.",
             )
-            notice = None
             if outcome == "accepted":
                 conn.execute(
                     "UPDATE modules SET state = 'approved' WHERE module_id = ?", (module_id,)
                 )
-                notice = notify.record(
+                notify.record(
                     conn,
                     require_run(c, "manager"),
                     kind="done",
@@ -479,7 +478,6 @@ class OversightMixin(LedgerHost):
                     message=f"Module {module_id} ({module_row['name']}) accepted by {c.name}",
                     channels=self.settings.channels_for("module_approved"),
                 )
-        notify.deliver(notice)
 
         return self._review_result(review_id, outcome, "lead_ended", ended, wakeup)
 

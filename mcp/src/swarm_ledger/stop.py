@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import env, notify, pauses
+from . import env, pauses
 from .clock import utcnow
 from .db import row_dict, write_tx
 from .identity import LedgerError
@@ -27,13 +27,12 @@ def main(argv: list[str] | None = None) -> int:
     ledger = env.open_ledger(root)
     reason = args.reason.strip() or "the user is taking over"
     try:
-        notice = None
         with write_tx(ledger.conn) as conn:
             run = live_run(conn)
             if run is None:
                 raise LedgerError("no active or paused run")
             if run["state"] == "active":
-                notice = pauses.user_pause(
+                pauses.user_pause(
                     conn,
                     run,
                     pauses.user_command_oracle(conn, run["run_id"]),
@@ -51,7 +50,6 @@ def main(argv: list[str] | None = None) -> int:
     except LedgerError as exc:
         sys.stderr.write(f"cannot stop the run: {exc}\n")
         return 1
-    notify.deliver(notice)
     try:
         stopped, failed = ledger.halt_sessions(run["run_id"])
     except LedgerError as exc:

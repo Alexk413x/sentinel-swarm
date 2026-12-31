@@ -28,7 +28,9 @@ _DEFAULT_MODELS = {
 DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium")
 SETTINGS_PATH = Path(".claude") / "sentinel-swarm.local.md"
 DEFAULT_PARALLELISM_CAP = 16
-NOTIFY_CHANNELS = ("os", "push")
+NOTIFY_CHANNELS = ("push",)
+# Older settings files name these: a bare one reads as no channel, not as the default.
+RETIRED_CHANNELS = ("os",)
 NOTIFY_EVENT_DEFAULTS: dict[str, bool] = {
     "needs_user": True,
     "run_stalled": True,
@@ -158,7 +160,7 @@ def normalize_notify(raw: object) -> list[str]:
 def _event_switch(raw: object, default: bool) -> bool | list[str]:
     if isinstance(raw, bool):
         return raw
-    if isinstance(raw, str) and raw.strip().lower() in NOTIFY_CHANNELS:
+    if isinstance(raw, str) and raw.strip().lower() in (*NOTIFY_CHANNELS, *RETIRED_CHANNELS):
         raw = [raw]
     if not isinstance(raw, list):
         return default

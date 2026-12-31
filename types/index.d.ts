@@ -8,7 +8,9 @@ export type SentinelSwarmSession = {
 
 export type PanelTodo = { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }
 
-export type PanelTab = 'run' | 'settings'
+export type PanelTab = 'run' | 'messages' | 'settings' | 'help'
+
+export type PanelMessage = { id: string; from: string; to: string; body: string; at: string; unread: boolean }
 
 export type PanelSettings = {
   repo: string
@@ -30,6 +32,8 @@ export type PanelAgent = {
   session_name: string | null
   transcript_path: string | null
   session: 'busy' | 'idle' | 'running' | 'gone' | null
+  testing: boolean
+  background: number
   parked: boolean
   park_reason: string | null
   ended_at: string | null
@@ -106,7 +110,7 @@ export type PanelDirective = {
   outcome: string | null
 }
 
-export type PanelRunView = { run: PanelRun; agents: PanelAgent[]; counts: PanelCounts; waiting?: PanelRunWaiting; directives?: PanelDirective[] }
+export type PanelRunView = { run: PanelRun; agents: PanelAgent[]; counts: PanelCounts; waiting?: PanelRunWaiting; directives?: PanelDirective[]; messages?: PanelMessage[] | null }
 
 export type PanelRequest =
   | { kind: 'tool'; tool: string; input: string }
@@ -127,6 +131,8 @@ export type SwarmRow = {
   phase: 'none' | 'idle' | 'running' | 'paused' | 'stopped'
   open: number
   asks: number
+  agents: number
+  background: number
   confirmStop: boolean
 }
 
@@ -143,7 +149,7 @@ declare module 'claude-code' {
     'sentinel-swarm': {
       session: SentinelSwarmSession | null
       panelFetch: Shaped<PanelFetch>
-      panelBeat: Shaped<boolean>
+      panelBeat: Shaped<number>
       swarmRow: Shaped<SwarmRow>
       panelTab: Shaped<PanelTab>
       panelSettings: Shaped<PanelSettings | null>
@@ -152,6 +158,7 @@ declare module 'claude-code' {
       panelOpen: Shaped<Record<string, boolean>>
       panelOpenTask: Shaped<string>
       panelOpenAgent: Shaped<string>
+      panelOpenDirective: Shaped<string>
       panelOpenBrief: Shaped<string>
       panelNotice: Shaped<string>
       panelAnswers: Shaped<Record<string, PanelAnswer>>

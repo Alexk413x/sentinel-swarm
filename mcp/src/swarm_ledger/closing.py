@@ -206,7 +206,7 @@ class ClosingMixin(LedgerHost):
                 "SELECT * FROM agents WHERE run_id = ? AND role = 'oracle' AND ended_at IS NULL",
                 (run_id,),
             ).fetchall()
-            notice = notify.record(
+            notify.record(
                 conn,
                 run_id,
                 kind="warning" if reasons else "done",
@@ -214,8 +214,6 @@ class ClosingMixin(LedgerHost):
                 message=f"The swarm run closed by {closed_by}: {outcome}",
                 channels=self.settings.channels_for("run_finished"),
             )
-        notify.deliver(notice)
-
         # The run is no longer live, so its lock goes now: a report that fails to write must
         # not leave the repo locked against the next run_start.
         lock.release(self.repo_root, run_id)
