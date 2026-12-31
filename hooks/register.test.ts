@@ -1534,7 +1534,7 @@ describe('the panel draws what waits on you', () => {
 
   const QUESTION = { questions: [{ directive_id: 7, question: 'Which branch?', asked_at: 'T' }], findings: [], paused: null, permissions: [] }
 
-  async function askedPanel($: Engine, on: On) {
+  async function askedPanel($: Engine, on: On, answered = { value: false }) {
     const snapshot: PanelSnapshot = { repo: CWD, generated_at: '', runs: [runView({ waiting: QUESTION })] }
     const toasts: string[] = []
     const clock = mock.clock(on, { now: 1_000 })
@@ -1544,7 +1544,8 @@ describe('the panel draws what waits on you', () => {
       toasts.push(String((e as { text?: unknown }).text ?? ''))
       return { value: undefined }
     })
-    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(snapshot) } }))
+    const now = () => (answered.value ? { ...snapshot, runs: [runView()] } : snapshot)
+    on('process.run', (_$, e) => ({ value: { ...RAN_OK, exitCode: 0, stdout: e.argv[0] === 'claude' ? '[]' : JSON.stringify(now()) } }))
     await $.tool.call({ tool: 'mcp__sentinel-swarm__open_panel', repo: CWD } as never)
     await clock.settle()
     const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'Pane', requestId: 'swarm-run', surface: 'terminal', props: PANE_PROPS } as never)
@@ -1565,9 +1566,88 @@ describe('the panel draws what waits on you', () => {
 
   test('a focus the pane cannot take is shown in the panel, not dropped', async ($, on) => {
     const { ui, clock } = await askedPanel($, on)
-    await ui.press({ key: 'ask:question:3:7' })
+    await ui.press({ key: 'ask:question:3:7:0' })
     await clock.settle()
     expect((await ui.find({ type: 'Text', text: /did not take focus/ }))?.props.color).toBe('error')
+    await ui.unmount()
+  })
+
+  const chatBox = (on: On, draft = '') => {
+    const filled: string[] = []
+    const sent: { text: string; context?: readonly string[] }[] = []
+    on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }) as never)
+    on('prompt.fill', (_$, e) => {
+      filled.push(`${(e as { mode?: string }).mode ?? 'replace'}:${e.text}`)
+      return { isFilled: true, text: e.text, cursor: e.text.length } as never
+    })
+    on('prompt.submit', (_$, e) => {
+      sent.push({ text: e.text, context: e.context })
+      return { text: e.text } as never
+    })
+    return { filled, sent }
+  }
+
+  test('a press on the directive heading puts it in the chat box and sends nothing', async ($, on) => {
+    const chat = chatBox(on)
+    const { ui, clock, toasts } = await askedPanel($, on)
+    await ui.press({ key: 'ask:question:3:7' })
+    await clock.settle()
+    expect(chat.filled).toEqual(['append:Read Directive #7 '])
+    expect(chat.sent).toEqual([])
+    expect(toasts).toEqual(['Directive #7 is in the chat box. Press Esc to type there.'])
+    await ui.unmount()
+  })
+
+  test('the fix button asks to read and solve the directive', async ($, on) => {
+    const chat = chatBox(on)
+    const { ui, clock } = await askedPanel($, on)
+    await ui.press({ key: 'fix:question:3:7' })
+    await clock.settle()
+    expect(chat.filled).toEqual(['append:Read Directive #7 and solve the issue there'])
+    expect(chat.sent).toEqual([])
+    await ui.unmount()
+  })
+
+  test('a draft already in the chat box is kept', async ($, on) => {
+    const chat = chatBox(on, 'my notes')
+    const { ui, clock } = await askedPanel($, on)
+    await ui.press({ key: 'fix:question:3:7' })
+    await clock.settle()
+    expect(chat.filled).toEqual(['append:\nRead Directive #7 and solve the issue there'])
+    await ui.unmount()
+  })
+
+  test('a message that names a waiting directive carries the question and how to reply', async ($, on) => {
+    const chat = chatBox(on)
+    const { ui, clock } = await askedPanel($, on)
+    await $.prompt.submit({ text: 'Read Directive #7 and use main', origin: { kind: 'composer' } } as never)
+    await $.prompt.submit({ text: 'Read Directive #99', origin: { kind: 'composer' } } as never)
+    await clock.settle()
+    const context = (chat.sent[0]?.context ?? []).join('\n')
+    expect(context).toContain('Which branch?')
+    expect(context).toContain('--reply-to 7')
+    expect(context).toContain(`--repo "${CWD}"`)
+    expect(chat.sent[1]?.context ?? []).toEqual([])
+    await ui.unmount()
+  })
+
+  test('a message the user did not write carries no directive', async ($, on) => {
+    const chat = chatBox(on)
+    const { ui, clock } = await askedPanel($, on)
+    await $.prompt.submit({ text: 'Read Directive #7', origin: { kind: 'plugin' } } as never)
+    await clock.settle()
+    expect(chat.sent[0]?.context ?? []).toEqual([])
+    await ui.unmount()
+  })
+
+  test('a directive answered since the panel last read it is not sent as waiting', async ($, on) => {
+    const chat = chatBox(on)
+    const answered = { value: false }
+    const { ui, clock } = await askedPanel($, on, answered)
+    answered.value = true
+    await $.prompt.submit({ text: 'Read Directive #7', origin: { kind: 'composer' } } as never)
+    await clock.settle()
+    expect(chat.sent[0]?.context ?? []).toEqual([])
     await ui.unmount()
   })
 

@@ -185,7 +185,8 @@ export const register: Register = on => {
     const launched = !prompted && (await active($)) !== null
     prompted = true
     userTurn = !launched && USER_ORIGINS.includes(e.origin.kind)
-    return next(e)
+    const named = USER_ORIGINS.includes(e.origin.kind) ? await namedDirectives($, e.text) : []
+    return next(named.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...named] })
   }).catch(($, e, next) => next(e))
 
   on('classic.SessionStart', async ($, e, next) => {
@@ -603,6 +604,8 @@ export const register: Register = on => {
           const moved = await $.ui.focus({ requestId: PANE, key: answerKey })
           if (moved.deny !== undefined) throw new Error(moved.deny)
         })
+      const toChat = (ask: string) =>
+        void act($, 'The chat box was not filled', () => fillChat($, item.directiveId ?? 0, ask))
       const heading = (
         <Text bold color={WAIT_COLOR}>
           {WAIT_GLYPH} {item.title}
@@ -617,8 +620,8 @@ export const register: Register = on => {
           borderColor={ASK_COLOR}
           paddingX={1}
         >
-          {answerable ? (
-            <Button key={`ask:${item.key}`} plain onPress={focusAnswer}>
+          {item.directiveId !== null ? (
+            <Button key={`ask:${item.key}`} plain onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
               {heading}
             </Button>
           ) : (
@@ -634,6 +637,13 @@ export const register: Register = on => {
             ),
           )}
           <Text dimColor>{where}</Text>
+          {item.directiveId !== null && (
+            <Box flexDirection="row">
+              <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
+                fix
+              </Button>
+            </Box>
+          )}
           {item.permissionId !== null && (
             <Box flexDirection="row" gap={1}>
               <Button key={`allow:${item.key}`} onPress={() => void act($, 'The permission request was not answered', () => answerPermission($, item.permissionId ?? 0, true))}>
@@ -1639,6 +1649,34 @@ async function replyTo($: EngineInterface, key: string, directiveId: number, tex
     $.ui.toast(`Your answer to directive ${directiveId} was not sent: ${errorText(err)}`)
   }
   await refresh($)
+}
+
+// The chat session cannot look a directive up by number, so the message carries it.
+async function namedDirectives($: EngineInterface, text: string): Promise<string[]> {
+  const named = new Set([...text.matchAll(/\bdirective\s*#(\d+)/gi)].map(match => Number(match[1])))
+  if (named.size === 0) return []
+  // Read again: the panel's copy goes stale once the pane closes.
+  const snapshot = await fetchSnapshot($, await repoOf($), { waiting: [], detail: '', brief: '', todos: false }).catch(() => null)
+  if (snapshot === null) return []
+  return snapshot.runs.flatMap(view =>
+    view.waiting.questions
+      .filter(question => named.has(question.directive_id))
+      .map(
+        question =>
+          `Directive #${question.directive_id} is a question from the Oracle of sentinel-swarm run ${view.run.run_id} in ` +
+          `${snapshot.repo}, waiting on the user. The Oracle's words:\n${question.question}\n` +
+          `To reply, run with Python: "${$.plugin.root}/mcp/launch/ledger.py" directive --repo "${snapshot.repo}" ` +
+          `--source user_chat --sender "main chat" --reply-to ${question.directive_id} -- "<reply>"`,
+      ),
+  )
+}
+
+async function fillChat($: EngineInterface, directiveId: number, ask: string): Promise<void> {
+  const draft = (await $.prompt.read()).text
+  // Append, so that typing that lands after the read is kept.
+  const { isFilled } = await $.prompt.fill({ text: draft.trim() === '' ? ask : `\n${ask}`, mode: 'append' })
+  if (!isFilled) throw new Error('the chat box did not take the text')
+  $.ui.toast(`Directive #${directiveId} is in the chat box. Press Esc to type there.`)
 }
 
 async function answerPermission($: EngineInterface, requestId: number, allow: boolean): Promise<void> {

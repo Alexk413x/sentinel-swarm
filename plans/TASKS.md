@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: Put a waiting directive in the chat box from its card (title press, or `fix` to also ask for a solution), and give a message that names it the question and reply command. Evidence: the mod tests failed before the change and pass with it; an independent review found a stale snapshot, unquoted paths and a lost-typing window, fixed with tests; local gates pass. Not tried in a live terminal.
 - 2026-12-30 18:37 PST: Make the panel's answer field three rows tall, so a long answer wraps and scrolls inside it instead of running out of view. Evidence: the mod test failed with no `rows` and passes with it (126 pass); the other local gates pass. Not seen in a live terminal.
 - 2026-12-30 18:10 PST: Accept several passing runs that together hold a module's test files, so a module whose tests span two suites can be accepted. This replaces the planned document-only change for `test_command_by_path`. Evidence: the new tests failed before the change; an independent review found an unresolvable target standing in for a suite that never ran, now fixed with a test that fails when the hole is put back; same gates as above. Not run in a live swarm.
 - 2026-12-30 18:10 PST: Sum every runner summary line, so a skip or failure in an earlier suite reaches the gate. Evidence: the new tests failed before the change; an independent review found plugin counts (`rerun`, `subtests passed`) still hiding a line, now fixed with tests; pytest 2520 passed, 3 skipped; pyright, ruff, 126 mod tests and validate clean. Not run in a live swarm.
