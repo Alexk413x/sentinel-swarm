@@ -185,7 +185,10 @@ why the read failed. A shared list (`CLAUDE_CODE_TASK_LIST_ID`) is not read.
     instructions; a draft already there is kept, with the text on a new line. A toast says
     to press Esc, because a mod cannot move the keyboard to the prompt box. When the user
     sends a message that names a waiting directive as `Directive #<id>`, the mod adds the
-    question and the reply command to the message's context.
+    question to the message's context, as quoted data of at most 2,000 characters marked as
+    agent-written. The session replies with the `answer_directive` tool, which passes the
+    text to the launcher as one argument, never through a shell, and works only on a turn
+    the user started. Role sessions do not get the tool.
   - A `needs_user` directive's box has an answer field. The field is three rows tall, so a
     long answer wraps and then scrolls inside it. The panel keeps the typed text
     as a draft in `$.state` (`panelAnswers`, keyed by the item), so a refresh redraws
