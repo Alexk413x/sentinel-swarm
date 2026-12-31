@@ -18,7 +18,6 @@ from .pool import hidden_console_flags
 _MAX_OUTPUT_CHARS = 20000
 SUMMARY_CHARS = 4000
 _TRACEBACK_CHARS = 2500
-_PASS_TAIL_CHARS = 500
 _FILE_SCOPE_MARK = "file-scope"
 _FAILURES_RE = re.compile(r"^=+ (FAILURES|ERRORS) =+$", re.MULTILINE)
 _SECTION_RE = re.compile(r"^(_{3,} .* _{3,}|=+ .* =+)$", re.MULTILINE)
@@ -263,7 +262,7 @@ def _cap_output(output: str) -> str:
 
 def summarize_output(output: str, ok: bool) -> str:
     if ok:
-        return output[-_PASS_TAIL_CHARS:]
+        return ""
     parts: list[str] = []
     failures = _FAILURES_RE.search(output)
     if failures:

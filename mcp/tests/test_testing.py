@@ -186,10 +186,9 @@ def test_summarize_output_keeps_the_first_traceback_and_the_short_summary() -> N
     assert summary.rstrip().endswith("2 failed, 1 passed in 0.10s =========================")
 
 
-def test_summarize_output_keeps_the_tail_of_a_pass_or_an_unknown_format() -> None:
+def test_summarize_output_drops_a_pass_and_tails_an_unknown_format() -> None:
     passing = "." * 5000 + "\n5 passed in 0.12s\n"
-    assert summarize_output(passing, ok=True).endswith("5 passed in 0.12s\n")
-    assert len(summarize_output(passing, ok=True)) <= 500
+    assert summarize_output(passing, ok=True) == ""
 
     other = "x" * 10000 + "\nFAIL\tpkg 0.1s\n"
     assert summarize_output(other, ok=False) == other[-SUMMARY_CHARS:]

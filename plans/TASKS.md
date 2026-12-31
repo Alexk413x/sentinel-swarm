@@ -25,6 +25,7 @@
 
 ## Done
 
+- 2026-12-31: A passing test run returns its counts and no output text. Evidence: the changed test failed before the change and passes with it.
 - 2026-12-31: A file test run over 3 minutes says so in its result pointer, and the Coder role states the limit. The run is not stopped. Evidence: the new test failed before the change and passes with it.
 - 2026-12-31: A message holds at most 2,000 characters, and siblings message each other. Evidence: the tests failed before the change and pass with it. Not seen in a live run; typed messages and wake-up batching are not built.
 - 2026-12-31: Each role ships with one model selected; the Settings screen is spaced out and has a `default` button per role. Evidence: the new tests failed before the change and pass with it. Not tried in a live terminal.

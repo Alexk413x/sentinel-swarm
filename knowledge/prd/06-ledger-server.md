@@ -402,7 +402,7 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   same rule to the last full run. `handoff_submit`, `cr_complete`, `module_review`, and
   `phase_review` read clean runs only.
 - `tests_run` stores the last 20,000 characters of output in the ledger, and returns a
-  summary of at most 4,000: the last 500 characters of a pass, or the first traceback
+  summary of at most 4,000: nothing for a pass, or the first traceback
   from the `FAILURES` section and the `short test summary info` section of a failure.
   Output in another format returns its last 4,000 characters. `output_chars` gives the
   stored length, and `test_run_get(test_run_id)` returns the run, with its state and
