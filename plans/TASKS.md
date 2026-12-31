@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30: A held permission card shows `Answer by <time>, or in agent view after.` to the right of Allow and Deny. Evidence: the mod tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: The card's answer field has a blank line above it, a `: ` mark, and `Reply to Directive <id>...` as its only hint. Evidence: the mod test failed before the change and passes with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: A red `⚠ needs you` button on the swarm row opens the panel when something waits on the user; the chat fill sends only the user's text (the attached question and `answer_directive` tool are removed, as the user asked). Evidence: the row tests failed before the change and pass with it; local gates pass. Not tried in a live terminal.
 - 2026-12-30: Put a waiting directive in the chat box from its card (title press, or `fix` to also ask for a solution), and give a message that names it the question, with an `answer_directive` tool for the reply. Evidence: the mod tests failed before the change and pass with it; an independent review found a stale snapshot, unquoted paths and a lost-typing window, fixed with tests; local gates pass. Not tried in a live terminal.

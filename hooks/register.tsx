@@ -651,7 +651,7 @@ export const register: Register = on => {
               <Text key={String(i)}>{text === '' ? ' ' : text}</Text>
             ),
           )}
-          {where !== '' && <Text dimColor>{where}</Text>}
+          {where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
           {item.directiveId !== null && (
             <Box flexDirection="row">
               <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
@@ -660,13 +660,14 @@ export const register: Register = on => {
             </Box>
           )}
           {item.permissionId !== null && (
-            <Box flexDirection="row" gap={1}>
+            <Box key={`decide:${item.key}`} flexDirection="row" gap={1}>
               <Button key={`allow:${item.key}`} onPress={() => void act($, 'The permission request was not answered', () => answerPermission($, item.permissionId ?? 0, true))}>
                 Allow
               </Button>
               <Button key={`deny:${item.key}`} onPress={() => void act($, 'The permission request was not answered', () => answerPermission($, item.permissionId ?? 0, false))}>
                 Deny
               </Button>
+              <Text dimColor>{where}</Text>
             </Box>
           )}
           {item.directiveId !== null && Input !== undefined && (

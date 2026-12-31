@@ -1135,8 +1135,7 @@ describe('what waits on you', () => {
       directiveId: null,
       permissionId: 4,
     })
-    expect(items[0]?.where).toContain('Allow or Deny it here')
-    expect(items[0]?.where).toContain('agent view')
+    expect(items[0]?.where).toMatch(/^Answer by .+, or in agent view after\.$/)
   })
 
   test('an ended run waits on nobody', () => {
@@ -1346,6 +1345,8 @@ describe('the panel draws what waits on you', () => {
     const box = await ui.find({ key: 'permission:3:4' })
     expect(box?.props.borderColor).toBe('error')
     expect(box?.text).toContain('Write: C:/elsewhere/x.py')
+    expect((await ui.find({ key: 'decide:permission:3:4' }))?.text).toContain('Answer by ')
+    expect(box?.text.split('Answer by ')).toHaveLength(2)
     await ui.press({ key: 'allow:permission:3:4' })
     await clock.settle()
     const allowed = launched.find(argv => argv.includes('permission')) ?? []

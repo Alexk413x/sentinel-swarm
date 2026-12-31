@@ -403,7 +403,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       agent,
       title: `asks to run ${p.tool} (permission request ${p.request_id})`,
       lines: [`${p.tool}: ${p.summary}`, ...(p.reason ? [p.reason] : [])],
-      where: `Allow or Deny it here. Unanswered by ${new Date(p.expires_at).toLocaleTimeString()}, its session shows its own prompt in agent view.`,
+      where: `Answer by ${new Date(p.expires_at).toLocaleTimeString()}, or in agent view after.`,
       directiveId: null,
       permissionId: p.request_id,
     })
