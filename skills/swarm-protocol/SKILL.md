@@ -161,7 +161,7 @@ keeps every gate.
 - `claim_file(..., depends_on=...)` and `module_add(..., depends_on=...)` record what a
   file or module uses. A dependent's brief is refused until each dependency's latest
   brief has a `contract`; `brief_get` returns them as `depends_on_contracts`.
-- `message_post` reaches only the caller's parent, children, and siblings.
+- `message_post` reaches only the caller's parent and children, in at most 600 characters.
   `SendMessage` reaches those, and any session the caller owes a wake-up.
 - While the run has an open Driver finding, `brief_create` refuses an Oracle brief
   without `finding_ids`: the ids it fixes, or `[]` for none. It refuses an unknown

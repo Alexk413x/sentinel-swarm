@@ -675,25 +675,26 @@ def test_message_inbox_skips_a_same_named_agent_s_mail_from_an_earlier_run(
     assert old["read_at"] is None
 
 
-def test_message_post_refuses_a_body_over_32000_characters(ledger: Ledger) -> None:
+def test_message_post_refuses_a_body_over_600_characters(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
-    with pytest.raises(LedgerError, match="at most 32000"):
+    with pytest.raises(LedgerError, match="at most 600"):
         ledger.message_post(
-            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 32_001
+            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 601
         )
-    ledger.message_post(
-        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 32_000
-    )
+    ledger.message_post("mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 600)
 
 
 def test_message_inbox_stops_at_40000_characters_and_leaves_the_rest_unread(
     ledger: Ledger,
 ) -> None:
     ctx = bootstrap_module(ledger)
-    for letter in "abc":
-        ledger.message_post(
-            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", letter * 15_000
-        )
+    with write_tx(ledger.conn) as conn:
+        for letter in "abc":
+            conn.execute(
+                "INSERT INTO messages (run_id, from_name, to_name, body) VALUES (?, 'ledger', "
+                "'lead-p1-module-1', ?)",
+                (ctx["run_id"], letter * 15_000),
+            )
 
     first = ledger.message_inbox("lead-p1-module-1", ctx["lead"]["agent_id"])
     assert [m["body"][0] for m in first["messages"]] == ["a", "b"]

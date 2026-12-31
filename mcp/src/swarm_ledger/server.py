@@ -491,7 +491,7 @@ def wait_for(
 def message_post(
     caller: CallerName, to_name: str, body: str, agent_id: str | None = _STAMPED_AGENT_ID
 ) -> dict[str, Any]:
-    """Posts a message of at most 32,000 characters to the caller's parent, child, or sibling
+    """Posts a message of at most 600 characters to the caller's parent or child
     by name; returns the wake-up call as `next`."""
     ...
 

@@ -337,12 +337,13 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
 ## Messages
 
 - `message_post(to_name, body)` sends to an agent registered in the run and refuses any
-  other name, listing the registered ones. The recipient must be the caller's parent,
-  one of its children, or a sibling (the same parent); the refusal lists those names.
+  other name, listing the registered ones. The recipient must be the caller's parent or
+  one of its children; the refusal lists those names. Siblings do not message each other: a
+  change to another's file goes through `cr_open`.
   A Manager reaches a Coder through the Coder's Lead, and the Oracle reaches a Lead or a
   Coder through its Manager. Messages the ledger writes itself, such as pushbacks,
   escalations, and violations, do not go through `message_post`. It refuses a `body`
-  over 32,000 characters.
+  over 600 characters, so that a report goes in its ledger record.
 - `pre_send_message` applies the same relation to `SendMessage`, by session name, and
   also allows a session the caller owes an unsent wake-up: the ledger owes some
   wake-ups across levels, such as `cr_open` to a file's Coder, `cr_verify` by the

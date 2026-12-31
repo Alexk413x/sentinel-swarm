@@ -24,6 +24,7 @@
 
 ## Done
 
+- 2026-12-31: Siblings no longer message each other, and a message holds at most 600 characters. Evidence: the two tests failed before the change and pass with it. Not seen in a live run; wake-up batching is not built.
 - 2026-12-31: Each role ships with one model selected; the Settings screen is spaced out and has a `default` button per role. Evidence: the new tests failed before the change and pass with it. Not tried in a live terminal.
 - 2026-12-31: The Settings screen lists models as Fable, Opus, Sonnet, Haiku. Evidence: the order test failed before the change and passes with it.
 - 2026-12-31: A Coder is refused a test run after 10 failed runs on its file. Evidence: the cap tests failed before the change and pass with it. Not seen in a live run.

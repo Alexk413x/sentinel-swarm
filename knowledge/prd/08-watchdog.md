@@ -62,8 +62,7 @@ and "Orphaned sessions" in [05-sessions.md](05-sessions.md).
   a recipient, `blocked`, `stuck`, `wait_landed`, `wake_unsent`, `hook_unreachable`,
   `brief_unstarted`, and `stalled` name the call to its nearest ancestor the gate
   allows, with what to tell it. An ancestor two levels up is told to have its own child
-  wake the recipient, because a session may message only its parent, children, and
-  siblings.
+  wake the recipient, because a session may message only its parent and children.
 - A step that wakes an agent which is not the Oracle's child also says to send any
   detail with `message_post` to the Oracle's live child above it, or, with none, to
   brief and spawn a Manager for the phase.

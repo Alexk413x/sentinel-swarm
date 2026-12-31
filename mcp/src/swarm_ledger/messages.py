@@ -19,7 +19,7 @@ _DIRECTIVE_SOURCES = ("user_chat", "outside_session", "skill", "watchdog", "driv
 _DIRECTIVE_OUTCOMES = ("applied", "scheduled", "declined", "needs_user")
 DIRECTIVE_WAKE_REASON = "user_directive"
 DIRECTIVE_WAKE_POINTER = "The user sent a directive. Call directive_inbox() and act on it."
-MESSAGE_BODY_MAX = 32_000
+MESSAGE_BODY_MAX = 600
 INBOX_BODY_BUDGET = 40_000
 INBOX_CLAIM_SECONDS = 120
 _MESSAGE_COLUMNS = "message_id, run_id, from_name, to_name, body, read_at, created_at"
@@ -49,7 +49,7 @@ class MessagesMixin(LedgerHost):
             allowed = {row["name"] for row in self.message_peers(conn, c)}
             if to_name not in allowed:
                 raise LedgerError(
-                    f"{c.name!r} posts only to its parent, its children, and its siblings: "
+                    f"{c.name!r} posts only to its parent and its children: "
                     f"{sorted(allowed)}. Reach {to_name!r} through that chain; a change to a "
                     "file goes through cr_open"
                 )
@@ -77,16 +77,9 @@ class MessagesMixin(LedgerHost):
 
     def message_peers(self, conn: sqlite3.Connection, c: Caller) -> list[sqlite3.Row]:
         return conn.execute(
-            "SELECT * FROM agents WHERE run_id = ? AND agent_id != ? AND (agent_id = ? "
-            "OR parent_agent_id = ? OR (? IS NOT NULL AND parent_agent_id = ?))",
-            (
-                c.run_id,
-                c.agent_id,
-                c.parent_agent_id,
-                c.agent_id,
-                c.parent_agent_id,
-                c.parent_agent_id,
-            ),
+            "SELECT * FROM agents WHERE run_id = ? AND agent_id != ? "
+            "AND (agent_id = ? OR parent_agent_id = ?)",
+            (c.run_id, c.agent_id, c.parent_agent_id, c.agent_id),
         ).fetchall()
 
     @staticmethod
