@@ -2,6 +2,40 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.13.0] — 2026-12-30 — answer the swarm from the chat
+
+### Upgrading
+
+- Setup runs again by itself after this update, at the next session, launch, or resume.
+- An existing ledger gains its new columns when it opens. Nothing needs to be run.
+- The panel's Tasks tab is gone. Agent task lists are in a Tasks group under each run's
+  phases.
+- `parallelism_cap` counts one run's sessions, not every swarm on the machine. The default
+  is 16.
+
+### Added
+
+- The `coordinate` skill runs one swarm per repo and watches them through `ledger.py fleet`.
+- The swarm row shows a red `⚠ needs you` button while something waits on you. It opens the
+  panel.
+- A new question, permission request, or finding sends one Claude Code push notification.
+- Pressing a question card's title puts `Read Directive #<id>` in the chat box, and its
+  `fix` button adds `and solve the issue there`. Neither sends the message.
+- Each card shows the time of the request.
+- A working agent's circle swaps between filled and empty in the open panel.
+
+### Changed
+
+- The answer field is three rows tall, and its only hint is `Reply to Directive <id>...`.
+- The permission card's deadline is one short line beside Allow and Deny.
+
+### Fixed
+
+- A test run's counts add every suite's summary line, so a skip or failure in an earlier
+  suite reaches the gate.
+- A module whose tests span two suites can be accepted from several passing runs.
+- A test run against a change request is ordered by row id, not by timestamp.
+
 ## [0.12.2] — 2026-12-30 — ask for a swarm in plain words
 
 ### Upgrading
