@@ -97,6 +97,12 @@ and "Orphaned sessions" in [05-sessions.md](05-sessions.md).
 
 - `watchdog_findings` keeps one live row per run, agent, and kind. A finding the next
   pass does not see is cleared. One that comes back gets a new row and a new report.
+- A finding that stays for `stuck_minutes` after its report, on a directive the Oracle has
+  read or resolved, is filed again with "still not fixed since <first seen>". The new
+  directive resolves the old one, so only the reminder stays open. It wakes an idle Oracle as
+  any new finding does. An unread directive is not filed again, since the wake-up and resume
+  steps chase it. `needs_user`, `run_stalled`, `stray_process`, and a Driver's errors are not
+  filed again.
 - `crashed` is the exception: it is identified by the agent's name, not its session id,
   because every resume can re-key the agent. One agent that keeps dying keeps one finding,
   updated in place. A `crashed` finding that cleared less than 30 minutes ago is reopened

@@ -2835,3 +2835,53 @@ def test_the_watchdog_restarts_the_oracle_after_the_user_resumes_a_stopped_run(
 
     assert [agent for agent, _ in claude.resumed] == [ORACLE]
     assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "active"
+
+
+def test_a_finding_the_oracle_did_not_fix_is_filed_again_and_replaces_the_old_directive(
+    ledger: Ledger, claude: FakeClaude, now: datetime
+) -> None:
+    run_id = _run_id(ledger)
+    _agent(ledger, "sess-coder-1", "coder", "working", started=now)
+    finding = watchdog.Finding(
+        agent_id="sess-coder-1",
+        kind="stuck",
+        name="coder-1",
+        session_name=None,
+        detail="no heartbeat",
+        next_step="Message it.",
+    )
+    after = timedelta(minutes=15)
+    watchdog.record(ledger.conn, run_id, [finding], now, after)
+    watchdog.record(ledger.conn, run_id, [finding], now + timedelta(minutes=14), after)
+    watchdog.record(ledger.conn, run_id, [finding], now + timedelta(minutes=16), after)
+    assert len(_directives(ledger)) == 1, "an unread directive is chased by the wake steps"
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE directives SET seen_at = ?", (watchdog.stamp(now),))
+    watchdog.record(ledger.conn, run_id, [finding], now + timedelta(minutes=14), after)
+    assert len(_directives(ledger)) == 1
+
+    watchdog.record(ledger.conn, run_id, [finding], now + timedelta(minutes=16), after)
+    first, second = _directives(ledger)
+    assert (first["state"], second["state"]) == ("resolved", "open")
+    assert "still not fixed" in second["body"]
+
+
+@pytest.mark.parametrize("kind", ["needs_user", "run_stalled"])
+def test_a_finding_that_waits_on_the_user_is_not_filed_again(
+    ledger: Ledger, claude: FakeClaude, now: datetime, kind: str
+) -> None:
+    run_id = _run_id(ledger)
+    _agent(ledger, "sess-coder-1", "coder", "working", started=now)
+    finding = watchdog.Finding(
+        agent_id="sess-coder-1",
+        kind=kind,
+        name="coder-1",
+        session_name=None,
+        detail="waits",
+        next_step="Tell the user.",
+    )
+    for minutes in (0, 16, 40):
+        watchdog.record(
+            ledger.conn, run_id, [finding], now + timedelta(minutes=minutes), timedelta(minutes=15)
+        )
+    assert len(_directives(ledger)) == 1

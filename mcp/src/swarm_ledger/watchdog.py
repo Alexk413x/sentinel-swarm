@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -1612,8 +1612,38 @@ def _file_directives(
         )
 
 
+def _unread(conn: sqlite3.Connection, directive_id: int | None) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM directives WHERE directive_id = ? AND state = 'open' AND seen_at IS NULL",
+        (directive_id,),
+    ).fetchone()
+    return row is not None
+
+
+def _unfixed(
+    conn: sqlite3.Connection, finding: Finding, row: dict, now: datetime, after: timedelta
+) -> bool:
+    """Whether the Oracle has had a finding long enough, and left it standing.
+
+    An unread directive is not filed again: the wake-up and resume steps still chase it.
+    """
+    reported = parse_stamp(row["reported_at"])
+    return (
+        after > timedelta(0)
+        and reported is not None
+        and now - reported >= after
+        and finding.kind != "stray_process"
+        and not _needs_own_directive(conn, finding)
+        and not _unread(conn, row["directive_id"])
+    )
+
+
 def record(
-    conn: sqlite3.Connection, run_id: int, findings: list[Finding], now: datetime
+    conn: sqlite3.Connection,
+    run_id: int,
+    findings: list[Finding],
+    now: datetime,
+    chase_after: timedelta = timedelta(0),
 ) -> list[dict]:
     at = stamp(now)
     due: list[tuple[Finding, int]] = []
@@ -1631,6 +1661,7 @@ def record(
             )
         }
         seen: set[tuple[str, str]] = set()
+        replaced: set[int] = set()
         for finding in findings:
             key = _identity(finding.kind, finding.agent_id, finding.name)
             if key in seen:
@@ -1664,9 +1695,22 @@ def record(
                     and not refiled
                     and (not reopened or _directive_open(conn, row["directive_id"]))
                 ):
-                    continue
+                    if not _unfixed(conn, finding, row, now, chase_after):
+                        continue
+                    replaced.add(row["directive_id"])
+                    finding = replace(
+                        finding,
+                        detail=f"still not fixed since {row['first_seen_at']}: {finding.detail}",
+                    )
             due.append((finding, finding_id))
         _file_directives(conn, run_id, due, at)
+        # The reminder stands in for the old directive, which would otherwise block run_finish.
+        conn.executemany(
+            "UPDATE directives SET state = 'resolved', resolved_at = ?, "
+            "resolution = 'filed again by the watchdog' "
+            "WHERE directive_id = ? AND state = 'open' AND source = 'watchdog'",
+            [(at, directive_id) for directive_id in replaced],
+        )
         reported = [
             dict(
                 conn.execute(
@@ -1838,7 +1882,13 @@ class Watchdog:
         if run is not None and run["state"] == "active" and listing is not None:
             listing = self._memory_pass(listing, now)
             findings = scan(self.conn, listing, now, self.settings)
-            reported = record(self.conn, run["run_id"], findings, now)
+            reported = record(
+                self.conn,
+                run["run_id"],
+                findings,
+                now,
+                timedelta(minutes=self.settings.stuck_minutes),
+            )
             for row in reported:
                 self._log(
                     f"reported {row['kind']} for {row['agent_id']} "
