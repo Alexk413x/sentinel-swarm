@@ -1834,6 +1834,24 @@ describe('the swarm row and the control tool', () => {
     expect(pushed).toEqual(['sentinel-swarm needs you: asks you (directive 7)'])
   })
 
+  test('the row totals working agents, background tasks and tasks left', async ($, on) => {
+    on('ui.toast', () => ({ value: undefined }))
+    const agents = [
+      agent({ agent_id: 'a', background: 2, task: task({ id: 'file:1', state: 'active', status: 'active' }) }),
+      agent({ agent_id: 'b', name: 'coder-b', session: 'idle', testing: true, background: 1, task: null, tasks: [] }),
+      agent({ agent_id: 'c', name: 'coder-c', session: 'idle', task: null, tasks: [] }),
+    ]
+    const w = session(on, { ...RAN, answers: { '': { repo: CWD, generated_at: '', runs: [runView({ agents })] } } })
+    await $.command.run({ command: 'swarm-pause', args: '' } as never)
+    await w.clock.settle()
+    const ui = await $.ui.mount({ plugin: 'sentinel-swarm', component: 'AbovePrompt', surface: 'terminal', props: BAND_PROPS } as never)
+    expect((await ui.find({ type: 'Text', text: /agents/ }))?.text).toBe('2 agents')
+    expect((await ui.find({ type: 'Text', text: /bg/ }))?.props.color).toBe('suggestion')
+    expect((await ui.find({ type: 'Text', text: /bg/ }))?.text).toBe('3 bg')
+    expect((await ui.find({ type: 'Text', text: /task/ }))?.text).toBe('1 task left')
+    await ui.unmount()
+  })
+
   test('the row has no warning when nothing waits', async ($, on) => {
     on('ui.toast', () => ({ value: undefined }))
     const w = session(on, { ...RAN, answers: waitingRun([]) })

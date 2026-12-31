@@ -562,14 +562,21 @@ export function openHint(agent: PanelAgent): string {
 
 export const USER_STOPPED = 'the user stopped the run'
 
-export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open' | 'asks'> {
+export function rowState(views: readonly PanelRunView[]): Omit<SwarmRow, 'confirmStop'> {
   const live = views.find(view => view.run.ended_at === null)
-  if (live === undefined) return { phase: 'idle', open: 0, asks: 0 }
+  if (live === undefined) return { phase: 'idle', open: 0, asks: 0, agents: 0, background: 0 }
   const open = swarmSummary(views).tasks.open
   const asks = attention(live, []).length
-  if (live.run.state !== 'paused') return { phase: 'running', open, asks }
-  const stopped = liveAgents([live]).some(agent => agent.park_reason === USER_STOPPED)
-  return { phase: stopped ? 'stopped' : 'paused', open, asks }
+  const running = liveAgents([live])
+  const totals = {
+    open,
+    asks,
+    agents: running.filter(agent => isWorking(agent) || isTesting(agent)).length,
+    background: running.reduce((sum, agent) => sum + agent.background, 0),
+  }
+  if (live.run.state !== 'paused') return { phase: 'running', ...totals }
+  const stopped = running.some(agent => agent.park_reason === USER_STOPPED)
+  return { phase: stopped ? 'stopped' : 'paused', ...totals }
 }
 
 export const TODO_MARK: Readonly<Record<PanelTodo['status'], string>> = { pending: '○', in_progress: '●', completed: '✓' }

@@ -48,8 +48,10 @@ request.
 
 In a repo that has `.sentinel-swarm/hook.py`, the mod draws one row above the prompt.
 
-- `⌬ SWARM` opens the pane. The open ledger task count follows it. It is green while the
-  run is active and orange otherwise.
+- `⌬ SWARM` opens the pane. It is green while the run is active and orange otherwise.
+- Three totals for the live run follow it, each hidden at zero: the agents working or
+  testing (`3 agents`), their sessions' background tasks in the `suggestion` colour
+  (`2 bg`), and the open ledger tasks (`14 tasks left`).
 - While the panel's Waiting on you box for the run holds anything, the row ends with a red
   `⚠ needs you` button (`⚠ 2 need you` for two), after the pause and stop buttons. It opens
   the pane on the Run tab, so a closed pane does not hide a request. It does not count a

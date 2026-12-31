@@ -129,6 +129,8 @@ export type SwarmRow = {
   phase: 'none' | 'idle' | 'running' | 'paused' | 'stopped'
   open: number
   asks: number
+  agents: number
+  background: number
   confirmStop: boolean
 }
 

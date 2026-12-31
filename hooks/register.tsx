@@ -158,8 +158,8 @@ const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '
 const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const, {} as Record<string, PanelAnswer>, { shape: 'answers-1' })
 const swarmRow = atom(
   { plugin: 'sentinel-swarm', key: 'swarmRow' } as const,
-  { phase: 'none', open: 0, asks: 0, confirmStop: false } as SwarmRow,
-  { shape: 'row-2' },
+  { phase: 'none', open: 0, asks: 0, agents: 0, background: 0, confirmStop: false } as SwarmRow,
+  { shape: 'row-3' },
 )
 // Counts half seconds, modulo 4, while the open pane shows a working or testing agent.
 const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, 0, { shape: 'beat-2' })
@@ -400,10 +400,13 @@ export const register: Register = on => {
           </Text>
           <Button key="swarm-open" plain onPress={() => void act($, 'The swarm panel did not open', () => openPanel($, ''))}>
             <Text bold color={row.phase === 'running' ? SWARM_GREEN : SWARM_ORANGE}>
-              SWARM{row.open > 0 ? ` ${row.open}` : ''}
+              SWARM
             </Text>
           </Button>
         </Box>
+        {row.agents > 0 && <Text>{row.agents === 1 ? '1 agent' : `${row.agents} agents`}</Text>}
+        {row.background > 0 && <Text color="suggestion">{`${row.background} bg`}</Text>}
+        {row.open > 0 && <Text dimColor>{row.open === 1 ? '1 task left' : `${row.open} tasks left`}</Text>}
         {haltButtons($, $.ui.resolve(e), row.phase, row.confirmStop)}
         {row.asks > 0 && (
           <Button
@@ -1521,11 +1524,11 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
 
 async function readRow($: EngineInterface): Promise<void> {
   const root = await ledgerRoot($)
-  const set = async (next: Pick<SwarmRow, 'phase' | 'open' | 'asks'>) => {
+  const set = async (next: Omit<SwarmRow, 'confirmStop'>) => {
     const held = await read($, swarmRow)
-    if (held.phase !== next.phase || held.open !== next.open || held.asks !== next.asks) await update($, swarmRow, row => ({ ...row, ...next }))
+    if (held.phase !== next.phase || held.open !== next.open || held.asks !== next.asks || held.agents !== next.agents || held.background !== next.background) await update($, swarmRow, row => ({ ...row, ...next }))
   }
-  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0 })
+  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0, agents: 0, background: 0 })
   const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
   await pushNewRequests($, root, snapshot.runs)
