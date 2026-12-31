@@ -1255,3 +1255,41 @@ def test_stop_blocks_the_oracle_while_a_handed_up_phase_has_no_oracle_review(
     assert result is not None
     assert result["decision"] == "block"
     assert "awaiting an Oracle review" in result["reason"]
+
+
+def _approve_two_test_folders(ledger: Ledger) -> dict:
+    ctx = bootstrap_module(ledger)
+    for folder, name in (("one", "test_good.py"), ("two", "test_low.py")):
+        (ledger.repo_root / folder).mkdir()
+        (ledger.repo_root / folder / name).write_text("def test_ok() -> None:\n    pass\n")
+    _approve_file(ledger, ctx, "good", "pkg/good.py", "one/test_good.py")
+    _approve_file(ledger, ctx, "low", "pkg/low.py", "two/test_low.py")
+    return ctx
+
+
+def test_module_review_accepts_runs_that_together_hold_every_test_file(ledger: Ledger) -> None:
+    ctx = _approve_two_test_folders(ledger)
+    for folder in ("one", "two"):
+        _insert_test_run(ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target=folder)
+
+    assert _review_module(ledger, ctx)["outcome"] == "accepted"
+
+
+def test_module_review_refuses_runs_that_leave_one_test_folder_out(ledger: Ledger) -> None:
+    ctx = _approve_two_test_folders(ledger)
+    _insert_test_run(ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target="one")
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        _review_module(ledger, ctx)
+
+
+def test_module_review_does_not_combine_a_target_it_cannot_resolve(ledger: Ledger) -> None:
+    ctx = _approve_two_test_folders(ledger)
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE files SET test_path = 'two/low.test.ts' WHERE path = 'pkg/low.py'")
+    # The name filter leaves the .ts test out and is unsure about the .py one.
+    for target in ("other.test.ts", "two"):
+        _insert_test_run(ledger, ctx["run_id"], ctx["lead"]["agent_id"], "module", target=target)
+
+    with pytest.raises(LedgerError, match="no passing test run"):
+        _review_module(ledger, ctx)

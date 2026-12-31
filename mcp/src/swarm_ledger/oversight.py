@@ -51,12 +51,12 @@ def _norm_path(path: str) -> str:
 _PATTERN_CHARS = frozenset("*?[](){}|^$+")
 
 
-# Refuses only a target that surely leaves the test file out. Runners also take filters,
-# regexes and import paths, which the ledger cannot resolve, so those are accepted.
-def _target_covers(repo_root: Path, target: str, path: str) -> bool:
+# None means unsure: runners also take filters, regexes and import paths, which the ledger
+# cannot resolve.
+def _target_holds(repo_root: Path, target: str, path: str) -> bool | None:
     name, selector, _ = target.partition("::")
     if _PATTERN_CHARS.intersection(name):
-        return True
+        return None
     if name.endswith("..."):
         name = name[:-3]
     held, prefix = _norm_path(path), _norm_path(name)
@@ -68,8 +68,10 @@ def _target_covers(repo_root: Path, target: str, path: str) -> bool:
         suffix != "" and PurePosixPath(prefix).suffix == suffix
     )
     holds = prefix == "." or f"/{held}/".startswith(f"/{prefix}/") or held.endswith(f"/{prefix}")
+    if not names_a_path:
+        return None
     # A `::` selector on a file runs only part of it.
-    return not names_a_path or (holds and not selector)
+    return holds and not selector
 
 
 def _needed_target(paths: list[str]) -> str:
@@ -131,10 +133,19 @@ class OversightMixin(LedgerHost):
                 (module_id,),
             )
         ]
+        targets = [run["target"] for run in runs]
+        # One run passes unless it surely leaves a test file out. Separate runs, such as one
+        # per test suite, combine only on files they surely hold.
         if any(
-            run["target"] is None
-            or all(_target_covers(self.repo_root, run["target"], path) for path in paths)
-            for run in runs
+            target is None
+            or all(_target_holds(self.repo_root, target, path) is not False for path in paths)
+            for target in targets
+        ) or (
+            targets
+            and all(
+                any(_target_holds(self.repo_root, target, path) for target in targets)
+                for path in paths
+            )
         ):
             return
         missing = (
@@ -147,7 +158,8 @@ class OversightMixin(LedgerHost):
         needed = _needed_target(paths)
         raise LedgerError(
             f"{missing} on a target that holds the module's test files. Passing runs used "
-            f"target {used}; call tests_run with target={needed!r}"
+            f"target {used}; call tests_run with target={needed!r}, or once for each "
+            "test folder left out"
         )
 
     def _passing_full_test_after(

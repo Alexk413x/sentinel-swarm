@@ -331,8 +331,10 @@ Manager of the module's phase.
 - `accepted` refuses unless every file of the module is settled (see "Files and
   claims"); a passing test run of scope `module` for the module, or of scope
   `phase` in the phase, exists after the module's last file decision. For either scope,
-  the run's target must not leave out a test path of this module. The default target and a
-  folder or file that holds them all count. Targets compare as paths, so `.`, `./tests`
+  each test path of this module must be held by the target of such a run. Separate passing
+  runs may each hold part, such as one run per test suite; a run combines with others only
+  on the files its target surely holds. The default target and a folder
+  or file that holds them all count. Targets compare as paths, so `.`, `./tests`
   and the Go pattern `./tests/...` hold what `tests` holds. The ledger refuses a target
   only when it is sure: an existing folder or another file that does not hold the test
   file, or a `::` selector on a file. It accepts a form it cannot resolve, such as a name

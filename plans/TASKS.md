@@ -23,6 +23,7 @@
 
 ## Done
 
+- 2026-12-30 18:10 PST: Accept several passing runs that together hold a module's test files, so a module whose tests span two suites can be accepted. This replaces the planned document-only change for `test_command_by_path`. Evidence: the new tests failed before the change; an independent review found an unresolvable target standing in for a suite that never ran, now fixed with a test that fails when the hole is put back; same gates as above. Not run in a live swarm.
 - 2026-12-30 18:10 PST: Sum every runner summary line, so a skip or failure in an earlier suite reaches the gate. Evidence: the new tests failed before the change; an independent review found plugin counts (`rerun`, `subtests passed`) still hiding a line, now fixed with tests; pytest 2520 passed, 3 skipped; pyright, ruff, 126 mod tests and validate clean. Not run in a live swarm.
 - 2026-12-30 17:43 PST: Run the `coordinate-fires` and `coordinate-ignores-single-repo` trigger evals. Evidence: `scripts/evals.sh --case 'coordinate-*' --trust-plugin`, with a temporary `python` link to `python3`: each case passed 3 of 3 runs with the plugin; without it `coordinate-fires` passed 0 of 3; $1.34.
 - 2026-12-30 17:43 PST: Fix the comment above `parallelism_cap` in `templates/sentinel-swarm.local.md.example`, which now says the cap counts one run's sessions and defaults to 16. Evidence: the diff changes those three lines and keeps the line count; all local gates pass.
