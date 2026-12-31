@@ -1,5 +1,5 @@
 
-- 2026-12-31: A passing test run returns its counts and no output text.
+- 2026-12-31: A test result carries the verdict and counts only; an agent asks for a failed run's text.
 - 2026-12-31: A Coder's file test run takes under 3 minutes; a longer one is reported as too slow or too broad.
 - 2026-12-31: A message holds at most 2,000 characters; agents message their parent, children, and siblings.
 - 2026-12-31: Each role ships with one model selected, and the selection is the default.

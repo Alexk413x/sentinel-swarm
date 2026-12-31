@@ -1843,7 +1843,7 @@
   {
    "name": "test_run_get",
    "title": "Test Run Get",
-   "description": "Returns one test run of this run, with its state and full output once it is recorded.",
+   "description": "Returns one test run of this run: its state, counts, and verdict. A failed run also\nreturns its failure text with output=true; a passing run returns none.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1854,6 +1854,10 @@
      },
      "test_run_id": {
       "type": "integer"
+     },
+     "output": {
+      "default": false,
+      "type": "boolean"
      }
     },
     "required": [

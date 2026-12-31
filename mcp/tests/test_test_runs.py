@@ -1281,3 +1281,30 @@ def test_a_file_run_over_three_minutes_says_so(scope: str, duration_ms: int, war
         "duration_ms": duration_ms,
     }
     assert ("over 3 minutes" in testrun.wake_pointer(cast(sqlite3.Row, row))) is warns
+
+
+def test_a_test_run_returns_its_output_only_when_a_failure_is_asked_for(tmp_path: Path) -> None:
+    run_target = (
+        f'{_PYTHON} -c "import runpy, sys; runpy.run_path(sys.argv[1]); '
+        "print('3 passed')\" {target}"
+    )
+    ledger = _ledger(make_host(tmp_path / "plain", settings_text(test_command=run_target)))
+    (ledger.repo_root / "pkg").mkdir()
+    (ledger.repo_root / "tests").mkdir()
+    (ledger.repo_root / "tests" / "test_good.py").write_text("X = 1\n", encoding="utf-8")
+    _git_repo(ledger.repo_root)
+    _, coder = _coder(ledger)
+    good = next(ledger.repo_root.glob("tests/test_good.py"))
+
+    passed = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py")
+    got = ledger.test_run_get(_CODER, coder["agent_id"], passed["test_run_id"], output=True)
+    assert passed["ok"] and "output" not in passed and "output" not in got
+
+    good.write_text("raise AssertionError('broke here')\n", encoding="utf-8")
+    failed = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py")
+    plain = ledger.test_run_get(_CODER, coder["agent_id"], failed["test_run_id"])
+    assert failed["ok"] is False and "output" not in failed and "output" not in plain
+    assert (plain["state"], plain["ok"]) == ("done", False)
+
+    asked = ledger.test_run_get(_CODER, coder["agent_id"], failed["test_run_id"], output=True)
+    assert "broke here" in asked["output"]

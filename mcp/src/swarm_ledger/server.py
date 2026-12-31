@@ -673,9 +673,13 @@ def tests_run(
 
 @_tool(read_only=True)
 def test_run_get(
-    caller: CallerName, test_run_id: int, agent_id: str | None = _STAMPED_AGENT_ID
+    caller: CallerName,
+    test_run_id: int,
+    output: bool = False,
+    agent_id: str | None = _STAMPED_AGENT_ID,
 ) -> dict[str, Any]:
-    """Returns one test run of this run, with its state and full output once it is recorded."""
+    """Returns one test run of this run: its state, counts, and verdict. A failed run also
+    returns its failure text with output=true; a passing run returns none."""
     ...
 
 

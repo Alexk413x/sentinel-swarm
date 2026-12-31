@@ -85,7 +85,8 @@ def wake_pointer(row: sqlite3.Row) -> str:
     target = f" {row['target']}" if row["target"] else ""
     pointer = (
         f"Test run {row['test_run_id']} ({row['scope']}{target}) is recorded, "
-        f"{_outcome(row)}. Read it with test_run_get(test_run_id={row['test_run_id']})."
+        f"{_outcome(row)}. test_run_get(test_run_id={row['test_run_id']}) reads it; "
+        "add output=true for the failure text."
     )
     if row["scope"] == "file" and (row["duration_ms"] or 0) > FILE_RUN_LIMIT_MS:
         pointer += (

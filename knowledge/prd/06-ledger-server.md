@@ -401,10 +401,11 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   counted by its `ok`, `FAIL`, and `--- SKIP` lines. The after-run checklist applies the
   same rule to the last full run. `handoff_submit`, `cr_complete`, `module_review`, and
   `phase_review` read clean runs only.
-- `tests_run` stores the last 20,000 characters of output in the ledger, and returns a
-  summary of at most 4,000: nothing for a pass, or the first traceback
-  from the `FAILURES` section and the `short test summary info` section of a failure.
-  Output in another format returns its last 4,000 characters. `output_chars` gives the
+- `tests_run` stores the last 20,000 characters of output in the ledger, and returns the
+  verdict and counts without the text. `test_run_get(test_run_id, output=true)` returns
+  the text of a failed run, at most 4,000 characters: the first traceback from the
+  `FAILURES` section and the `short test summary info` section, or, for another format,
+  the last 4,000 characters. A passing run returns no text. `output_chars` gives the
   stored length, and `test_run_get(test_run_id)` returns the run, with its state and
   full output once recorded, and `ok`, to any agent of the run. A large suite fits the
   cap by sharding: `pytest -n auto` from pytest-xdist, set in

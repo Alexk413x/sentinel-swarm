@@ -291,7 +291,9 @@ def test_a_request_accepted_by_an_older_ledger_keeps_the_time_rule(ledger: Ledge
     assert completed["evidence_test_run_id"] == run["test_run_id"]
 
 
-def test_test_run_get_returns_the_full_output_to_a_member_of_the_run(ledger: Ledger) -> None:
+def test_test_run_get_returns_a_run_to_a_member_of_the_run_without_its_output(
+    ledger: Ledger,
+) -> None:
     ctx = bootstrap_module(ledger)
     coder = spawn_coder(ledger, ctx, "coder-p1-module-1-good", "pkg/good.py", "tests/test_good.py")
     result = ledger.tests_run(
@@ -300,7 +302,7 @@ def test_test_run_get_returns_the_full_output_to_a_member_of_the_run(ledger: Led
 
     row = ledger.test_run_get("lead-p1-module-1", ctx["lead"]["agent_id"], result["test_run_id"])
     assert row["test_run_id"] == result["test_run_id"]
-    assert len(row["output"]) == result["output_chars"]
+    assert "output" not in row and row["ok"] == result["ok"]
     with pytest.raises(LedgerError, match="no test run"):
         ledger.test_run_get("lead-p1-module-1", ctx["lead"]["agent_id"], result["test_run_id"] + 99)
 

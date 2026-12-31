@@ -219,7 +219,6 @@ def test_run_result(row: sqlite3.Row) -> dict:
         "skipped": row["skipped"],
         "allowed_skipped": row["allowed_skipped"],
         "errors": row["errors"],
-        "output": summarize_output(output, ok),
         "output_chars": len(output),
         "duration_ms": row["duration_ms"],
         "ok": ok,
@@ -779,7 +778,9 @@ class ReviewMixin(LedgerHost):
                 return row
         return None
 
-    def test_run_get(self, caller: str, agent_id: str, test_run_id: int) -> dict:
+    def test_run_get(
+        self, caller: str, agent_id: str, test_run_id: int, output: bool = False
+    ) -> dict:
         c = resolve(self.conn, caller, agent_id)
         row = self.conn.execute(
             "SELECT * FROM test_runs WHERE test_run_id = ? AND run_id = ?",
@@ -788,6 +789,12 @@ class ReviewMixin(LedgerHost):
         if row is None:
             raise LedgerError(f"no test run {test_run_id} in this run")
         result = {**dict(row), "ok": test_run_passed(row)}
+        text = result.pop("output") or ""
+        build_text = result.pop("build_output") or ""
+        if output and not result["ok"] and row["state"] != "running":
+            result["output"] = summarize_output(text, False)
+            if build_summary(row) is not None and "output" in (build_summary(row) or {}):
+                result["build_output"] = build_text[-BUILD_OUTPUT_CHARS:]
         named = self._test_result(row).get("commands")
         if named:
             result["commands"] = named
