@@ -301,7 +301,8 @@ class AgreementsMixin(LedgerHost):
             if accept:
                 conn.execute(
                     f"UPDATE change_requests SET state = ?, decision_reason = ?, "
-                    f"accepted_at = {NOW}, decided_at = {NOW} WHERE cr_id = ?",
+                    f"accepted_at = {NOW}, decided_at = {NOW}, accepted_test_run_id = "
+                    "(SELECT COALESCE(MAX(test_run_id), 0) FROM test_runs) WHERE cr_id = ?",
                     (new_state, reason, cr_id),
                 )
             else:
@@ -387,13 +388,17 @@ class AgreementsMixin(LedgerHost):
         # A failed verification returns the request to accepted with its old evidence still
         # recorded; the next completion needs evidence newer than that.
         floor = cr_row["evidence_test_run_id"] or 0
+        if cr_row["accepted_test_run_id"] is None:
+            since, since_value = "created_at > ?", cr_row["accepted_at"]
+        else:
+            since, since_value = "test_run_id > ?", cr_row["accepted_test_run_id"]
 
         if recipient_role == "coder":
             candidates = conn.execute(
                 f"SELECT * FROM test_runs WHERE scope = 'file' AND target IN ({placeholders}) "
-                "AND agent_id = ? AND created_at > ? AND test_run_id > ? "
+                f"AND agent_id = ? AND {since} AND test_run_id > ? "
                 "ORDER BY test_run_id DESC",
-                (*targets, c.agent_id, cr_row["accepted_at"], floor),
+                (*targets, c.agent_id, since_value, floor),
             ).fetchall()
             for candidate in candidates:
                 if test_run_passed(candidate):
@@ -405,8 +410,8 @@ class AgreementsMixin(LedgerHost):
 
         candidates = conn.execute(
             f"SELECT * FROM test_runs WHERE scope = 'file' AND target IN ({placeholders}) "
-            "AND created_at > ? AND test_run_id > ? ORDER BY test_run_id DESC",
-            (*targets, cr_row["accepted_at"], floor),
+            f"AND {since} AND test_run_id > ? ORDER BY test_run_id DESC",
+            (*targets, since_value, floor),
         ).fetchall()
         for candidate in candidates:
             if test_run_passed(candidate):

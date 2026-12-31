@@ -160,15 +160,6 @@ def run_stamp(started_at: str) -> str:
     return started_at[5:7] + started_at[8:10] + started_at[11:13] + started_at[14:16]
 
 
-# Matches the shape session_name_for builds for any repo and run: "<slug>-r<run_id>-<name>".
-# Used to count other swarms' live sessions against parallelism_cap, without knowing their slug.
-_SWARM_SESSION_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?-r\d+-.+$")
-
-
-def looks_like_swarm_session(name: str) -> bool:
-    return bool(_SWARM_SESSION_RE.match(name))
-
-
 def server_word(command: str) -> str | None:
     words = command.split()
     for index, word in enumerate(words):
@@ -1898,7 +1889,7 @@ class Ledger(
         if session_name in sessions.live_names(listing):
             raise LedgerError(f"a running session already has the name {session_name!r}")
         try:
-            self._require_spawn_slot(brief, listing)
+            self._require_spawn_slot(brief)
         except SpawnDeferred as exc:
             return self._queue_spawn(brief, c.agent_id, str(exc))
         reason = self._queue_reason(brief)
@@ -2020,34 +2011,17 @@ class Ledger(
                 "brief_ack, or call agent_resume if that session stopped"
             )
 
-    def _require_spawn_slot(self, brief: sqlite3.Row, listing: list[dict]) -> None:
+    def _require_spawn_slot(self, brief: sqlite3.Row) -> None:
         role = brief["child_role"]
         cap = self.settings.parallelism_cap
         if cap is not None:
-            own_names = {
-                row["session_name"]
-                for row in self.conn.execute(
-                    "SELECT session_name FROM agents WHERE run_id = ? AND ended_at IS NULL "
-                    "AND session_name IS NOT NULL",
-                    (brief["run_id"],),
-                )
-            }
-            own_live = self.conn.execute(
+            live = self.conn.execute(
                 "SELECT COUNT(*) AS n FROM agents WHERE run_id = ? AND ended_at IS NULL",
                 (brief["run_id"],),
             ).fetchone()["n"]
-            other_swarms = sum(
-                1
-                for entry in listing
-                if sessions.is_running(entry)
-                and str(entry.get("name") or "") not in own_names
-                and looks_like_swarm_session(str(entry.get("name") or ""))
-            )
-            live = own_live + other_swarms
             if live >= cap:
                 raise SpawnDeferred(
-                    f"the parallelism cap of {cap} is reached ({live} live sessions, "
-                    f"{other_swarms} from other swarms on this machine)"
+                    f"the parallelism cap of {cap} is reached ({live} live sessions in this run)"
                 )
         role_cap = self.settings.role_parallelism_cap.get(role)
         if role_cap is not None:

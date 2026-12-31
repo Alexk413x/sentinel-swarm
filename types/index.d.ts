@@ -8,7 +8,7 @@ export type SentinelSwarmSession = {
 
 export type PanelTodo = { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }
 
-export type PanelTab = 'run' | 'tasks' | 'settings'
+export type PanelTab = 'run' | 'settings'
 
 export type PanelSettings = {
   repo: string
@@ -16,7 +16,7 @@ export type PanelSettings = {
   model_choices: string[]
   efforts: string[]
   parallelism_cap: number | null
-  cap_auto: boolean
+  cap_default: boolean
 }
 
 export type PanelAgent = {
@@ -126,6 +126,7 @@ export type PanelSnapshot = {
 export type SwarmRow = {
   phase: 'none' | 'idle' | 'running' | 'paused' | 'stopped'
   open: number
+  asks: number
   confirmStop: boolean
 }
 
@@ -142,6 +143,7 @@ declare module 'claude-code' {
     'sentinel-swarm': {
       session: SentinelSwarmSession | null
       panelFetch: Shaped<PanelFetch>
+      panelBeat: Shaped<boolean>
       swarmRow: Shaped<SwarmRow>
       panelTab: Shaped<PanelTab>
       panelSettings: Shaped<PanelSettings | null>

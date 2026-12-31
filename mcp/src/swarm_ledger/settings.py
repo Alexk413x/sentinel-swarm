@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, TypeVar
 
-from . import frontmatter, memory, pricing
+from . import frontmatter, pricing
 from .permissions import PERMISSION_MODES
 from .rubric import Thresholds
 
@@ -27,6 +27,7 @@ _DEFAULT_MODELS = {
 }
 DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium")
 SETTINGS_PATH = Path(".claude") / "sentinel-swarm.local.md"
+DEFAULT_PARALLELISM_CAP = 16
 NOTIFY_CHANNELS = ("os", "push")
 NOTIFY_EVENT_DEFAULTS: dict[str, bool] = {
     "needs_user": True,
@@ -137,11 +138,11 @@ def normalize_path_commands(raw: object) -> dict[str, str]:
 
 def normalize_parallelism_cap(raw: object) -> int | None:
     if raw is None or isinstance(raw, bool) or str(raw).strip() == "":
-        return memory.default_parallelism_cap(memory.total_mb())
+        return DEFAULT_PARALLELISM_CAP
     try:
         cap = int(str(raw).strip())
     except ValueError:
-        return memory.default_parallelism_cap(memory.total_mb())
+        return DEFAULT_PARALLELISM_CAP
     return cap if cap > 0 else None
 
 
@@ -327,7 +328,7 @@ class Settings:
     # Named host commands the Coder's and Manager's shell gates allow, each with its working
     # directory and interpreter: {"name", "run", "cwd", "interpreter"}.
     commands: list[dict[str, str]] = field(default_factory=list)
-    parallelism_cap: int | None = None
+    parallelism_cap: int | None = DEFAULT_PARALLELISM_CAP
     time_budget_minutes: int | None = None
     # Empty means repo_check tries main, then master, then reports no base branch.
     base_branch: str | None = None

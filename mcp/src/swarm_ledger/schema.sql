@@ -257,6 +257,9 @@ CREATE TABLE IF NOT EXISTS change_requests (
     body TEXT NOT NULL,
     decision_reason TEXT,
     accepted_at TEXT,
+    -- The newest test_run_id at acceptance, 0 with none. Test evidence needs a higher id,
+    -- so its order does not depend on the clock. NULL on a request accepted before the column.
+    accepted_test_run_id INTEGER,
     completed_at TEXT,
     completion_notes TEXT,
     evidence_test_run_id INTEGER REFERENCES test_runs (test_run_id) ON DELETE RESTRICT,

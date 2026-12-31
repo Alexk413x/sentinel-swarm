@@ -43,6 +43,7 @@ export type Attention = {
   title: string
   lines: string[]
   where: string
+  at: string | null
   directiveId: number | null
   permissionId: number | null
 }
@@ -78,14 +79,18 @@ export function panelUrl(port: number, query: PanelQuery): string {
   return `http://127.0.0.1:${port}/panel${pairs.length > 0 ? `?${pairs.join('&')}` : ''}`
 }
 
-export function mark(agent: PanelAgent, waiting = false): [string, string | undefined] {
+export function isWorking(agent: PanelAgent): boolean {
+  return agent.ended_at === null && !agent.queued && !agent.parked && agent.state !== 'parked' && (agent.session === 'busy' || agent.session === 'running')
+}
+
+export function mark(agent: PanelAgent, waiting = false, hollow = false): [string, string | undefined] {
   if (agent.ended_at !== null) return ['·', undefined]
   if (waiting) return [WAIT_GLYPH, WAIT_COLOR]
   if (agent.queued) return ['○', undefined]
   if (agent.parked || agent.state === 'parked') return ['⏸', 'warning']
   if (agent.session === 'gone') return ['✕', 'error']
   if (agent.session === 'idle') return ['○', undefined]
-  return ['●', undefined]
+  return [hollow && isWorking(agent) ? '○' : '●', undefined]
 }
 
 export function flatten(
@@ -390,6 +395,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: WAIT_TITLE[wait.waitingFor] ?? `waits: ${wait.waitingFor}`,
       lines: requestLines(agent.request),
       where: `Answer it in agent view (claude agents), on session ${wait.name || agent.name}.`,
+      at: null,
       directiveId: null,
       permissionId: null,
     })
@@ -403,7 +409,8 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       agent,
       title: `asks to run ${p.tool} (permission request ${p.request_id})`,
       lines: [`${p.tool}: ${p.summary}`, ...(p.reason ? [p.reason] : [])],
-      where: `Allow or Deny it here. Unanswered by ${new Date(p.expires_at).toLocaleTimeString()}, its session shows its own prompt in agent view.`,
+      where: `Answer by ${new Date(p.expires_at).toLocaleTimeString()}, or in agent view after.`,
+      at: p.asked_at,
       directiveId: null,
       permissionId: p.request_id,
     })
@@ -415,7 +422,8 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       agent: oracle,
       title: `asks you (directive ${q.directive_id})`,
       lines: q.question.split('\n'),
-      where: `Type the answer and press Enter: it goes to the Oracle as a reply to directive ${q.directive_id}.`,
+      where: '',
+      at: q.asked_at,
       directiveId: q.directive_id,
       permissionId: null,
     })
@@ -430,6 +438,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: stalled ? 'the run has stalled' : `${f.agent ?? 'a session'} needs you`,
       lines: f.detail.split('\n'),
       where: stalled ? 'Check it with /sentinel-swarm:status, then message the Oracle.' : 'Answer it in agent view (claude agents).',
+      at: f.since,
       directiveId: null,
       permissionId: null,
     })
@@ -441,6 +450,7 @@ export function attention(view: PanelRunView, sessions: readonly PanelSessionWai
       title: 'the run is paused',
       lines: asked.paused.split('\n'),
       where: 'Fix the cause, then message the Oracle in agent view or run /sentinel-swarm:resume.',
+      at: null,
       directiveId: null,
       permissionId: null,
     })
@@ -544,13 +554,14 @@ export function openHint(agent: PanelAgent): string {
 
 export const USER_STOPPED = 'the user stopped the run'
 
-export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open'> {
+export function rowState(views: readonly PanelRunView[]): Pick<SwarmRow, 'phase' | 'open' | 'asks'> {
   const live = views.find(view => view.run.ended_at === null)
-  if (live === undefined) return { phase: 'idle', open: 0 }
+  if (live === undefined) return { phase: 'idle', open: 0, asks: 0 }
   const open = swarmSummary(views).tasks.open
-  if (live.run.state !== 'paused') return { phase: 'running', open }
+  const asks = attention(live, []).length
+  if (live.run.state !== 'paused') return { phase: 'running', open, asks }
   const stopped = liveAgents([live]).some(agent => agent.park_reason === USER_STOPPED)
-  return { phase: stopped ? 'stopped' : 'paused', open }
+  return { phase: stopped ? 'stopped' : 'paused', open, asks }
 }
 
 export const TODO_MARK: Readonly<Record<PanelTodo['status'], string>> = { pending: '○', in_progress: '●', completed: '✓' }

@@ -28,7 +28,10 @@ _NO_TESTS_RAN_RE = re.compile(r"^[=\s]*no tests ran\b", re.MULTILINE)
 # A runner's summary line holds only counts: pytest's "2 failed, 1 passed in 0.1s", jest's
 # "Tests: 1 failed, 5 passed, 6 total", vitest's "Tests  3 failed | 12 passed (15)". A log
 # line such as "1 failed attempt" is not one, so it cannot fail a green run.
-_COUNT = r"\d+ (?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed|todo|total)"
+_COUNT = (
+    r"\d+ (?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed|todo|total"
+    r"|reruns?|subtests passed)"
+)
 _SUMMARY_LINE_RE = re.compile(
     rf"^[=\s]*(?:Tests?:?\s+)?{_COUNT}(?:\s*[,|]\s*{_COUNT})*(?:\s*\(\d+\))?"
     r"(?:\s+in\s+[\d.]+\s*m?s)?(?:\s+\([^)]*\))?[=\s]*$",
@@ -184,20 +187,16 @@ def _parse_counts(output: str) -> _Counts:
     if _NO_TESTS_RAN_RE.search(output):
         return _Counts(no_tests_ran=True)
 
-    # The runner's last summary line is the verdict; with none recognised, scan the output.
+    # One command can run several suites, so every summary line counts.
     summaries = _SUMMARY_LINE_RE.findall(output)
-    text = summaries[-1] if summaries else output
-    passed_match = _PASSED_RE.search(text)
-    failed_match = _FAILED_RE.search(text)
-    skipped_match = _SKIPPED_RE.search(text)
-    errors_match = _ERRORS_RE.search(text)
-    if passed_match or failed_match or skipped_match or errors_match:
-        return _Counts(
-            passed=int(passed_match.group(1)) if passed_match else 0,
-            failed=int(failed_match.group(1)) if failed_match else 0,
-            skipped=int(skipped_match.group(1)) if skipped_match else 0,
-            errors=int(errors_match.group(1)) if errors_match else 0,
+    texts = summaries or [output]
+    patterns = (_PASSED_RE, _FAILED_RE, _SKIPPED_RE, _ERRORS_RE)
+    found = [[pattern.search(text) for pattern in patterns] for text in texts]
+    if any(any(matches) for matches in found):
+        passed, failed, skipped, errors = (
+            sum(int(match.group(1)) for match in column if match) for column in zip(*found)
         )
+        return _Counts(passed=passed, failed=failed, skipped=skipped, errors=errors)
 
     go_passed = len(_GO_OK_LINE_RE.findall(output))
     go_failed = len(_GO_FAIL_LINE_RE.findall(output))
@@ -223,6 +222,10 @@ def _evaluate(exit_code: int, counts: _Counts, allowed_skipped: int = 0) -> tupl
         return False, "no tests ran"
     if exit_code != 0:
         return False, f"exit code {exit_code}"
+    if counts.failed:
+        return False, f"{counts.failed} failed"
+    if counts.errors:
+        return False, f"{counts.errors} errors"
     if unexplained:
         return False, f"{unexplained} skipped"
     if counts.passed < 1:

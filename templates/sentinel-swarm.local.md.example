@@ -148,9 +148,9 @@ lint_command_by_path:
 #     interpreter: python
 commands:
 
-# The most sessions that run at once on this machine: this run's live agents, the Oracle
-# included, plus every other swarm's running sessions. Left empty, the ledger sets it from
-# total memory: half of it, at about 600 MB a session, and at least 4. 0 turns the cap off.
+# The most sessions of one run that are live at once, the Oracle included. Each run counts
+# only its own sessions. Left empty, the cap is 16. Raise or lower it for this repo; 0 turns
+# the cap off.
 parallelism_cap:
 
 # Left empty; no time budget. Minutes the run should take. Each wake-up and watchdog line

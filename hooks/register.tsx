@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { BuiltinToolName, EngineInterface, Register, SessionSendAddress, SessionSendResult } from 'claude-code'
 
-import {
+import { isWorking,
   ASK_COLOR,
   CODE_COLOR,
   modelLabel,
@@ -121,6 +121,7 @@ const OPEN_TOOL = 'mcp__sentinel-swarm__open_panel'
 const STATUS_TOOL = 'mcp__sentinel-swarm__swarm_status'
 const LEDGER_SERVER = 'swarm-ledger'
 const REFRESH_MS = 5_000
+const BEAT_MS = 1_000
 const RUN_MS = 30_000
 const HEALTH_MS = 2_000
 const PANEL_HTTP_MS = 10_000
@@ -152,13 +153,15 @@ const notice = atom({ plugin: 'sentinel-swarm', key: 'panelNotice' } as const, '
 const answers = atom({ plugin: 'sentinel-swarm', key: 'panelAnswers' } as const, {} as Record<string, PanelAnswer>, { shape: 'answers-1' })
 const swarmRow = atom(
   { plugin: 'sentinel-swarm', key: 'swarmRow' } as const,
-  { phase: 'none', open: 0, confirmStop: false } as SwarmRow,
-  { shape: 'row-1' },
+  { phase: 'none', open: 0, asks: 0, confirmStop: false } as SwarmRow,
+  { shape: 'row-2' },
 )
-const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-1' })
+// Flips every second while the open pane shows a working agent.
+const beat = atom({ plugin: 'sentinel-swarm', key: 'panelBeat' } as const, false, { shape: 'beat-1' })
+const panelTab = atom({ plugin: 'sentinel-swarm', key: 'panelTab' } as const, 'run' as PanelTab, { shape: 'tab-2' })
+const TASKS_KEY = 'tasks:'
 const PANEL_TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'run', label: 'Run' },
-  { id: 'tasks', label: 'Tasks' },
   { id: 'settings', label: 'Settings' },
 ]
 const panelSettings = atom({ plugin: 'sentinel-swarm', key: 'panelSettings' } as const, null as PanelSettings | null, { shape: 'settings-1' })
@@ -352,6 +355,7 @@ export const register: Register = on => {
     if (!panelTimer) {
       panelTimer = true
       $.clock.every(REFRESH_MS, () => void refreshIfOpen($).catch(() => undefined))
+      $.clock.every(BEAT_MS, () => void beatIfWorking($).catch(() => undefined))
     }
     if ((await active($)) !== null) keepSelfWake($)
     return next(e)
@@ -395,6 +399,22 @@ export const register: Register = on => {
           </Button>
         </Box>
         {haltButtons($, $.ui.resolve(e), row.phase, row.confirmStop)}
+        {row.asks > 0 && (
+          <Button
+            key="swarm-asks"
+            plain
+            onPress={() =>
+              void act($, 'The swarm panel did not open', async () => {
+                await update($, panelTab, () => 'run' as const)
+                await openPanel($, '')
+              })
+            }
+          >
+            <Text bold color={ASK_COLOR}>
+              {WAIT_GLYPH} {row.asks === 1 ? 'needs you' : `${row.asks} need you`}
+            </Text>
+          </Button>
+        )}
       </Box>
     )
   })
@@ -429,6 +449,7 @@ export const register: Register = on => {
     const shownAgent = await read($, openAgent)
     const failure = await read($, notice)
     const drafts = await read($, answers)
+    const hollow = await read($, beat)
     const now = at === null ? Date.now() : Date.parse(at)
     const agentKey = (agent: PanelAgent) => agent.agent_id ?? `${QUEUED_KEY}${agent.name}`
     const toggleAgent = (agent: PanelAgent) =>
@@ -603,6 +624,8 @@ export const register: Register = on => {
           const moved = await $.ui.focus({ requestId: PANE, key: answerKey })
           if (moved.deny !== undefined) throw new Error(moved.deny)
         })
+      const toChat = (ask: string) =>
+        void act($, 'The chat box was not filled', () => fillChat($, item.directiveId ?? 0, ask))
       const heading = (
         <Text bold color={WAIT_COLOR}>
           {WAIT_GLYPH} {item.title}
@@ -617,13 +640,20 @@ export const register: Register = on => {
           borderColor={ASK_COLOR}
           paddingX={1}
         >
-          {answerable ? (
-            <Button key={`ask:${item.key}`} plain onPress={focusAnswer}>
-              {heading}
-            </Button>
-          ) : (
-            heading
-          )}
+          <Box key={`head:${item.key}`} flexDirection="row" justifyContent="space-between" gap={1}>
+            {item.directiveId !== null ? (
+              <Button key={`ask:${item.key}`} plain onPress={() => toChat(`Read Directive #${item.directiveId} `)}>
+                {heading}
+              </Button>
+            ) : (
+              heading
+            )}
+            {item.at !== null && !Number.isNaN(Date.parse(item.at)) && (
+              <Text key={`at:${item.key}`} dimColor>
+                {new Date(item.at).toLocaleTimeString()}
+              </Text>
+            )}
+          </Box>
           {item.lines.map((text, i) =>
             answerable ? (
               <Button key={`ask:${item.key}:${i}`} plain onPress={focusAnswer}>
@@ -633,28 +663,39 @@ export const register: Register = on => {
               <Text key={String(i)}>{text === '' ? ' ' : text}</Text>
             ),
           )}
-          <Text dimColor>{where}</Text>
+          {where !== '' && item.permissionId === null && <Text dimColor>{where}</Text>}
+          {item.directiveId !== null && (
+            <Box flexDirection="row">
+              <Button key={`fix:${item.key}`} onPress={() => toChat(`Read Directive #${item.directiveId} and solve the issue there`)}>
+                fix
+              </Button>
+            </Box>
+          )}
           {item.permissionId !== null && (
-            <Box flexDirection="row" gap={1}>
+            <Box key={`decide:${item.key}`} flexDirection="row" gap={1}>
               <Button key={`allow:${item.key}`} onPress={() => void act($, 'The permission request was not answered', () => answerPermission($, item.permissionId ?? 0, true))}>
                 Allow
               </Button>
               <Button key={`deny:${item.key}`} onPress={() => void act($, 'The permission request was not answered', () => answerPermission($, item.permissionId ?? 0, false))}>
                 Deny
               </Button>
+              <Text dimColor>{where}</Text>
             </Box>
           )}
           {item.directiveId !== null && Input !== undefined && (
-            <Input
-              key={answerKey}
-              autoFocus
-              label="answer: "
-              placeholder="type the answer"
-              submitLabel="send"
-              value={answer?.draft ?? ''}
-              onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
-              onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
-            />
+            <Box key={`field:${item.key}`} flexDirection="column" marginTop={1}>
+              <Input
+                key={answerKey}
+                autoFocus
+                label=": "
+                placeholder={`Reply to Directive ${item.directiveId}...`}
+                rows={3}
+                submitLabel="send"
+                value={answer?.draft ?? ''}
+                onInput={value => void act($, 'Your typing was not kept', () => keepDraft($, item.key, value))}
+                onSubmit={value => void act($, 'Your answer was not sent', () => replyTo($, item.key, item.directiveId ?? 0, value))}
+              />
+            </Box>
           )}
           {answer?.note && (
             <Text key={`note:${item.key}`} color={answer.sent ? 'success' : failed ? 'error' : undefined} dimColor={!answer.sent && !failed}>
@@ -723,7 +764,7 @@ export const register: Register = on => {
       const agent = row.agent
       const role = ROLE_COLOR[agent.role]
       const asked = agent.ended_at === null ? asksOf(agent.name, index) : []
-      const [glyph, alert] = mark(agent, asked.length > 0)
+      const [glyph, alert] = mark(agent, asked.length > 0, hollow)
       const model = modelLabel(agent.model)
       const card = agent.queued
         ? `queued: ${agent.park_reason ?? 'waits to start'}`
@@ -802,6 +843,57 @@ export const register: Register = on => {
         return [...gap, line(row, index)]
       })
 
+    const taskLists = (view: PanelRunView) => {
+      const groupKey = `${TASKS_KEY}${view.run.run_id}`
+      const groupShown = open[groupKey] ?? false
+      const cards = groupShown ? todoCards(view) : []
+      return (
+        <Box key={groupKey} flexDirection="column">
+          <Button
+            key={groupKey}
+            plain
+            onPress={() =>
+              void act($, 'The task lists did not open', async () => {
+                await update($, opened, held => ({ ...held, [groupKey]: !groupShown }))
+                if (!groupShown) await refresh($, true)
+              })
+            }
+          >
+            <Text bold dimColor>
+              {groupShown ? '▾ ' : '▸ '}Tasks
+            </Text>
+          </Button>
+          {groupShown && cards.length === 0 && (
+            <Text dimColor>
+              {'  '}
+              {todosUnread([view]) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
+            </Text>
+          )}
+          {cards.map(card => {
+            const key = `todo:${card.id}`
+            const shown = open[key] ?? card.inProgress > 0
+            return (
+              <Box key={key} flexDirection="column" marginLeft={2}>
+                <Button key={key} plain onPress={() => toggle(key, card.inProgress > 0)}>
+                  <Text bold color={ROLE_COLOR[card.role]} wrap="truncate-end">
+                    {shown ? '▾ ' : '▸ '}
+                    {card.title} ● {card.inProgress} ○ {card.open} ✓ {card.done}
+                  </Text>
+                </Button>
+                {shown &&
+                  card.todos.map(todo => (
+                    <Text key={`${key}:${todo.id}`} dimColor={todo.status === 'completed'} wrap="truncate-end">
+                      {'  '}
+                      {TODO_MARK[todo.status]} {todo.subject}
+                    </Text>
+                  ))}
+              </Box>
+            )
+          })}
+        </Box>
+      )
+    }
+
     const section = (view: PanelRunView, index: number) => {
       const { run, counts } = view
       const key = `run:${run.run_id}`
@@ -833,6 +925,7 @@ export const register: Register = on => {
           </Box>
           {shown && rows.length === 0 && <Text dimColor>No live agents. Show ended to see the whole run.</Text>}
           {shown && rowElements(rows, index)}
+          {shown && taskLists(view)}
           {shown && live && (view.directives ?? []).length > 0 && (
             <Box flexDirection="column">
               <Text bold dimColor>
@@ -873,7 +966,6 @@ export const register: Register = on => {
                 void act($, 'The tab did not open', async () => {
                   await update($, panelTab, () => item.id)
                   if (item.id === 'settings') await loadSettings($, repo)
-                  if (item.id === 'tasks') await refresh($, true)
                 })
               }
             >
@@ -928,57 +1020,15 @@ export const register: Register = on => {
               ))}
               <Box flexDirection="row" flexWrap="wrap">
                 <Text bold>sessions at once </Text>
-                <Text>{settings.cap_auto ? `auto${cap === null ? '' : ` (${cap})`}` : (cap ?? 'no cap')} </Text>
+                <Text>{cap ?? 'no cap'} </Text>
                 {choice('cap:less', '-', false, ['--parallelism-cap', String(Math.max(1, (cap ?? 2) - 1))])}
                 {choice('cap:more', '+', false, ['--parallelism-cap', String((cap ?? 0) + 1)])}
-                {choice('cap:auto', 'auto', settings.cap_auto, ['--parallelism-cap', 'auto'])}
+                {choice('cap:default', 'default', settings.cap_default, ['--parallelism-cap', 'default'])}
               </Box>
               <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
               <Text dimColor>Changes apply from the next run.</Text>
             </Box>
           )}
-        </Box>
-      )
-    }
-
-    if (tab === 'tasks') {
-      const listed = runs.map(view => ({ run: view.run.run_id, cards: todoCards(view) })).filter(entry => entry.cards.length > 0)
-      return (
-        <Box flexDirection="column">
-          {header}
-          {listed.length === 0 && (
-            <Text dimColor>
-              {snapshot === null || todosUnread(runs) ? (problem ?? 'Reading the task lists...') : 'No agent task lists.'}
-            </Text>
-          )}
-          {listed.map(({ run, cards }) => (
-            <Box key={`todo-run:${run}`} flexDirection="column">
-              <Text dimColor bold>
-                ⌬ Swarm run {run}
-              </Text>
-              {cards.map(card => {
-                const key = `todo:${card.id}`
-                const shown = open[key] ?? card.inProgress > 0
-                return (
-                  <Box key={key} flexDirection="column">
-                    <Button key={key} plain onPress={() => toggle(key, card.inProgress > 0)}>
-                      <Text bold color={ROLE_COLOR[card.role]} wrap="truncate-end">
-                        {shown ? '▾ ' : '▸ '}
-                        {card.title} ● {card.inProgress} ○ {card.open} ✓ {card.done}
-                      </Text>
-                    </Button>
-                    {shown &&
-                      card.todos.map(todo => (
-                        <Text key={`${key}:${todo.id}`} dimColor={todo.status === 'completed'} wrap="truncate-end">
-                          {'  '}
-                          {TODO_MARK[todo.status]} {todo.subject}
-                        </Text>
-                      ))}
-                  </Box>
-                )
-              })}
-            </Box>
-          ))}
         </Box>
       )
     }
@@ -1354,6 +1404,12 @@ async function isRunning($: EngineInterface, repo: string): Promise<boolean> {
   }
 }
 
+async function beatIfWorking($: EngineInterface): Promise<void> {
+  const { snapshot } = await read($, fetched)
+  if (snapshot === null || !liveAgents(snapshot.runs).some(isWorking)) return
+  if ((await $.ui.panes()).some(pane => pane.id === PANE)) await update($, beat, value => !value)
+}
+
 async function refreshIfOpen($: EngineInterface): Promise<void> {
   const panes = await $.ui.panes()
   if (panes.some(pane => pane.id === PANE)) await refresh($)
@@ -1386,7 +1442,7 @@ async function refresh($: EngineInterface, requested = false): Promise<void> {
       waiting: sessions.flatMap(wait => [wait.sessionId, ...(wait.name ? [wait.name] : [])]),
       detail: detail.startsWith(QUEUED_KEY) ? '' : detail,
       brief: await read($, openBrief),
-      todos: (await read($, panelTab)) === 'tasks',
+      todos: Object.entries(await read($, opened)).some(([key, shown]) => shown && key.startsWith(TASKS_KEY)),
     }
     const [snapshot, running] = await Promise.all([
       fetchSnapshot($, repo, query).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err)))),
@@ -1429,13 +1485,30 @@ async function snapshotFromServer($: EngineInterface, repo: string, query: Panel
 
 async function readRow($: EngineInterface): Promise<void> {
   const root = await ledgerRoot($)
-  const set = async (next: Pick<SwarmRow, 'phase' | 'open'>) => {
+  const set = async (next: Pick<SwarmRow, 'phase' | 'open' | 'asks'>) => {
     const held = await read($, swarmRow)
-    if (held.phase !== next.phase || held.open !== next.open) await update($, swarmRow, row => ({ ...row, ...next }))
+    if (held.phase !== next.phase || held.open !== next.open || held.asks !== next.asks) await update($, swarmRow, row => ({ ...row, ...next }))
   }
-  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0 })
+  if (!(await $.fs.read(`${root}/${RECORDS}/hook.py`).then(() => true, () => false))) return set({ phase: 'none', open: 0, asks: 0 })
   const snapshot = await fetchSnapshot($, root, { waiting: [], detail: '', brief: '', todos: false })
   await set(rowState(snapshot.runs))
+  await pushNewRequests($, root, snapshot.runs)
+}
+
+// Claude Code sends this to the desktop, and to the phone while Remote Control is connected.
+async function pushNewRequests($: EngineInterface, root: string, runs: readonly PanelRunView[]): Promise<void> {
+  if ((await active($)) !== null) return
+  const items = runs.flatMap(view => attention(view, []))
+  if (items.length === 0) return
+  const key = `notified:${root}`
+  const held = await $.store.get(key)
+  const sent = Array.isArray(held) ? held.map(String) : []
+  const fresh = items.filter(item => !sent.includes(item.key))
+  if (fresh.length === 0) return
+  // Recorded before the send, so that a refused send does not repeat at every poll.
+  await $.store.set(key, [...sent, ...fresh.map(item => item.key)].slice(-200))
+  const what = fresh.length === 1 ? fresh[0]?.title : `${fresh.length} requests`
+  await $.tool.call({ tool: 'PushNotification', message: `sentinel-swarm needs you: ${what}`, status: 'proactive' })
 }
 
 async function loadSettings($: EngineInterface, repo: string, change: readonly string[] = []): Promise<void> {
@@ -1611,6 +1684,11 @@ async function keepDraft($: EngineInterface, key: string, draft: string): Promis
   await update($, answers, held => ({ ...held, [key]: { draft, note: held[key]?.note ?? null, sent: false } }))
 }
 
+async function sendReply($: EngineInterface, repo: string, directiveId: number, sender: string, text: string): Promise<void> {
+  const args = ['directive', '--repo', repo, '--source', 'user_chat', '--sender', sender, '--reply-to', String(directiveId), '--', text]
+  await launch($, `${$.plugin.root}/mcp/launch/ledger.py`, args)
+}
+
 async function replyTo($: EngineInterface, key: string, directiveId: number, text: string): Promise<void> {
   const note = (draft: string, line: string, sent: boolean) => update($, answers, held => ({ ...held, [key]: { draft, note: line, sent } }))
   if (text.trim() === '') {
@@ -1618,10 +1696,8 @@ async function replyTo($: EngineInterface, key: string, directiveId: number, tex
     return
   }
   await act($, 'Your answer was not sent', () => note(text, 'Sending...', false))
-  const repo = await repoOf($)
-  const args = ['directive', '--repo', repo, '--source', 'user_chat', '--sender', 'run panel', '--reply-to', String(directiveId), '--', text]
   try {
-    await launch($, `${$.plugin.root}/mcp/launch/ledger.py`, args)
+    await sendReply($, (await read($, fetched)).snapshot?.repo ?? (await repoOf($)), directiveId, 'run panel', text)
     await note('', `Sent at ${new Date().toLocaleTimeString()}. The Oracle reads it at its next step.`, true)
     $.ui.toast(`Sent your answer to directive ${directiveId}.`)
   } catch (err) {
@@ -1629,6 +1705,14 @@ async function replyTo($: EngineInterface, key: string, directiveId: number, tex
     $.ui.toast(`Your answer to directive ${directiveId} was not sent: ${errorText(err)}`)
   }
   await refresh($)
+}
+
+async function fillChat($: EngineInterface, directiveId: number, ask: string): Promise<void> {
+  const draft = (await $.prompt.read()).text
+  // Append, so that typing that lands after the read is kept.
+  const { isFilled } = await $.prompt.fill({ text: draft.trim() === '' ? ask : `\n${ask}`, mode: 'append' })
+  if (!isFilled) throw new Error('the chat box did not take the text')
+  $.ui.toast(`Directive #${directiveId} is in the chat box. Press Esc to type there.`)
 }
 
 async function answerPermission($: EngineInterface, requestId: number, allow: boolean): Promise<void> {
