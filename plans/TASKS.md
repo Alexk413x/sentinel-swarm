@@ -5,6 +5,8 @@
 
 ## Planned
 
+- Sum every runner summary line, not only the last (`testing.py` `_parse_counts`). A command that runs several suites drops the earlier counts, so with exit code 0 an unallowed skip in an earlier suite passes the gate. Check: two pytest summaries with a skip in the first fail the run, and the counts are the sums.
+- Say how a module whose tests span two suites gets accepted (`knowledge/prd`, settings template). With a `test_command_by_path` entry per suite folder, a parent target already runs each mapped command (`testing.py` `plan_parts`), but a claimed file outside every key also runs the default command on the parent. Check: a test with two keys and a parent target passes the module gate, and the documents say to set keys that cover source and test files.
 - Run the `coordinate` skill live on two repos (`skills/coordinate/SKILL.md`, `knowledge/prd/19-coordinator.md`). Check: both runs launch from one session, a `fleet --wait` returns on a pause, and a directive relays one run's fact to the other.
 - Give an Oracle a ledger tool to message the coordinator, in place of the pause reason (`19-coordinator.md`, "Not built"). Check: a test shows the message in the repo's `fleet` entry without a pause.
 - Order handoff evidence for `cr_complete` without the clock, as test runs now are (`agreements.py` `_cr_evidence`, `_cr_test_evidence`: `created_at >= accepted_at` and `decided_at > accepted_at`). Check: a test with a handoff stamped in the millisecond of acceptance passes for the right reason.
