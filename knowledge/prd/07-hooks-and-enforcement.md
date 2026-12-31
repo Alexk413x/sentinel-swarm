@@ -488,8 +488,8 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
 | A departure is signed off or reworked | `departure_decide`; gates on `approve`, `return_work`, `accept_incomplete`, `module_review`, `phase_review`, `run_finish`. `handoff_submit` closes the departures of a handoff it supersedes |
 | A deferral is decided by a high enough role in its scope | `agreement_decide`; gates on `phase_update(approved)` and `run_finish` |
 | A directive outcome is one of the four values | `directive_resolve` |
-| The user is notified when the Driver finishes or hits an error | `drive_done`, `drive_unavailable`, and the watchdog record the notification and show the OS notification; the Oracle's `stop` blocks until a `PushNotification` call, which `post_any` records |
-| An issue that ends round 3 below the floor notifies the user now | `attempt_record` records the notification and shows the OS notification; the Oracle's `stop` blocks until the `PushNotification` call |
+| The user is notified when the Driver finishes or hits an error | `drive_done`, `drive_unavailable`, and the watchdog record the notification; the Oracle's `stop` blocks until a `PushNotification` call, which `post_any` records |
+| An issue that ends round 3 below the floor notifies the user now | `attempt_record` records the notification; the Oracle's `stop` blocks until the `PushNotification` call |
 | The Oracle checks the repo before a Manager starts | `agent_spawn` |
 | A phase hands up only after every module review | `phase_update(handed_up)` |
 | A file settles only by approval, an accepted incomplete, a superseding claim, a stray release, or an agreed deferral that moves its work out | `module_review(accepted)`, `approve`'s module check, and `run_close` read `settle.py`; `file_accept_incomplete` is the Oracle's direct call |
@@ -501,5 +501,5 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
 | The Oracle keeps working while the run has work, unless a directive waits on the user | The Oracle's Stop hook |
 | A background Oracle asks the user through the ledger, never through a dialog nobody sees | `pre_ask` denies `AskUserQuestion` in a background session; `user_ask` posts the question and notifies the user |
 | A role never waits on a permission prompt for a write outside its claim | `pre_write` denies it before Claude Code's permission check, in every permission mode |
-| The user hears about every pause, question, waiting session, and stalled run | `run_pause`, `user_ask`, `directive_resolve(needs_user)`, and the watchdog's `needs_user` and `run_stalled` reports record the notification; the watchdog repeats it while it waits |
+| The user hears about every pause, question, waiting session, and stalled run | `run_pause`, `user_ask`, `directive_resolve(needs_user)`, and the watchdog's `needs_user` and `run_stalled` reports record the notification; the watchdog logs a reminder while it waits |
 | The Oracle's watchdog listener stays armed | The Oracle's Stop hook and `pre_monitor` |

@@ -172,7 +172,7 @@ def make_host(root: Path, max_workers: int) -> None:
     )
     text = template.replace("test_command:\n", "test_command: echo 1 passed {target}\n")
     text = text.replace("interval_seconds: 30", "interval_seconds: 3600")
-    text = text.replace("notify: [os, push]", "notify: []")
+    text = text.replace("notify: [push]", "notify: []")
     text = text.replace("max_workers: 8", f"max_workers: {max_workers}")
     (root / ".claude" / "sentinel-swarm.local.md").write_text(text, encoding="utf-8")
     for i in range(1, MAX_AGENTS + 1):

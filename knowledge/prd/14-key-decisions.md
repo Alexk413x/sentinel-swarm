@@ -1,4 +1,5 @@
 
+- 2026-12-30: The plugin sends no OS notification. Claude Code's `PushNotification` is the only way a notice reaches the user; the `os` channel is gone, and an older file that lists it loads with it ignored. A notice the Oracle cannot push is still recorded, and a reminder is a server log line.
 - 2026-12-30: A waiting directive's title and its `fix` button in the run panel put a `Read Directive #<id>` line in the chat box without sending it, so the user can add instructions first.
 - 2026-12-30: A `coordinate` skill runs one goal across several repos: an ordinary session plans a PRD per repo, launches an Oracle in each, and relays between them with directives. The Oracles never talk to each other. The first version adds only the read-only `fleet` status reader to the ledger.
 - 2026-12-30: The panel shows each agent's task list in the Run tab, in a Tasks group under the run's phases. The Tasks tab is removed.

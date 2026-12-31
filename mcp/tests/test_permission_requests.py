@@ -340,7 +340,7 @@ def test_a_held_request_notifies_and_is_reminded(ledger: Ledger) -> None:
     now = utcnow()
 
     reported = watchdog.record(ledger.conn, ctx["run_id"], _scan(ledger, listing), now)
-    notices = watchdog.user_notices(ledger.conn, ctx["run_id"], reported, ["os"])
+    notices = watchdog.user_notices(ledger.conn, ctx["run_id"], reported, ["push"])
 
     assert [row["kind"] for row in reported] == ["needs_user"]
     assert "The swarm needs you: lead-p1-module-1" in notices[0]["message"]

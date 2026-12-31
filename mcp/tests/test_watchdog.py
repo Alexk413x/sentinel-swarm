@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -895,6 +896,7 @@ def _dog(
     exits: Exits,
     *,
     notify_events: dict[str, Any] | None = None,
+    log: Callable[[str], None] = lambda message: None,
     **settings: Any,
 ) -> watchdog.Watchdog:
     return watchdog.Watchdog(
@@ -903,7 +905,7 @@ def _dog(
         WatchdogSettings(**settings),
         exit_server=exits,
         activity=lambda: exits.activity,
-        log=lambda message: None,
+        log=log,
         notify_events=notify_events,
     )
 
@@ -1039,6 +1041,10 @@ def test_an_oracle_with_no_recorded_session_is_not_resumed(
     assert _wakes(ledger) == [
         f"the watchdog cannot wake the Oracle: no session is recorded for {ORACLE!r}"
     ]
+
+
+def _reminders(logged: list[str]) -> list[str]:
+    return [line.removeprefix("reminder: ") for line in logged if line.startswith("reminder: ")]
 
 
 def _notifications(ledger: Ledger) -> list[dict]:
@@ -1427,7 +1433,6 @@ def test_needs_user_and_run_stalled_notify_the_user(
     ledger: Ledger,
     claude: FakeClaude,
     now: datetime,
-    os_notifications: list[list[str]],
     tmp_path: Path,
 ) -> None:
     old = _quiet_run(ledger, claude, now)
@@ -1447,8 +1452,7 @@ def test_needs_user_and_run_stalled_notify_the_user(
         m.startswith("The swarm needs you: lead-1, its session host-r1-lead-1") for m in messages
     )
     assert any(m.startswith("The swarm run stalled: no agent of the run") for m in messages)
-    assert all(n["push_owed"] == 1 for n in _notifications(ledger))
-    assert len(os_notifications) == 2
+    assert [n["push_owed"] for n in _notifications(ledger)] == [1, 1]
 
 
 def _claude_json(text: str) -> Path:
@@ -1457,9 +1461,7 @@ def _claude_json(text: str) -> Path:
     return path
 
 
-def test_run_pause_notifies_the_user_with_the_reason(
-    ledger: Ledger, now: datetime, os_notifications: list[list[str]]
-) -> None:
+def test_run_pause_notifies_the_user_with_the_reason(ledger: Ledger, now: datetime) -> None:
     _run_id(ledger)
 
     ledger.run_pause("oracle", ORACLE, "the API key is missing")
@@ -1469,8 +1471,7 @@ def test_run_pause_notifies_the_user_with_the_reason(
         "Run paused: the API key is missing. Say continue or run /sentinel-swarm:resume to "
         "continue it."
     )
-    assert notice["kind"] == "warning"
-    assert len(os_notifications) == 1
+    assert (notice["kind"], notice["push_owed"]) == ("warning", 1)
 
 
 def test_run_pause_refuses_an_unknown_clear_check(ledger: Ledger) -> None:
@@ -1529,43 +1530,45 @@ def test_a_pause_with_a_clear_check_keeps_the_server(
 
 
 def test_a_paused_run_reminds_the_user_on_the_timer(
-    ledger: Ledger, claude: FakeClaude, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude, now: datetime
 ) -> None:
     _run_id(ledger)
     claude.run(ORACLE, "host-oracle", status="idle")
     ledger.run_pause("oracle", ORACLE, "the API key is missing")
-    assert len(os_notifications) == 1
     paused_at = watchdog.parse_stamp(
         ledger.conn.execute("SELECT paused_at FROM runs").fetchone()[0]
     )
     assert paused_at is not None
-    dog = _dog(ledger, Exits(), remind_minutes=30)
+    logged: list[str] = []
+    dog = _dog(ledger, Exits(), remind_minutes=30, log=logged.append)
 
     dog.tick(paused_at + timedelta(minutes=10))
-    assert len(os_notifications) == 1
+    assert _reminders(logged) == []
     dog.tick(paused_at + timedelta(minutes=31))
-    assert len(os_notifications) == 2
+    assert len(_reminders(logged)) == 1
     dog.tick(paused_at + timedelta(minutes=40))
-    assert len(os_notifications) == 2
+    assert len(_reminders(logged)) == 1
     dog.tick(paused_at + timedelta(minutes=62))
-    assert len(os_notifications) == 3
+    assert len(_reminders(logged)) == 2
+    assert _reminders(logged)[0].startswith("Run paused: the API key is missing.")
+    assert len(_notifications(ledger)) == 1
 
 
 def test_an_open_question_is_reminded_and_zero_turns_reminders_off(
-    ledger: Ledger, claude: FakeClaude, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude, now: datetime
 ) -> None:
     _run_id(ledger)
     claude.run(ORACLE, "host-oracle", status="busy")
     ledger.user_ask("oracle", ORACLE, "Which database?")
-    assert len(os_notifications) == 1
+    logged: list[str] = []
 
-    _dog(ledger, Exits(), remind_minutes=0).tick(now + timedelta(minutes=90))
-    assert len(os_notifications) == 1
+    _dog(ledger, Exits(), remind_minutes=0, log=logged.append).tick(now + timedelta(minutes=90))
+    assert _reminders(logged) == []
 
-    dog = _dog(ledger, Exits(), remind_minutes=30)
+    dog = _dog(ledger, Exits(), remind_minutes=30, log=logged.append)
     dog.tick(now)
     dog.tick(now + timedelta(minutes=31))
-    assert len(os_notifications) == 2
+    assert _reminders(logged) == ["1 question(s) wait on you: Which database?"]
     assert (
         watchdog.reminder(ledger.conn, ledger.conn.execute("SELECT * FROM runs").fetchone(), None)
         == "1 question(s) wait on you: Which database?"
@@ -1576,11 +1579,9 @@ def test_a_session_blocked_on_the_user_is_reminded_until_it_clears(
     ledger: Ledger,
     claude: FakeClaude,
     now: datetime,
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    shown: list[str] = []
-    monkeypatch.setattr(notify, "show", lambda message, **_: shown.append(message))
+    logged: list[str] = []
     _run_id(ledger)
     _oracle_running(claude)
     transcript = _records(tmp_path / "coder.jsonl", _tool_use("Bash", {"command": "npm ci"}))
@@ -1588,24 +1589,24 @@ def test_a_session_blocked_on_the_user_is_reminded_until_it_clears(
         ledger, "sess-asking", "coder", "working", started=now, heartbeat=now, transcript=transcript
     )
     entry = claude.run("sess-asking", status="waiting", waitingFor="permission prompt")
-    dog = _dog(ledger, Exits(), remind_minutes=30)
+    dog = _dog(ledger, Exits(), remind_minutes=30, log=logged.append)
     reminder = (
         "1 session(s) wait on you: asking, its session host-r1-asking waits on permission "
         "prompt: Bash npm ci"
     )
 
     dog.tick(now)
-    [notice] = shown
-    assert notice.startswith("The swarm needs you: asking")
+    [notice] = _notifications(ledger)
+    assert notice["message"].startswith("The swarm needs you: asking")
 
     dog.tick(now + timedelta(minutes=31))
-    assert [m for m in shown if "wait on you" in m] == [reminder]
+    assert _reminders(logged) == [reminder]
 
     del entry["waitingFor"]
     entry["status"] = "busy"
     dog.tick(now + timedelta(minutes=32))
     dog.tick(now + timedelta(minutes=70))
-    assert [m for m in shown if "wait on you" in m] == [reminder]
+    assert _reminders(logged) == [reminder]
     assert ledger.conn.execute("SELECT reminded_at FROM runs").fetchone()[0] is None
 
 
@@ -1627,7 +1628,7 @@ def test_the_watchdogs_own_pause_notifies_the_user(
 
 
 def test_user_ask_posts_an_open_needs_user_directive_and_notifies(
-    ledger: Ledger, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, now: datetime
 ) -> None:
     _run_id(ledger)
     _agent(ledger, "sess-lead-1", "lead", "idle", started=now)
@@ -1641,16 +1642,14 @@ def test_user_ask_posts_an_open_needs_user_directive_and_notifies(
     assert notice["message"] == (
         f"The swarm needs you (directive {asked['directive_id']}): Which database?"
     )
-    assert len(os_notifications) == 1
+    assert notice["push_owed"] == 1
     with pytest.raises(LedgerError):
         ledger.user_ask("lead-1", "sess-lead-1", "Me too?")
     with pytest.raises(LedgerError, match="needs the question"):
         ledger.user_ask("oracle", ORACLE, "  ")
 
 
-def test_resolving_a_directive_needs_user_notifies_once(
-    ledger: Ledger, os_notifications: list[list[str]]
-) -> None:
+def test_resolving_a_directive_needs_user_notifies_once(ledger: Ledger) -> None:
     _run_id(ledger)
     asked = ledger.directive_submit("user_chat", "alex", "Ship it?")
 
@@ -1660,7 +1659,6 @@ def test_resolving_a_directive_needs_user_notifies_once(
     assert [n["event_key"] for n in _notifications(ledger)] == [
         f"needs_user:{asked['directive_id']}"
     ]
-    assert len(os_notifications) == 1
 
 
 def _limited(path: Path, text: str, at: str = "2026-11-15T06:19:25.545Z") -> Path:
@@ -2183,25 +2181,22 @@ def test_a_switched_off_needs_user_sends_nothing_while_run_stalled_keeps_its_cha
     ledger: Ledger,
     claude: FakeClaude,
     now: datetime,
-    os_notifications: list[list[str]],
     tmp_path: Path,
 ) -> None:
     _stall_with_needs_user(ledger, claude, now, tmp_path)
 
-    _dog(ledger, Exits(), notify_events={"needs_user": False, "run_stalled": ["os"]}).tick(now)
+    _dog(ledger, Exits(), notify_events={"needs_user": False, "run_stalled": ["push"]}).tick(now)
 
     rows = {n["message"].split(":")[0]: n for n in _notifications(ledger)}
     assert list(rows) == ["The swarm run stalled"]
-    assert rows["The swarm run stalled"]["push_owed"] == 0
-    assert len(os_notifications) == 1
-    assert notify.owed(ledger.conn, 1) == []
+    assert rows["The swarm run stalled"]["push_owed"] == 1
+    assert len(notify.owed(ledger.conn, 1)) == 1
 
 
-def test_a_needs_user_that_follows_notify_still_shows_and_owes_push(
+def test_a_needs_user_that_follows_notify_still_owes_push(
     ledger: Ledger,
     claude: FakeClaude,
     now: datetime,
-    os_notifications: list[list[str]],
     tmp_path: Path,
 ) -> None:
     _stall_with_needs_user(ledger, claude, now, tmp_path)
@@ -2210,7 +2205,6 @@ def test_a_needs_user_that_follows_notify_still_shows_and_owes_push(
 
     [row] = [n for n in _notifications(ledger) if n["message"].startswith("The swarm needs you")]
     assert row["push_owed"] == 1
-    assert len(os_notifications) == 1
 
 
 def _pause_and_time(ledger: Ledger, claude: FakeClaude) -> datetime:
@@ -2224,38 +2218,34 @@ def _pause_and_time(ledger: Ledger, claude: FakeClaude) -> datetime:
     return paused_at
 
 
-def test_a_switched_off_pause_reminder_never_shows(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
+@pytest.mark.parametrize("switch, reminded", [(False, 0), ([], 0), (["push"], 2)])
+def test_the_pause_reminder_switch_picks_whether_a_reminder_is_logged(
+    ledger: Ledger, claude: FakeClaude, switch: bool | list[str], reminded: int
 ) -> None:
     paused_at = _pause_and_time(ledger, claude)
-    assert len(os_notifications) == 1
-    dog = _dog(ledger, Exits(), remind_minutes=30, notify_events={"pause_reminder": False})
+    logged: list[str] = []
+    dog = _dog(
+        ledger,
+        Exits(),
+        remind_minutes=30,
+        notify_events={"pause_reminder": switch},
+        log=logged.append,
+    )
 
     dog.tick(paused_at + timedelta(minutes=31))
     dog.tick(paused_at + timedelta(minutes=62))
 
-    assert len(os_notifications) == 1
-
-
-def test_a_pause_reminder_limited_to_push_shows_no_os_notification(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
-) -> None:
-    paused_at = _pause_and_time(ledger, claude)
-    dog = _dog(ledger, Exits(), remind_minutes=30, notify_events={"pause_reminder": ["push"]})
-
-    dog.tick(paused_at + timedelta(minutes=31))
-
-    assert len(os_notifications) == 1
+    assert len(_reminders(logged)) == reminded
+    assert [n["push_owed"] for n in _notifications(ledger)] == [1]
 
 
 def test_a_switched_off_run_resumed_sends_nothing(
-    ledger: Ledger, claude: FakeClaude, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude, now: datetime
 ) -> None:
     _run_id(ledger)
     claude.run(ORACLE, "host-oracle", status="idle")
     _claude_json('{"projects": ')
     ledger.run_pause("oracle", ORACLE, "~/.claude.json is corrupt", clear_check="config_parses")
-    shown = len(os_notifications)
     dog = _dog(ledger, Exits(), notify_events={"run_resumed": False})
     dog.tick(now)
 
@@ -2264,11 +2254,10 @@ def test_a_switched_off_run_resumed_sends_nothing(
 
     assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "active"
     assert [n for n in _notifications(ledger) if n["event_key"].startswith("resumed:")] == []
-    assert len(os_notifications) == shown
 
 
 def test_a_switched_off_run_paused_covers_the_watchdogs_own_pause(
-    ledger: Ledger, claude: FakeClaude, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude, now: datetime
 ) -> None:
     _run_id(ledger)
     _agent(ledger, "sess-coder-1", "coder", "working", started=now)
@@ -2279,25 +2268,58 @@ def test_a_switched_off_run_paused_covers_the_watchdogs_own_pause(
 
     assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "paused"
     assert _notifications(ledger) == []
-    assert os_notifications == []
+
+
+def test_an_unreachable_oracle_is_recorded_and_owes_no_push(
+    ledger: Ledger, claude: FakeClaude, now: datetime
+) -> None:
+    _run_id(ledger)
+    _agent(ledger, "sess-coder-1", "coder", "working", started=now)
+    claude.run(ORACLE, status="idle")
+    dog = _dog(ledger, Exits())
+    for minutes in (0, 1, 2):
+        dog.tick(now + timedelta(minutes=minutes))
+
+    [notice] = [
+        n for n in _notifications(ledger) if n["event_key"].startswith("oracle_unreachable:")
+    ]
+    assert "sits idle with no watchdog listener" in notice["message"]
+    assert notice["push_owed"] == 0
+
+
+def test_a_needs_user_on_the_oracle_is_recorded_and_owes_no_push(
+    ledger: Ledger, now: datetime
+) -> None:
+    run_id = _run_id(ledger)
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "INSERT INTO directives (run_id, source, sender_name, body) "
+            "VALUES (?, 'watchdog', 'watchdog', 'x')",
+            (run_id,),
+        )
+    reported = [{"agent_id": ORACLE, "kind": "needs_user", "detail": "asks", "directive_id": 1}]
+
+    [notice] = watchdog.user_notices(ledger.conn, run_id, reported, ["push"])
+
+    assert notice["message"] == "The swarm needs you: oracle, asks"
+    assert notice["push_owed"] == 0
 
 
 def test_a_switched_off_oracle_unreachable_sends_nothing(
-    ledger: Ledger, claude: FakeClaude, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude, now: datetime
 ) -> None:
     _run_id(ledger)
     _agent(ledger, "sess-coder-1", "coder", "working", started=now)
     claude.run(ORACLE, status="idle")
     dog = _dog(ledger, Exits(), notify_events={"oracle_unreachable": False})
-    dog.tick(now)
-    dog.tick(now + timedelta(minutes=1))
+    for minutes in (0, 1, 2):
+        dog.tick(now + timedelta(minutes=minutes))
 
     assert _notifications(ledger) == []
-    assert os_notifications == []
 
 
 def test_a_switched_off_driver_sends_nothing_from_the_watchdog(
-    ledger: Ledger, now: datetime, os_notifications: list[list[str]]
+    ledger: Ledger, now: datetime
 ) -> None:
     run_id = _run_id(ledger)
     _agent(ledger, "sess-driver", "driver", "working", started=now)
@@ -2309,12 +2331,11 @@ def test_a_switched_off_driver_sends_nothing_from_the_watchdog(
         )
     reported = [{"agent_id": "sess-driver", "kind": "crashed", "detail": "gone", "directive_id": 1}]
 
-    off = watchdog.driver_notices(ledger.conn, run_id, reported, ["os", "push"], {"driver": False})
+    off = watchdog.driver_notices(ledger.conn, run_id, reported, ["push"], {"driver": False})
     assert off == []
-    assert os_notifications == []
 
-    [notice] = watchdog.driver_notices(ledger.conn, run_id, reported, ["os", "push"], {})
-    assert notice["channels"] == ["os", "push"]
+    [notice] = watchdog.driver_notices(ledger.conn, run_id, reported, ["push"], {})
+    assert notice["push_owed"] == 1
 
 
 # -- one digest directive per pass ----------------------------------------------------------------
@@ -2388,7 +2409,7 @@ def test_user_and_driver_findings_keep_their_own_directives(ledger: Ledger, now:
     assert len(_directives(ledger)) == 5
     assert len({r["directive_id"] for r in reported}) == 5
     assert all("Watchdog pass" not in d["body"] for d in _directives(ledger))
-    notices = watchdog.user_notices(ledger.conn, run_id, reported, ["os"])
+    notices = watchdog.user_notices(ledger.conn, run_id, reported, ["push"])
     assert {n["event_key"] for n in notices} == {
         f"directive:{r['directive_id']}" for r in reported if r["kind"] in watchdog.USER_KINDS
     }

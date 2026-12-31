@@ -424,7 +424,9 @@ def report_notify_events(repo: Path, report: SetupReport) -> None:
         return
     shown = SETTINGS_PATH.as_posix()
     given = data.get("notify_events") if isinstance(data, dict) else None
-    hint = "true uses the notify channels, false sends nothing, a list such as [os] picks channels"
+    hint = (
+        "true uses the notify channels, false sends nothing, a list such as [push] picks channels"
+    )
     if not isinstance(given, dict):
         report.add(
             f"notify_events is not set in {shown}, so every notification type uses its default. "

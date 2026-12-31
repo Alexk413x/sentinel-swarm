@@ -466,12 +466,11 @@ class OversightMixin(LedgerHost):
                 ),
                 pointer=f"Module {module_id} was returned; read why with message_inbox.",
             )
-            notice = None
             if outcome == "accepted":
                 conn.execute(
                     "UPDATE modules SET state = 'approved' WHERE module_id = ?", (module_id,)
                 )
-                notice = notify.record(
+                notify.record(
                     conn,
                     require_run(c, "manager"),
                     kind="done",
@@ -479,7 +478,6 @@ class OversightMixin(LedgerHost):
                     message=f"Module {module_id} ({module_row['name']}) accepted by {c.name}",
                     channels=self.settings.channels_for("module_approved"),
                 )
-        notify.deliver(notice)
 
         return self._review_result(review_id, outcome, "lead_ended", ended, wakeup)
 

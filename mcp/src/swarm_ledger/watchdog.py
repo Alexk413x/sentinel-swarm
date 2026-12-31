@@ -1744,18 +1744,13 @@ def user_notices(
                 kind="warning",
                 event_key=f"directive:{row['directive_id']}",
                 message=message,
-                channels=_os_only(event_channels)
-                if row["kind"] == "needs_user" and on_oracle
-                else event_channels,
+                channels=event_channels,
+                # The Oracle cannot send a push while its own session is the one stuck.
+                owe_push=not (row["kind"] == "needs_user" and on_oracle),
             )
             if notice is not None:
                 notices.append(notice)
     return notices
-
-
-def _os_only(channels: Sequence[str]) -> list[str]:
-    # The Oracle cannot send a PushNotification while its own session is the one stuck.
-    return [c for c in channels if c != "push"]
 
 
 def waiting_questions(conn: sqlite3.Connection, run_id: int) -> list[str]:
@@ -1849,14 +1844,12 @@ class Watchdog:
                     f"reported {row['kind']} for {row['agent_id']} "
                     f"as directive {row['directive_id']}"
                 )
-            for notice in driver_notices(
+            driver_notices(
                 self.conn, run["run_id"], reported, self.notify_channels, self.notify_events
-            ):
-                notify.deliver(notice, log=self._log)
-            for notice in user_notices(
+            )
+            user_notices(
                 self.conn, run["run_id"], reported, self.notify_channels, self.notify_events
-            ):
-                notify.deliver(notice, log=self._log)
+            )
             self._wake_oracle(run, listing, now)
         if run is not None and run["state"] == "paused":
             run = self._try_clear_check(run, now)
@@ -1899,7 +1892,7 @@ class Watchdog:
         )
         oracle = latest_live_oracle(self.conn, run["run_id"])
         with write_tx(self.conn) as conn:
-            notice = pauses.record_pause(
+            pauses.record_pause(
                 conn,
                 run["run_id"],
                 oracle["agent_id"] if oracle else "watchdog",
@@ -1908,7 +1901,6 @@ class Watchdog:
                 self._channels("run_paused"),
                 now,
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"run {run['run_id']} paused: {reason}")
         return self.conn.execute("SELECT * FROM runs WHERE run_id = ?", (run["run_id"],)).fetchone()
 
@@ -1949,7 +1941,7 @@ class Watchdog:
         oracle = latest_live_oracle(self.conn, run["run_id"])
         with write_tx(self.conn) as conn:
             note = pauses.clear_resume(conn, run, oracle["agent_id"] if oracle else "watchdog", now)
-            notice = notify.record(
+            notify.record(
                 conn,
                 run["run_id"],
                 kind="done",
@@ -1957,7 +1949,6 @@ class Watchdog:
                 message=f"The swarm run resumed by itself: {check.label}.",
                 channels=self._channels("run_resumed"),
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"run {run['run_id']}: {note}")
         if check.name == pauses.USAGE_CHECK:
             self._wake_limited(run["run_id"])
@@ -1965,7 +1956,7 @@ class Watchdog:
 
     def _remind(self, run: sqlite3.Row, now: datetime) -> None:
         every = timedelta(minutes=self.settings.remind_minutes)
-        if every <= timedelta(0) or "os" not in self._channels("pause_reminder"):
+        if every <= timedelta(0) or not self._channels("pause_reminder"):
             return
         reason = _pause_reason(self.conn, run["run_id"]) if run["state"] == "paused" else None
         message = reminder(self.conn, run, reason)
@@ -1976,7 +1967,7 @@ class Watchdog:
             return
         self._set_reminded(run["run_id"], stamp(now))
         if last is not None:
-            notify.show(notify.one_line(message), level=notify.LEVELS["warning"], log=self._log)
+            self._log(f"reminder: {notify.one_line(message)}")
 
     def _set_reminded(self, run_id: int, at: str | None) -> None:
         with write_tx(self.conn) as conn:
@@ -2163,11 +2154,11 @@ class Watchdog:
                     f"The swarm's Oracle session {session} {state}, and {count} watchdog "
                     "finding(s) wait for it. Open it in agent view."
                 ),
-                channels=_os_only(self._channels("oracle_unreachable")),
+                channels=self._channels("oracle_unreachable"),
+                owe_push=False,
             )
         if notice is not None:
-            self._log(f"the Oracle's session runs but {state}; notified the user")
-        notify.deliver(notice, log=self._log)
+            self._log(f"the Oracle's session runs but {state}; recorded it, with no push")
 
     def _adopt_resumed(self, agent: sqlite3.Row, bg_id: str | None) -> str:
         with write_tx(self.conn) as conn:
@@ -2205,7 +2196,7 @@ class Watchdog:
 
     def _pause(self, run: sqlite3.Row, oracle: sqlite3.Row, now: datetime) -> None:
         with write_tx(self.conn) as conn:
-            notice = pauses.record_pause(
+            pauses.record_pause(
                 conn,
                 run["run_id"],
                 oracle["agent_id"],
@@ -2214,7 +2205,6 @@ class Watchdog:
                 self._channels("run_paused"),
                 now,
             )
-        notify.deliver(notice, log=self._log)
         self._log(f"paused run {run['run_id']}: {PAUSE_REASON}")
 
     def _check_idle(

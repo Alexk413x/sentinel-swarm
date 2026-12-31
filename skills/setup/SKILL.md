@@ -20,8 +20,8 @@ Keep every key. The ledger reads this frontmatter, and a renamed key is ignored.
 the file already exists, edit it in place instead of overwriting the user's values.
 
 The template's `notify_events` block switches each notification type on or off:
-`true` uses the `notify` channels, `false` sends nothing, and a list such as `[os]`
-uses only those channels. For a file made before the block existed, the setup script's
+`true` uses the `notify` channels, `false` sends nothing, and a list such as `[push]`
+uses only those channels. `push` is the only channel; an older file's `os` is ignored. For a file made before the block existed, the setup script's
 report lists the keys the file lacks, with a block to paste. Show the user that block
 and add it only when they ask. A missing key uses its default.
 

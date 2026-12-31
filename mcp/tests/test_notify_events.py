@@ -93,7 +93,7 @@ def test_notify_events_parse_booleans_and_channel_lists(tmp_path: Path) -> None:
     )
 
     assert settings.notify_events["needs_user"] is False
-    assert settings.notify_events["driver"] == ["os"]
+    assert settings.notify_events["driver"] == []
     assert settings.notify_events["run_stalled"] == ["push"]
     assert settings.notify_events["module_approved"] is True
     assert settings.notify_events["run_resumed"] == []
@@ -113,7 +113,22 @@ def test_a_value_that_is_not_a_boolean_or_a_list_uses_the_default(
 
 
 def test_a_single_channel_name_is_a_one_item_list(tmp_path: Path) -> None:
-    assert _load(tmp_path, "notify_events:\n  driver: os\n").notify_events["driver"] == ["os"]
+    assert _load(tmp_path, "notify_events:\n  driver: push\n").notify_events["driver"] == ["push"]
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("os", []), ("[os]", []), ("[os, push]", ["push"]), ("[push]", ["push"])],
+)
+def test_an_older_file_that_names_os_loads_and_the_channel_is_ignored(
+    tmp_path: Path, value: str, expected: list[str]
+) -> None:
+    by_default = _load(tmp_path, f"notify: {value}\n")
+    by_event = _load(tmp_path, f"notify_events:\n  driver: {value}\n")
+
+    assert by_default.notify == expected
+    assert by_default.channels_for("driver") == expected
+    assert by_event.channels_for("driver") == expected
 
 
 def test_the_notify_events_survive_a_snapshot_and_an_old_snapshot_gets_the_defaults(
@@ -128,28 +143,27 @@ def test_the_notify_events_survive_a_snapshot_and_an_old_snapshot_gets_the_defau
 
 
 def test_channels_for_resolves_true_false_and_a_list_against_the_default_channels() -> None:
-    default = ["os", "push"]
+    default = ["push"]
 
-    assert channels_for("driver", default, {"driver": True}) == ["os", "push"]
-    assert channels_for("driver", ["os"], {"driver": True}) == ["os"]
+    assert channels_for("driver", default, {"driver": True}) == ["push"]
+    assert channels_for("driver", [], {"driver": True}) == []
     assert channels_for("driver", default, {"driver": False}) == []
-    assert channels_for("driver", default, {"driver": ["os"]}) == ["os"]
-    assert channels_for("driver", [], {"driver": ["push", "os"]}) == ["os", "push"]
+    assert channels_for("driver", [], {"driver": ["push"]}) == ["push"]
     assert channels_for("driver", default, {"driver": ["pager"]}) == []
 
 
 def test_channels_for_uses_the_default_for_a_missing_key() -> None:
-    assert channels_for("driver", ["os", "push"], {}) == ["os", "push"]
-    assert channels_for("module_approved", ["os", "push"], {}) == []
-    assert channels_for("module_approved", ["os", "push"], None) == []
+    assert channels_for("driver", ["push"], {}) == ["push"]
+    assert channels_for("module_approved", ["push"], {}) == []
+    assert channels_for("module_approved", ["push"], None) == []
 
 
 def test_settings_channels_for_combines_notify_with_the_event_switch(tmp_path: Path) -> None:
     settings = _load(
-        tmp_path, "notify: [os]\nnotify_events:\n  driver: false\n  run_finished: [push]\n"
+        tmp_path, "notify: []\nnotify_events:\n  driver: false\n  run_finished: [push]\n"
     )
 
-    assert settings.channels_for("needs_user") == ["os"]
+    assert settings.channels_for("needs_user") == []
     assert settings.channels_for("driver") == []
     assert settings.channels_for("run_finished") == ["push"]
 
@@ -169,30 +183,32 @@ def test_the_settings_example_lists_every_type_with_a_comment(repo_root: Path) -
     assert parsed["notify_events"] == NOTIFY_EVENT_DEFAULTS
 
 
-# -- record and deliver -----------------------------------------------------------------------
+# -- record ------------------------------------------------------------------------------------
 
 
-def test_record_returns_the_notice_with_its_channels_and_stores_nothing_without_any(
+def test_record_owes_a_push_only_for_the_push_channel_and_stores_nothing_without_any(
     ledger: Ledger,
 ) -> None:
     run_id = ledger.run_start(prd="Build X", session_id="sess-1")["run"]["run_id"]
     with write_tx(ledger.conn) as conn:
-        sent = notify.record(conn, run_id, kind="done", event_key="a", message="m", channels=["os"])
+        sent = notify.record(
+            conn, run_id, kind="done", event_key="a", message="m", channels=["push"]
+        )
         none = notify.record(conn, run_id, kind="done", event_key="b", message="m", channels=[])
+        kept = notify.record(
+            conn,
+            run_id,
+            kind="done",
+            event_key="c",
+            message="m",
+            channels=["push"],
+            owe_push=False,
+        )
 
-    assert sent is not None and sent["channels"] == ["os"] and sent["push_owed"] == 0
+    assert sent is not None and sent["push_owed"] == 1
     assert none is None
-    assert [n["event_key"] for n in _notices(ledger)] == ["a"]
-
-
-def test_deliver_uses_the_channels_the_notice_carries() -> None:
-    shown: list[list[str]] = []
-
-    notify.deliver({"kind": "done", "message": "m", "channels": ["push"]}, run=shown.append)
-    assert shown == []
-
-    notify.deliver({"kind": "done", "message": "m", "channels": ["os", "push"]}, run=shown.append)
-    assert len(shown) == 1
+    assert kept is not None and kept["push_owed"] == 0
+    assert [n["event_key"] for n in _notices(ledger)] == ["a", "c"]
 
 
 # -- Driver events through the ledger and the Stop hook ----------------------------------------
@@ -221,57 +237,49 @@ def _finish_exploration(ledger: Ledger, claude: FakeClaude) -> dict:
     return {"oracle_id": oracle_id, "run_id": started["run"]["run_id"]}
 
 
-def test_a_driver_event_that_is_off_sends_neither_os_nor_push(
-    swarm_host: Path, claude: FakeClaude, os_notifications: list[list[str]]
+def test_a_driver_event_that_is_off_records_nothing_and_owes_no_push(
+    swarm_host: Path, claude: FakeClaude
 ) -> None:
     ledger = _kept(swarm_host, driver="false")
 
     ctx = _finish_exploration(ledger, claude)
 
-    assert os_notifications == []
     assert _notices(ledger) == []
     assert notify.owed(ledger.conn, ctx["run_id"]) == []
     assert not _push_demanded(ledger, ctx["oracle_id"])
 
 
-def test_a_driver_event_limited_to_os_shows_a_toast_and_the_stop_hook_asks_for_no_push(
-    swarm_host: Path, claude: FakeClaude, os_notifications: list[list[str]]
+def test_a_driver_event_limited_to_os_records_nothing_and_asks_for_no_push(
+    swarm_host: Path, claude: FakeClaude
 ) -> None:
     ledger = _kept(swarm_host, driver="[os]")
 
     ctx = _finish_exploration(ledger, claude)
 
-    assert len(os_notifications) == 1
-    [notice] = _notices(ledger)
-    assert notice["push_owed"] == 0
-    assert notify.owed(ledger.conn, ctx["run_id"]) == []
+    assert _notices(ledger) == []
     assert not _push_demanded(ledger, ctx["oracle_id"])
 
 
-def test_a_driver_event_limited_to_push_owes_a_push_and_shows_no_toast(
-    swarm_host: Path, claude: FakeClaude, os_notifications: list[list[str]]
-) -> None:
+def test_a_driver_event_limited_to_push_owes_a_push(swarm_host: Path, claude: FakeClaude) -> None:
     ledger = _kept(swarm_host, driver="[push]")
 
     ctx = _finish_exploration(ledger, claude)
 
-    assert os_notifications == []
     assert len(notify.owed(ledger.conn, ctx["run_id"])) == 1
     assert _push_demanded(ledger, ctx["oracle_id"])
 
 
 def test_one_event_off_leaves_the_others_on_the_notify_channels(
-    swarm_host: Path, claude: FakeClaude, os_notifications: list[list[str]]
+    swarm_host: Path, claude: FakeClaude
 ) -> None:
     ledger = _kept(swarm_host, needs_user="false")
     ctx = _finish_exploration(ledger, claude)
 
-    assert len(os_notifications) == 1
     assert len(notify.owed(ledger.conn, ctx["run_id"])) == 1
 
 
 def test_driver_unavailable_notifies_nothing_when_the_driver_switch_is_off(
-    swarm_host: Path, claude: FakeClaude, os_notifications: list[list[str]]
+    swarm_host: Path, claude: FakeClaude
 ) -> None:
     ledger = _kept(swarm_host, driver="false")
     claude.add("sess-oracle", "host-oracle")
@@ -280,53 +288,42 @@ def test_driver_unavailable_notifies_nothing_when_the_driver_switch_is_off(
     result = ledger.drive_unavailable("oracle", started["oracle"]["agent_id"], "no browser")
 
     assert result["notification"] is None
-    assert os_notifications == []
 
 
 # -- Ledger events: needs_user and pauses ------------------------------------------------------
 
 
 @lifecycle
-def test_needs_user_off_sends_nothing_and_a_pause_still_does(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_needs_user_off_sends_nothing_and_a_pause_still_does(host: Path) -> None:
     ledger = _kept(host, needs_user="false")
     started = ledger.run_start(prd="Build X", session_id="sess-1")
 
     ledger.user_ask("oracle", started["oracle"]["agent_id"], "Which database?")
-    assert os_notifications == []
     assert _notices(ledger) == []
 
     ledger.run_pause("oracle", started["oracle"]["agent_id"], "the API key is missing")
-    assert len(os_notifications) == 1
     assert [n["push_owed"] for n in _notices(ledger)] == [1]
 
 
 @lifecycle
-def test_run_paused_off_covers_the_oracles_pause_and_the_user_pause(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_run_paused_off_covers_the_oracles_pause_and_the_user_pause(host: Path) -> None:
     ledger = _kept(host, run_paused="false")
     started = ledger.run_start(prd="Build X", session_id="sess-1")
 
     ledger.run_pause("oracle", started["oracle"]["agent_id"], "the API key is missing")
 
-    assert os_notifications == []
     assert _notices(ledger) == []
     assert ledger.conn.execute("SELECT state FROM runs").fetchone()[0] == "paused"
 
 
 @lifecycle
-def test_run_paused_limited_to_os_owes_no_push(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_run_paused_limited_to_os_records_nothing_and_owes_no_push(host: Path) -> None:
     ledger = _kept(host, run_paused="[os]")
     started = ledger.run_start(prd="Build X", session_id="sess-1")
 
     ledger.run_pause("oracle", started["oracle"]["agent_id"], "the API key is missing")
 
-    assert len(os_notifications) == 1
-    assert [n["push_owed"] for n in _notices(ledger)] == [0]
+    assert _notices(ledger) == []
     assert not _push_demanded(ledger, started["oracle"]["agent_id"])
 
 
@@ -362,7 +359,7 @@ def _committed(monkeypatch: pytest.MonkeyPatch, result: dict) -> None:
 
 @lifecycle
 def test_an_approved_phase_notifies_with_its_name_and_commit(
-    host: Path, monkeypatch: pytest.MonkeyPatch, os_notifications: list[list[str]]
+    host: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _committed(monkeypatch, {"committed": True, "sha": "abc1234", "branch": "run", "paths": []})
     ledger = _kept(host)
@@ -378,7 +375,6 @@ def test_an_approved_phase_notifies_with_its_name_and_commit(
     )
     assert notice["push_owed"] == 1
     assert phase["commit"]["committed"] is True
-    assert len(os_notifications) == 1
 
 
 @lifecycle
@@ -415,48 +411,38 @@ def test_an_approved_phase_with_commit_phases_off_names_no_commit(host: Path) ->
 
 
 @lifecycle
-def test_phase_approved_off_sends_nothing(host: Path, os_notifications: list[list[str]]) -> None:
+def test_phase_approved_off_sends_nothing(host: Path) -> None:
     ledger = _kept(host, phase_approved="false", run_finished="false")
     ctx = bootstrap_module(ledger)
 
     _approve_phase(ledger, ctx)
 
     assert _notices(ledger) == []
-    assert os_notifications == []
 
 
 @lifecycle
-def test_phase_approved_limited_to_os_owes_no_push(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_phase_approved_limited_to_os_records_nothing_and_owes_no_push(host: Path) -> None:
     ledger = _kept(host, phase_approved="[os]")
     ctx = bootstrap_module(ledger)
 
     _approve_phase(ledger, ctx)
 
-    [notice] = [n for n in _notices(ledger) if n["event_key"].startswith("phase_approved:")]
-    assert notice["push_owed"] == 0
-    assert len(os_notifications) == 1
+    assert [n for n in _notices(ledger) if n["event_key"].startswith("phase_approved:")] == []
     assert not _push_demanded(ledger, ctx["oracle_id"])
 
 
 @lifecycle
-def test_an_accepted_module_sends_nothing_by_default(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_an_accepted_module_sends_nothing_by_default(host: Path) -> None:
     ledger = _kept(host)
     ctx = bootstrap_module(ledger)
 
     _accept_module(ledger, ctx)
 
     assert _notices(ledger) == []
-    assert os_notifications == []
 
 
 @lifecycle
-def test_an_accepted_module_notifies_when_module_approved_is_on(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_an_accepted_module_notifies_when_module_approved_is_on(host: Path) -> None:
     ledger = _kept(host, module_approved="true")
     ctx = bootstrap_module(ledger)
 
@@ -466,7 +452,6 @@ def test_an_accepted_module_notifies_when_module_approved_is_on(
     assert notice["kind"] == "done"
     assert notice["message"] == f"Module {ctx['module_id']} (module-1) accepted by mgr-p1-phase-1"
     assert notice["push_owed"] == 1
-    assert len(os_notifications) == 1
 
 
 @lifecycle
@@ -483,7 +468,7 @@ def test_a_returned_module_sends_no_module_approved_notice(host: Path) -> None:
 
 @lifecycle
 def test_run_finish_notifies_the_outcome_and_the_oracle_stop_asks_for_the_push(
-    host: Path, monkeypatch: pytest.MonkeyPatch, os_notifications: list[list[str]]
+    host: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _committed(monkeypatch, {"committed": False, "reason": "off"})
     ledger = _kept(host, phase_approved="false")
@@ -497,12 +482,11 @@ def test_run_finish_notifies_the_outcome_and_the_oracle_stop_asks_for_the_push(
     assert notice["kind"] == "done"
     assert notice["message"] == "The swarm run finished: all phases shipped"
     assert notice["push_owed"] == 1
-    assert len(os_notifications) == 1
     assert _push_demanded(ledger, ctx["oracle_id"])
 
 
 @lifecycle
-def test_run_finished_off_sends_nothing(host: Path, os_notifications: list[list[str]]) -> None:
+def test_run_finished_off_sends_nothing(host: Path) -> None:
     ledger = _kept(host, phase_approved="false", run_finished="false")
     ctx = bootstrap_module(ledger)
     _approve_phase(ledger, ctx)
@@ -510,14 +494,11 @@ def test_run_finished_off_sends_nothing(host: Path, os_notifications: list[list[
     ledger.run_finish("oracle", ctx["oracle_id"], "success")
 
     assert _notices(ledger) == []
-    assert os_notifications == []
     assert not _push_demanded(ledger, ctx["oracle_id"])
 
 
 @lifecycle
-def test_run_close_notifies_with_the_outcome_and_who_closed_it(
-    host: Path, os_notifications: list[list[str]]
-) -> None:
+def test_run_close_notifies_with_the_outcome_and_who_closed_it(host: Path) -> None:
     ledger = _kept(host)
     started = ledger.run_start(prd="Build X", session_id="sess-1")
 
@@ -526,4 +507,4 @@ def test_run_close_notifies_with_the_outcome_and_who_closed_it(
     [notice] = _notices(ledger)
     assert notice["event_key"] == f"run_finished:{started['run']['run_id']}"
     assert notice["message"] == "The swarm run closed by oracle: stopped early"
-    assert len(os_notifications) == 1
+    assert notice["push_owed"] == 1

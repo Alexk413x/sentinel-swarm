@@ -1642,8 +1642,6 @@ class ReviewMixin(LedgerHost):
             if restore_from is not None:
                 self._restore_handoff(conn, file_row, restore_from)
 
-        for notice in notices:
-            notify.deliver(notice)
         return {
             "outcome": outcome,
             "rounds": rounds,

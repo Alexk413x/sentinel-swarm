@@ -18,7 +18,7 @@ from swarm_ledger.watchdog import MONITOR_CALL
 
 LAUNCHER = Path(__file__).resolve().parents[1] / "launch" / "ledger.py"
 
-pytestmark = pytest.mark.usefixtures("claude_sessions", "os_notifications")
+pytestmark = pytest.mark.usefixtures("claude_sessions")
 
 
 @pytest.fixture(autouse=True)
@@ -75,9 +75,7 @@ def test_pause_command_defaults_the_sender_to_the_user(ledger: Ledger) -> None:
     assert ledger.pause_reason(_run(ledger)["run_id"]) == "I have to leave (paused by the user)"
 
 
-def test_pause_command_files_a_directive_and_notifies_like_run_pause(
-    ledger: Ledger, os_notifications: list[list[str]]
-) -> None:
+def test_pause_command_files_a_directive_and_notifies_like_run_pause(ledger: Ledger) -> None:
     bootstrap_module(ledger)
 
     assert _pause(ledger, "--sender", "alex") == 0
@@ -96,7 +94,6 @@ def test_pause_command_files_a_directive_and_notifies_like_run_pause(
         "/sentinel-swarm:resume to continue it."
     )
     assert (notice["kind"], notice["push_owed"]) == ("warning", 1)
-    assert len(os_notifications) == 1
 
 
 def test_pause_command_ends_the_oracles_watch_listener(ledger: Ledger) -> None:

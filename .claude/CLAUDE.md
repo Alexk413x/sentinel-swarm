@@ -19,9 +19,7 @@ report, setup, and testing. The code graph maps every document, so codebase-kg's
   `/swarm-resume`, with the panel's pure helpers in `panel.ts`.
   `register.test.ts` holds its tests (`claude plugin test .`). The README
   has the per-role hook table.
-- `assets/` — `icon.png`, the plugin icon that OS notifications show, and `icon-error.png`,
-  `icon-success.png`, and `icon-warning.png`, the notification's own image for a notice
-  of that level (`notify.py`; with no level it shows `icon.png`).
+- `assets/` — `icon.png`, the plugin icon.
 - `.codex-plugin/` — `plugin.json`, the Codex manifest, and `hooks/hooks.json`, empty
   and declaring that the mod is not supported under Codex.
 - `copilot/` — the Copilot status companion: a README and one skill

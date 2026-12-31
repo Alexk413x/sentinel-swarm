@@ -900,7 +900,6 @@ class DriveMixin(LedgerHost):
             # releasing it here would stop its session before it can send it.
             if wakeup is None:
                 self._release_agent(conn, c.agent_id, "drive_done")
-        notify.deliver(notice)
 
         result = row_dict(self.conn, "drive_requests", "request_id", request_id)
         result["loop_status"] = status
@@ -965,7 +964,6 @@ class DriveMixin(LedgerHost):
                 "or you decide to go without the Driver",
                 channels=self.settings.channels_for("driver"),
             )
-        notify.deliver(notice)
 
         result = row_dict(self.conn, "directives", "directive_id", directive_id)
         result["abandoned"] = [r["request_id"] for r in open_rows]

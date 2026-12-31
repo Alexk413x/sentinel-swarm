@@ -8,7 +8,7 @@ parked parent whose work is done, and stops a listed session that no live agent 
 "Memory", "Parked agents", and "Orphaned sessions" in [05-sessions.md](05-sessions.md). It
 resumes the Oracle when the Oracle's session is not running, so that a report can reach
 the Oracle at all, and it resumes a paused run whose clear-check passes. What only the
-user can answer, it reports to the user as well, with an OS notification. For any
+user can answer, it records as a notification for the user as well. For any
 other agent's failure, it reports to the Oracle, and the
 Oracle acts.
 
@@ -116,15 +116,14 @@ and "Orphaned sessions" in [05-sessions.md](05-sessions.md).
   directive. Open directives block `run_finish`.
 - A new `crashed` or `driver_overdue` report on a Driver session also
   records a user notification, keyed by its directive id: "Driver crashed" at level
-  error, or "Driver overdue" at level warning. The server shows it as an OS
-  notification when the `driver` type's channels include `os`, and the Oracle owes a
-  `PushNotification` for it when they include `push`. See "Notifications" in
+  error, or "Driver overdue" at level warning. The Oracle owes a
+  `PushNotification` for it when the `driver` type's channels include `push`. See "Notifications" in
   [02-run-lifecycle.md](02-run-lifecycle.md). `driver_unsent` records no
   such notification: it is a delivery miss the Oracle can fix from the directive alone,
   not a Driver error.
 - A new `needs_user` or `run_stalled` report records a user notification at level
   warning, keyed by its directive id: "The swarm needs you: <agent>, <detail>" or "The
-  swarm run stalled: <detail>". It is shown and owed like a Driver notification, with
+  swarm run stalled: <detail>". It is recorded and owed like a Driver notification, with
   the channels of its own type (`needs_user` or `run_stalled`), except that a
   `needs_user` report on the Oracle's own session owes no `PushNotification`, since that
   session is the one waiting.
@@ -166,12 +165,13 @@ and "Orphaned sessions" in [05-sessions.md](05-sessions.md).
   directive_inbox and act on what it holds." The Oracle's own mod delivers it from its
   `self_owed` poll, within 15 seconds. It files one such wake-up per batch of directives:
   none is filed while the latest is unsent or newer than the oldest waiting directive.
-  The watchdog notifies the user only when the directive is still unnotified one more
-  interval after that wake-up was filed. It notifies once per oldest such directive
-  (`oracle_unreachable:<directive_id>`, level warning, OS notification only, type
-  `oracle_unreachable`): "The swarm's Oracle session <name> waits on
-  <what>, and N watchdog finding(s) wait for it. Open it in agent view." When it does
-  not wait on the user, "waits on <what>" reads "sits idle with no watchdog listener".
+  The watchdog records a notice only when the directive is still unnotified one more
+  interval after that wake-up was filed. It records one per oldest such directive
+  (`oracle_unreachable:<directive_id>`, level warning, type `oracle_unreachable`): "The
+  swarm's Oracle session <name> waits on <what>, and N watchdog finding(s) wait for it.
+  Open it in agent view." When it does not wait on the user, "waits on <what>" reads
+  "sits idle with no watchdog listener". The notice is a row and a server log line, and
+  owes no push, so it alerts nobody; the run report lists it.
 - When a watchdog directive stays unnotified for one interval and the Oracle's session
   is not running, the server runs
   `claude --resume <Oracle session> --bg "The watchdog reported N finding(s). Read directive_inbox."`
@@ -203,17 +203,17 @@ and "Orphaned sessions" in [05-sessions.md](05-sessions.md).
 
 Every `remind_minutes`, while the run is paused, an open directive waits on the user
 (`needs_user`), or a session waits on the user (an open `needs_user` finding), the
-watchdog shows the OS notification again: the pause message, "<n> question(s) wait on
-you: <first question>", and "<n> session(s) wait on you: <agent>, <detail>". A session
-blocked on a person is a blocker, so it is reminded until it clears, not reported once.
-A session held for the run panel counts, through its `needs_user` finding, until the
-request is answered or its hold ends.
+watchdog writes a reminder line to `.sentinel-swarm/server.log`: the pause message,
+"<n> question(s) wait on you: <first question>", and "<n> session(s) wait on you:
+<agent>, <detail>". A session blocked on a person is a blocker, so it is reminded until
+it clears, not reported once. A session held for the run panel counts, through its
+`needs_user` finding, until the request is answered or its hold ends.
 The first reminder comes one interval after the pause or after the watchdog first sees
 the question or the waiting session, since `run_pause`, `user_ask`,
-`directive_resolve(needs_user)`, and a new `needs_user` finding notify at once. `runs.reminded_at`
-records the last one, and clears when nothing waits. Reminders show only the OS
-notification and owe no `PushNotification`. With the `pause_reminder` type off or
-lacking `os`, or `remind_minutes: 0`, there are none.
+`directive_resolve(needs_user)`, and a new `needs_user` finding record a notification at
+once. `runs.reminded_at` records the last one, and clears when nothing waits. A reminder
+alerts nobody: it records no notification and owes no `PushNotification`. With the
+`pause_reminder` type off or with no channel, or `remind_minutes: 0`, there are none.
 
 ## Settings
 
@@ -222,6 +222,6 @@ Under `watchdog` in `.claude/sentinel-swarm.local.md`: `interval_seconds` (30),
 taken from the model), `context_windows` (unset: per family, see above), `idle_exit_minutes` (15; also how long a finished parent stays
 parked before the watchdog releases it), `unsent_wakeup_minutes` (5; 0 turns
 `wake_unsent` off), `queued_spawn_minutes` (10; 0 turns `spawn_queued` off),
-`remind_minutes` (30; 0 shows each notification once). `stuck_minutes` also sets
+`remind_minutes` (30; 0 logs no reminders). `stuck_minutes` also sets
 `run_stalled`'s window and the age at which `brief_unstarted` reports a brief. The memory steps read `memory.headroom_mb` and
 `memory.park_idle_parents`, and `memory.park_blocked_minutes`; see [11-setup-and-settings.md](11-setup-and-settings.md).

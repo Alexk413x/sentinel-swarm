@@ -193,8 +193,7 @@ once: a clean exploration, a stop rule, a Driver that reports it cannot continue
 its servers failed to load, a watchdog report that a Driver crashed or is overdue on a
 check-in, an issue that ends its last round below the floor, a phase approval, and the
 end of the run. The user's `notify_events` settings switch each type on or off, and
-a type can be limited to `os`. The ledger server shows a desktop notification itself,
-and for each recorded notice that lists `push` you owe the user a `PushNotification`
+for each notice it records as owed you owe the user a `PushNotification`
 call with the recorded message. The Monitor and the Stop hook name only the calls you
 owe, so make no other.
 

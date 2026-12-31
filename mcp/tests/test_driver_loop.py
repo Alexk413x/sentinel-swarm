@@ -647,7 +647,7 @@ def _issue_at(ledger: Ledger, ctx: dict, round_: int, attempts: int) -> int:
 
 
 def test_an_issue_ending_round_three_below_the_floor_notifies_an_error(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude
 ) -> None:
     ctx = _lead_setup(ledger, claude)
     _lead_review(ledger, ctx["file_id"], security=4)
@@ -665,7 +665,6 @@ def test_an_issue_ending_round_three_below_the_floor_notifies_an_error(
         "security 40 (floor 70), security.injection 4 (floor 5)"
     )
     assert notice["push_owed"] == 1
-    assert len(os_notifications) == 1
 
     _issue_at(ledger, ctx, round_=3, attempts=5)
     ledger.conn.execute("UPDATE issues SET state = 'closed' WHERE issue_id != ?", (issue_id,))
@@ -688,15 +687,11 @@ def test_no_floor_notification_before_the_last_round_or_above_the_floor(
     assert _notifications(ledger) == []
 
 
-@pytest.mark.parametrize(
-    ("value", "shown", "rows"), [("false", 0, []), ("[os]", 1, [0]), ("[push]", 0, [1])]
-)
+@pytest.mark.parametrize(("value", "rows"), [("false", []), ("[os]", []), ("[push]", [1])])
 def test_the_rubric_floor_switch_picks_the_channels(
     host: Path,
     claude: FakeClaude,
-    os_notifications: list[list[str]],
     value: str,
-    shown: int,
     rows: list[int],
 ) -> None:
     write_settings(
@@ -717,4 +712,3 @@ def test_the_rubric_floor_switch_picks_the_channels(
 
     assert len(result["notifications"]) == len(rows)
     assert [n["push_owed"] for n in _notifications(ledger)] == rows
-    assert len(os_notifications) == shown

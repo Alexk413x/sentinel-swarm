@@ -6,9 +6,7 @@ stdout. An idle worker takes the call. With none idle and fewer than `limit` run
 starts one; otherwise the call waits for the next free worker. A worker idle for `idle` seconds
 exits. A worker that exits or hangs during a call is killed, and only that call fails.
 
-The front keeps the stamped `agent_id`, the watchdog, `on_run_finish` and the guard. A worker
-never shows an OS notification itself: its reply lists the notifier commands, and the front
-runs each one once.
+The front keeps the stamped `agent_id`, the watchdog, `on_run_finish` and the guard.
 """
 
 from __future__ import annotations
@@ -292,7 +290,6 @@ class _Worked:
         self.db_path = db_path
         self.server_pid = server_pid
         self.settings = settings
-        self.notices: list[list[str]] = []
         self._ledger: Ledger | None = None
 
     def ledger(self) -> Ledger:
@@ -307,9 +304,6 @@ class _Worked:
                 settings=Settings.from_snapshot(self.settings),
             )
         return self._ledger
-
-    def collect(self, argv: list[str]) -> None:
-        self.notices.append(argv)
 
     def answer(self, request: dict[str, Any]) -> dict[str, Any]:
         if request.get("kind") == "hook":
@@ -326,7 +320,6 @@ class _Worked:
             return {"ok": False, "error": error_text(exc)}
 
     def reply(self, line: bytes) -> bytes:
-        self.notices = []
         request_id = None
         try:
             request = json.loads(line)
@@ -337,7 +330,6 @@ class _Worked:
         except Exception as exc:
             reply = {"ok": False, "error": f"malformed request: {exc}"}
         reply["id"] = request_id
-        reply["notify"] = self.notices
         try:
             text = json.dumps(reply, ensure_ascii=False, default=_jsonable)
         except (TypeError, ValueError) as exc:
@@ -358,10 +350,7 @@ def worker_main(root: str, db_path: str, server_pid: str, settings: str) -> None
     os.dup2(sys.stderr.fileno(), 1)
     sys.stdout = sys.stderr
 
-    from . import notify
-
     state = _Worked(Path(root), Path(db_path), int(server_pid), settings)
-    notify.runner = state.collect
     for line in requests:
         if not line.strip():
             continue

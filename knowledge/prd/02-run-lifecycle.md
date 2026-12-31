@@ -641,7 +641,7 @@ user" in [04-agreements.md](04-agreements.md).
 | `needs_user` | `directive_resolve(needs_user)`, `user_ask`, and the watchdog's `needs_user` report | `needs_user:<directive_id>`, `directive:<directive_id>` | warning |
 | `run_stalled` | the watchdog's `run_stalled` report | `directive:<directive_id>` | warning |
 | `run_paused` | `pauses.record_pause`: `run_pause`, `ledger.py pause`, the usage-limit pause, the config pause, and the watchdog's own pause | `pause:<event_id>` | warning |
-| `pause_reminder` | the watchdog's reminder (shows, records nothing) | none | warning |
+| `pause_reminder` | the watchdog's reminder (a server log line; records nothing) | none | none |
 | `run_resumed` | the watchdog's clear-check resume | `resumed:<paused_at>` | done |
 | `oracle_unreachable` | the watchdog, for an Oracle that cannot take its findings | `oracle_unreachable:<directive_id>` | warning |
 | `rubric_floor` | `attempt_record`, for an issue that ends round 3 below the floor | `issue:<issue_id>` | error |
@@ -659,9 +659,6 @@ user" in [04-agreements.md](04-agreements.md).
   session: `crashed` (error) or `driver_overdue` (warning).
   `driver_overdue` is the Driver's stuck report; the watchdog never reports a Driver as
   `stuck`. See [08-watchdog.md](08-watchdog.md).
-- **Levels.** Each kind maps to a level: done is success, warning is warning, and error
-  is error. The level picks the notification's logo: the plugin icon with a green,
-  amber, or red eye, `assets/icon-<level>.png`.
 - **Phase, module, and run events.** `phase_update(approved)` records `Phase <id>
   (<name>) approved` once the phase commit has run, followed by `, committed as <sha>`
   or, when `commit_phases` is on and the commit did not happen, `, not committed:
@@ -671,8 +668,8 @@ user" in [04-agreements.md](04-agreements.md).
   swarm run closed by <oracle or launcher>: <outcome>`.
 - **Dedupe.** The `notifications` table keeps one row per run and event key, the keys
   in the table above. A repeat of the same event records nothing and notifies no one. A
-  type with no channel records no row, so the run report lists only notifications that
-  went out.
+  type with no channel records no row, so the run report lists only the notifications of
+  types that are on.
 - **Message.** One line, at most 199 characters, with no markdown. It leads with what
   the user acts on, for example `Driver done: exploration 3 clean, 0 open bugs, 4 fixed
   this run`, `Driver stopped: 3 attempts in a row with no progress on <finding title>
@@ -680,21 +677,11 @@ user" in [04-agreements.md](04-agreements.md).
   explorations in a row fixed nothing; 2 left: <title>; <title>`, `Driver blocked:
   exploration 2 cannot continue: the build failed`, or
   `Driver overdue: driver-e2, exploration 2 has had no check-in for 41 minutes`.
-- **OS path.** When the type's channels include `os`, the ledger server shows the message as a desktop notification itself,
-  in a background thread that never blocks or fails a ledger call. Each platform shows
-  the sender as "Sentinel Swarm" where it can:
-  - Windows: a toast through Windows PowerShell's WinRT toast API, under the
-    AppUserModelID `SentinelSwarm.Notifications`. Each toast first registers that ID
-    under `HKCU\Software\Classes\AppUserModelId`, with the display name "Sentinel Swarm"
-    and `assets/icon.png` as its icon. The toast shows the level's logo. Windows caches
-    an ID's name and icon from its first toast, so a new name or icon needs a new ID.
-  - macOS: `osascript`, with the title "Sentinel Swarm". The sender stays Script Editor,
-    and no logo shows.
-  - Linux: `notify-send --app-name "Sentinel Swarm" --icon <level logo>`, when
-    `notify-send` is installed.
-
-  A failure goes to the server log, `.sentinel-swarm/server.log`, and nothing else
-  happens.
+- **No OS notification.** The plugin shows no desktop notification of its own. Claude
+  Code's `PushNotification` is the only way a notice reaches the user from the ledger.
+- **Recorded without a push.** A `needs_user` report on the Oracle's own session and an
+  `oracle_unreachable` notice record a row and owe no push, because the Oracle cannot
+  send one then. The run report lists them.
 - **Push path.** When the type's channels include `push`, the notification also records
   a push the run's Oracle owes. A type that is off, or whose list lacks `push`, owes no
   push, so the Oracle's Stop hook never asks for one. The Oracle's watchdog `Monitor` prints the call once, which wakes
@@ -704,12 +691,12 @@ user" in [04-agreements.md](04-agreements.md).
   counts as sent, whatever its result text, because Claude Code answers "Not sent —
   this terminal is active" when it judges the user is at the machine. A call pays the
   debt whose message it matches, or else the oldest one.
-- **Setting.** `notify: [os, push]` in the settings file is the default channel list.
+- **Setting.** `notify: [push]` in the settings file is the default channel list.
   `notify_events` switches each type: `true` uses the `notify` channels, `false` sends
-  nothing, and a list such as `[os]` uses only those channels. A missing key uses its
+  nothing, and a list such as `[push]` uses only those channels. An older file's `os`
+  channel is ignored, so `[os]` means no channel. A missing key uses its
   default, and every type defaults to on except `module_approved`. One resolver,
-  `settings.channels_for(type)`, gives each call site the channels, and a notice
-  carries them, so the OS path and the owed push agree. See
+  `settings.channels_for(type)`, gives each call site the channels. See
   [11-setup-and-settings.md](11-setup-and-settings.md).
 
 ## Pause and resume
@@ -721,10 +708,9 @@ user" in [04-agreements.md](04-agreements.md).
 - Every whole-run pause notifies the user with its reason, the Oracle's and the
   watchdog's own alike: `run_pause` records a `pause:<event_id>` notification at level
   warning, "Run paused: <reason>. Say continue or run /sentinel-swarm:resume to continue
-  it.", shows the OS notification when the `run_paused` channels include `os`, and owes
-  the Oracle's `PushNotification` when they include `push`. While the run stays paused,
-  the watchdog shows the OS notification again every `watchdog.remind_minutes`, unless
-  `pause_reminder` is off. See "Reminders" in
+  it.", and owes the Oracle's `PushNotification` when the `run_paused` channels include
+  `push`. While the run stays paused, the watchdog logs a reminder every
+  `watchdog.remind_minutes`, unless `pause_reminder` is off. See "Reminders" in
   [08-watchdog.md](08-watchdog.md).
 - **Clear-checks.** A pause can name the check that clears it:
   `run_pause(reason, clear_check=...)`. The run records the check in

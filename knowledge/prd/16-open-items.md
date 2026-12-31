@@ -36,11 +36,8 @@
   descendant of the Claude Code process, so the server receives the owner id and a `driver_*` call
   does not return `no_owner`.
 - **The Driver, live.** Built and unit-tested, never run: no host here has cartographer and a driver plugin installed yet. The first live run needs an Android app host, and must confirm the shim starts cartographer's and the driver plugins' servers.
-- **Driver notifications, live.** Built and unit-tested; no test shows a real
-  notification. On Windows, a dry run loaded the WinRT toast types, parsed the toast
-  XML, and created the notifier, but no toast has been seen on screen. The macOS and
-  Linux commands have never run. A live Driver run should confirm the toast, and that
-  the Oracle's `PushNotification` call clears its Stop hook block.
+- **Driver notifications, live.** Built and unit-tested; no live run shows that the
+  Oracle's `PushNotification` call reaches the user and clears its Stop hook block.
 - **`pre_skill`, live.** Built and unit-tested from the hooks reference and the `Skill`
   tool's input schema. No live Driver session has shown a `PreToolUse` hook firing on
   `Skill` with the skill name in `tool_input.skill`.
@@ -140,7 +137,7 @@
   for a held request are unit-tested against a faked ledger and engine. A live run
   should start a role session in a permission mode that prompts (`default`), have it
   call `Write` outside its allowed paths, and show the request in the panel's Waiting
-  on you box and as an OS notification; Allow should let the write run and Deny refuse
+  on you box; Allow should let the write run and Deny refuse
   it with the panel's reason. A second request left unanswered should show Claude
   Code's own prompt in agent view once `permission_hold_seconds` pass. It should also
   confirm that the session's own `e.approver` is `person` there, and that an interrupt
@@ -181,8 +178,8 @@ Each item below is marked **(needs implementation)** in its document.
 - **Waiting sessions, live.** The `needs_user` finding, its transcript request text, its
   notification, and its reminders are unit-tested against a faked `claude agents --json`.
   A live run should show a role session at a permission prompt and a background Oracle at
-  an `AskUserQuestion` each reported within one watchdog interval, with an OS
-  notification, and reminded every `remind_minutes` until answered. It should also record
+  an `AskUserQuestion` each reported within one watchdog interval, and logged as a
+  reminder every `remind_minutes` until answered. It should also record
   every `waitingFor` value a live session shows in [13-platform-facts.md](13-platform-facts.md).
 - **Write denies before the prompt, live.** The mod's `tool.call` gate runs before Claude
   Code's permission check by the mod API's documentation. A live Coder in

@@ -31,10 +31,8 @@
   corrupt the protocol. A worker that exits or hangs during a call is killed; that one
   call fails with a tool error, and the next call starts a fresh worker. A call has 30
   minutes.
-- What happens once per server stays in the front. A worker never shows an OS
-  notification: its reply lists the notifier commands, and the front runs each one
-  once. `run_finish` in a worker returns to the front, which then calls
-  `on_run_finish`. Wake-ups need nothing from the front: a worker records the
+- What happens once per server stays in the front. `run_finish` in a worker returns to
+  the front, which then calls `on_run_finish`. Wake-ups need nothing from the front: a worker records the
   `wakeups` row and returns the `next` call in its result. The run lock
   (`lock.acquire` at `run_start`) records the front's pid, which every worker gets at
   start, so the lock lives as long as the server, not as long as one worker.
@@ -417,8 +415,6 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
 - `mcp/launch/ledger.py close [--repo <root>] [--file ID=REASON ...] <outcome>` runs
   `run_close` from a terminal, outside any session, for the run's owner. See "Settling
   a file and closing a run by the Oracle" in [02-run-lifecycle.md](02-run-lifecycle.md).
-- The server itself shows a desktop notification for each notification it records, of
-  any type in "Notifications" in [02-run-lifecycle.md](02-run-lifecycle.md). It runs
-  from `notify.py`, in a background thread, when the notice's channels include `os`.
-  A failure goes to the server log.
+- The server shows no desktop notification. It records each notice in the
+  `notifications` table, and the Oracle sends the ones that owe a `PushNotification`.
   See "Notifications" in [02-run-lifecycle.md](02-run-lifecycle.md).

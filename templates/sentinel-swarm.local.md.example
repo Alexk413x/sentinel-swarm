@@ -73,8 +73,8 @@ watchdog:
   unsent_wakeup_minutes: 5
   # A spawn still queued for memory this many minutes after agent_spawn is reported.
   queued_spawn_minutes: 10
-  # While the run is paused or a question waits on the user, the ledger server shows the
-  # OS notification again every this many minutes. 0 shows it once.
+  # While the run is paused or a question waits on the user, the ledger server logs a
+  # reminder every this many minutes. 0 logs none.
   remind_minutes: 30
 
 memory:
@@ -165,13 +165,12 @@ base_branch:
 # approved phase is a clean checkpoint. false leaves every commit to you.
 commit_phases: true
 
-# The default channels for every notification type below. os: the ledger server shows a
-# desktop notification itself (a Windows toast, macOS Notification Center, or notify-send on
-# Linux). push: the Oracle owes a PushNotification call, and its Stop hook blocks until it
-# makes one. An empty list, [], turns both off.
-notify: [os, push]
+# The default channels for every notification type below. push, the only channel: the Oracle
+# owes a PushNotification call, and its Stop hook blocks until it makes one. An empty list,
+# [], turns it off. An older file's os channel is ignored, so [os] means no channel.
+notify: [push]
 # Which notifications fire. A value is true (use the notify channels), false (send nothing),
-# or a channel list such as [os] (only those channels). A missing key uses the value shown.
+# or a channel list such as [push] (only those channels). A missing key uses the value shown.
 notify_events:
   # A session or the Oracle needs an answer from you.
   needs_user: true
@@ -179,7 +178,7 @@ notify_events:
   run_stalled: true
   # The run paused, whether the Oracle, you, the usage limit, or the watchdog paused it.
   run_paused: true
-  # The repeat of the pause or question notice every watchdog.remind_minutes (os only).
+  # A server log line every watchdog.remind_minutes while a pause or question waits.
   pause_reminder: true
   # The watchdog resumed a paused run by itself.
   run_resumed: true

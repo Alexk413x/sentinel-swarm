@@ -4,7 +4,6 @@ import json
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 from helpers import FakeClaude, ledger_for, make_host, settings_text
@@ -105,24 +104,6 @@ def _no_memory_reservations(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _no_config_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sessions, "_sleep", lambda seconds: None)
-
-
-@pytest.fixture(autouse=True)
-def os_notifications(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    # The default settings turn OS notifications on; no test may pop a real one.
-    from swarm_ledger import notify
-
-    # A Linux host without notify-send skips the OS path, so tests assume one is installed.
-    real_command = notify.os_command
-
-    def os_command(message: str, **kwargs: Any) -> list[str] | None:
-        kwargs.setdefault("which", lambda name: f"/usr/bin/{name}")
-        return real_command(message, **kwargs)
-
-    shown: list[list[str]] = []
-    monkeypatch.setattr(notify, "os_command", os_command)
-    monkeypatch.setattr(notify, "runner", shown.append)
-    return shown
 
 
 def _check_in(root: Path, *session_ids: str) -> None:

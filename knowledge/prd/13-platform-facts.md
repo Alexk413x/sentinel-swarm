@@ -14,9 +14,6 @@ Each fact was verified on the date shown, on Windows 11 unless noted.
 - `PushNotification` from a `--bg` session returned "Not sent — this terminal is
   active" while the user was at the machine. It returned the same with
   `CLAUDE_CLIENT_PRESENCE_FILE` set to a path that does not exist. (2026-09-27)
-- Windows caches a toast sender's display name and icon the first time an
-  AppUserModelID shows a toast. Changing the registry values afterward changes nothing.
-  (2026-09-27)
 - The Oracle's armed watchdog `Monitor` keeps its session status `busy` while the
   Oracle is idle. (2026-09-25)
 - A cross-session `SendMessage` to an idle background session wakes it. `SendMessage`

@@ -408,12 +408,11 @@ class Ledger(
             return sessions.ConfigParseError(str(exc))
         reason = sessions.config_pause_reason(str(exc))
         paused = False
-        notice = None
         with write_tx(self.conn) as conn:
             run = conn.execute("SELECT * FROM runs WHERE state = 'active'").fetchone()
             oracle = latest_live_oracle(conn, run["run_id"]) if run is not None else None
             if run is not None and oracle is not None:
-                notice = pauses.record_pause(
+                pauses.record_pause(
                     conn,
                     run["run_id"],
                     oracle["agent_id"],
@@ -423,7 +422,6 @@ class Ledger(
                     utcnow(),
                 )
                 paused = True
-        notify.deliver(notice)
         label = pauses.CHECKS[pauses.CONFIG_CHECK].label
         note = f" The ledger paused the run; it resumes by itself once {label}." if paused else ""
         return sessions.ConfigParseError(f"{reason}.{note}")
@@ -679,7 +677,7 @@ class Ledger(
             run = self._active_run(conn)
             if run["state"] == "paused":
                 raise LedgerError("the run is already paused; run_start resumes it")
-            notice = pauses.record_pause(
+            pauses.record_pause(
                 conn,
                 run["run_id"],
                 c.agent_id,
@@ -688,7 +686,6 @@ class Ledger(
                 self.settings.channels_for("run_paused"),
                 utcnow(),
             )
-        notify.deliver(notice)
 
         return row_dict(self.conn, "runs", "run_id", run["run_id"]) | {"reason": reason}
 
@@ -826,7 +823,7 @@ class Ledger(
                 (run_id,),
             ).fetchall():
                 self._release_agent(conn, row["agent_id"], "run_finish")
-            notice = notify.record(
+            notify.record(
                 conn,
                 run_id,
                 kind="done",
@@ -834,7 +831,6 @@ class Ledger(
                 message=f"The swarm run finished: {outcome}",
                 channels=self.settings.channels_for("run_finished"),
             )
-        notify.deliver(notice)
 
         # The run is no longer live, so its lock goes now: a report that fails to write must
         # not leave the repo locked against the next run_start.
@@ -1087,7 +1083,7 @@ class Ledger(
             message += f", not committed: {commit['reason']}"
             kind = "warning"
         with write_tx(self.conn) as conn:
-            notice = notify.record(
+            notify.record(
                 conn,
                 phase["run_id"],
                 kind=kind,
@@ -1095,7 +1091,6 @@ class Ledger(
                 message=message,
                 channels=self.settings.channels_for("phase_approved"),
             )
-        notify.deliver(notice)
 
     def _commit_phase(self, agent_id: str, phase: dict) -> dict:
         if not self.settings.commit_phases:

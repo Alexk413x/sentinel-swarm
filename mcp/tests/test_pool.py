@@ -36,17 +36,6 @@ def _fake_claude(folder: Path) -> Path:
     return path
 
 
-def _fake_notifier(folder: Path) -> Path:
-    # A worker process builds the OS notification command itself, and on Linux it needs
-    # notify-send on PATH; the front's test runner records the command without running it.
-    bin_dir = folder / "notifier-bin"
-    bin_dir.mkdir()
-    path = bin_dir / "notify-send"
-    path.write_text("#!/bin/sh\n", encoding="ascii")
-    path.chmod(0o755)
-    return bin_dir
-
-
 @pytest.fixture
 def workers(
     host: Path,
@@ -57,7 +46,6 @@ def workers(
 ) -> Iterator[Pool]:
     del claude_sessions
     monkeypatch.setenv(sessions.CLAUDE_VAR, str(_fake_claude(tmp_path)))
-    monkeypatch.setenv("PATH", f"{_fake_notifier(tmp_path)}{os.pathsep}{os.environ['PATH']}")
     check_in(host, "sess-1", MANAGER["agent_id"])
     pool = _pool(host)
     configure(host)
@@ -226,16 +214,6 @@ def test_a_pooled_message_owes_one_wake_up(host: Path, workers: Pool) -> None:
     assert len(rows) == 1
     assert rows[0]["to_session_name"] == "mgr-session"
     assert posted["next"] == wake.mod_step(dict(rows[0]))
-
-
-def test_the_front_shows_each_pooled_notification_once(
-    host: Path, workers: Pool, os_notifications: list[list[str]]
-) -> None:
-    _seed_manager()
-    _use(host, workers)
-    result = call("drive_unavailable", {**ORACLE, "reason": "the driver plugin failed"})
-    assert result["notification"] is not None
-    assert len(os_notifications) == 1
 
 
 def test_concurrent_writers_across_workers_all_land(host: Path, workers: Pool) -> None:

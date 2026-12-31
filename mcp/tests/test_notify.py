@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import io
 import sys
 from pathlib import Path
@@ -91,13 +90,13 @@ def _notifications(ledger: Ledger) -> list[dict]:
 @pytest.mark.parametrize(
     "line, expected",
     [
-        ("", ["os", "push"]),
-        ("notify:\n", ["os", "push"]),
+        ("", ["push"]),
+        ("notify:\n", ["push"]),
         ("notify: []\n", []),
         ('notify: ""\n', []),
-        ("notify: [os]\n", ["os"]),
+        ("notify: [os]\n", []),
         ("notify: push\n", ["push"]),
-        ("notify: [PUSH, os, pager]\n", ["os", "push"]),
+        ("notify: [PUSH, os, pager]\n", ["push"]),
     ],
 )
 def test_notify_setting(tmp_path: Path, line: str, expected: list[str]) -> None:
@@ -106,12 +105,12 @@ def test_notify_setting(tmp_path: Path, line: str, expected: list[str]) -> None:
     assert load_settings(tmp_path).notify == expected
 
 
-def test_the_settings_example_turns_both_paths_on(repo_root: Path) -> None:
+def test_the_settings_example_turns_push_on(repo_root: Path) -> None:
     text = (repo_root / "templates" / "sentinel-swarm.local.md.example").read_text("utf-8")
-    assert "\nnotify: [os, push]\n" in text
+    assert "\nnotify: [push]\n" in text
 
 
-# -- Message shape and OS commands ------------------------------------------------------------
+# -- Message shape ----------------------------------------------------------------------------
 
 
 def test_one_line_flattens_strips_markdown_and_caps_the_length() -> None:
@@ -125,113 +124,6 @@ def test_push_call_quotes_the_message() -> None:
     assert notify.push_call('Say "hi" — now') == (
         'PushNotification(message="Say \\"hi\\" — now", status="proactive")'
     )
-
-
-def _toast(message: str, **kwargs: object) -> str:
-    argv = notify.os_command(message, platform="win32", **kwargs)  # type: ignore[arg-type]
-    assert argv is not None
-    assert argv[:4] == ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
-    return base64.b64decode(argv[4]).decode("utf-16-le")
-
-
-def test_windows_command_is_an_encoded_toast_under_the_swarm_app_id(tmp_path: Path) -> None:
-    icon, logo = tmp_path / "icon.png", tmp_path / "icon-error.png"
-    script = _toast("Driver <done> & 'clean'", icon=icon, logo=logo)
-    assert "ToastNotificationManager" in script
-    assert rf"'HKCU:\Software\Classes\AppUserModelId\{notify.APP_ID}'" in script
-    assert "-Name DisplayName -Value 'Sentinel Swarm'" in script
-    assert f"-Name IconUri -Value '{icon}'" in script
-    assert f"CreateToastNotifier('{notify.APP_ID}')" in script
-    assert f'placement="appLogoOverride" src="{logo.as_uri()}"' in script
-    assert "Driver &lt;done&gt; &amp; &apos;clean&apos;" in script
-    assert "'clean'" not in script
-
-
-@pytest.mark.parametrize("level", ["success", "warning", "error"])
-def test_each_level_shows_its_own_logo(level: str) -> None:
-    script = _toast("hi", level=level)
-    assert f"icon-{level}.png" in script
-    assert f"IconUri -Value '{notify.ASSETS / 'icon.png'}'" in script
-
-
-@pytest.mark.parametrize(
-    "kind, level", [("done", "success"), ("warning", "warning"), ("error", "error")]
-)
-def test_deliver_shows_the_level_for_the_notice_kind(
-    kind: str, level: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: list[str | None] = []
-
-    def fake_command(message: str, *, level: str | None = None) -> list[str]:
-        seen.append(level)
-        return ["notifier", message]
-
-    monkeypatch.setattr(notify, "os_command", fake_command)
-    notify.deliver({"kind": kind, "message": "m", "channels": ["os"]}, run=lambda argv: None)
-    assert seen == [level]
-
-
-def test_windows_toast_without_icon_files_sets_no_icon(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(notify, "ASSETS", tmp_path)
-    script = _toast("hi", level="error")
-    assert "IconUri" not in script
-    assert "appLogoOverride" not in script
-
-
-def test_the_plugin_ships_its_icons() -> None:
-    for name in ("icon", "icon-success", "icon-warning", "icon-error"):
-        assert (notify.ASSETS / f"{name}.png").is_file()
-
-
-def test_macos_command_escapes_the_applescript_string() -> None:
-    argv = notify.os_command('Driver "done"', platform="darwin")
-    assert argv == [
-        "osascript",
-        "-e",
-        'display notification "Driver \\"done\\"" with title "Sentinel Swarm"',
-    ]
-
-
-def test_linux_command_names_the_app_and_needs_notify_send() -> None:
-    icon = Path("/opt/swarm/assets/icon-success.png")
-    found = notify.os_command(
-        "hi", platform="linux", which=lambda _: "/usr/bin/notify-send", logo=icon
-    )
-    assert found == [
-        "notify-send",
-        "--app-name",
-        "Sentinel Swarm",
-        "--icon",
-        str(icon),
-        "Sentinel Swarm",
-        "hi",
-    ]
-    assert notify.os_command("hi", platform="linux", which=lambda _: None) is None
-
-
-def test_show_logs_a_runner_failure_and_never_raises() -> None:
-    logs: list[str] = []
-
-    def broken(argv: list[str]) -> None:
-        raise OSError("no shell")
-
-    notify.show("hi", run=broken, log=logs.append)
-    assert logs and "no shell" in logs[0]
-
-
-def test_run_logs_a_missing_program_and_a_failed_exit() -> None:
-    logs: list[str] = []
-    notify._run(["sentinel-swarm-no-such-program"], log=logs.append)
-    notify._run([sys.executable, "-c", "import sys; sys.exit(3)"], log=logs.append)
-    assert len(logs) == 2
-    assert "exit code 3" in logs[1]
-
-
-def test_the_default_runner_is_replaced_in_tests(os_notifications: list[list[str]]) -> None:
-    notify.show("hi")
-    assert len(os_notifications) == 1
 
 
 # -- Recording and dedupe ---------------------------------------------------------------------
@@ -253,22 +145,19 @@ def test_record_keeps_one_row_per_event(ledger: Ledger, claude: FakeClaude) -> N
 # -- Driver events -----------------------------------------------------------------------------
 
 
-def test_a_clean_exploration_notifies_done_once(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
-) -> None:
+def test_a_clean_exploration_notifies_done_once(ledger: Ledger, claude: FakeClaude) -> None:
     ctx = _open_request(ledger, claude)
     result = ledger.drive_done(ctx["driver"], ctx["driver_id"], ctx["request_id"])
 
     assert result["notification"]["message"] == "Driver done: exploration 1 clean, 0 open bugs"
     assert [(n["kind"], n["push_owed"]) for n in _notifications(ledger)] == [("done", 1)]
-    assert len(os_notifications) == 1
     assert notify.owed(ledger.conn, ctx["run_id"])[0]["event_key"] == (
         f"drive_done:{ctx['request_id']}"
     )
 
 
 def test_an_exploration_with_findings_and_no_stop_rule_notifies_nothing(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude
 ) -> None:
     ctx = _open_request(ledger, claude)
     ledger.drive_issue(ctx["driver"], ctx["driver_id"], ctx["request_id"], _FINDING)
@@ -276,11 +165,10 @@ def test_an_exploration_with_findings_and_no_stop_rule_notifies_nothing(
 
     assert result["notification"] is None
     assert _notifications(ledger) == []
-    assert os_notifications == []
 
 
 def test_a_stalled_loop_notifies_a_warning_with_what_is_left(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
+    ledger: Ledger, claude: FakeClaude
 ) -> None:
     claude.add("sess-oracle", "host-oracle")
     started = ledger.run_start(prd="Build X", session_id="sess-oracle")
@@ -300,7 +188,6 @@ def test_a_stalled_loop_notifies_a_warning_with_what_is_left(
         "Driver loop ended: 3 explorations in a row fixed nothing; 1 left: Login button fails "
         "contrast (+1 more)"
     )
-    assert len(os_notifications) == 1
 
 
 def test_blocked_needs_a_recorded_finding(ledger: Ledger, claude: FakeClaude) -> None:
@@ -309,9 +196,7 @@ def test_blocked_needs_a_recorded_finding(ledger: Ledger, claude: FakeClaude) ->
         ledger.drive_done(ctx["driver"], ctx["driver_id"], ctx["request_id"], blocked="no build")
 
 
-def test_blocked_notifies_an_error(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
-) -> None:
+def test_blocked_notifies_an_error(ledger: Ledger, claude: FakeClaude) -> None:
     ctx = _open_request(ledger, claude)
     ledger.drive_issue(ctx["driver"], ctx["driver_id"], ctx["request_id"], _FINDING)
     ledger.drive_done(
@@ -323,32 +208,24 @@ def test_blocked_notifies_an_error(
         "error",
         "Driver blocked: exploration 1 cannot continue: the build failed",
     )
-    assert len(os_notifications) == 1
 
 
 @pytest.mark.parametrize(
-    "line, shown, push_owed, rows",
+    "line, push_owed, rows",
     [
-        ("notify: []\n", 0, 0, []),
-        ("notify: [push]\n", 0, 1, [1]),
-        ("notify: [os]\n", 1, 0, [0]),
+        ("notify: []\n", 0, []),
+        ("notify: [push]\n", 1, [1]),
+        ("notify: [os]\n", 0, []),
     ],
 )
-def test_the_notify_setting_picks_the_paths(
-    host: Path,
-    claude: FakeClaude,
-    os_notifications: list[list[str]],
-    line: str,
-    shown: int,
-    push_owed: int,
-    rows: list[int],
+def test_the_notify_setting_picks_whether_a_push_is_owed(
+    host: Path, claude: FakeClaude, line: str, push_owed: int, rows: list[int]
 ) -> None:
     _write_settings(host, line)
     ledger = ledger_for(host)
     ctx = _open_request(ledger, claude)
     ledger.drive_done(ctx["driver"], ctx["driver_id"], ctx["request_id"])
 
-    assert len(os_notifications) == shown
     assert [n["push_owed"] for n in _notifications(ledger)] == rows
     assert len(notify.owed(ledger.conn, ctx["run_id"])) == push_owed
 
@@ -367,9 +244,7 @@ def _dog(ledger: Ledger, logs: list[str]) -> watchdog.Watchdog:
     )
 
 
-def test_a_crashed_driver_notifies_once(
-    ledger: Ledger, claude: FakeClaude, os_notifications: list[list[str]]
-) -> None:
+def test_a_crashed_driver_notifies_once(ledger: Ledger, claude: FakeClaude) -> None:
     ctx = _open_request(ledger, claude)
     claude.listing[:] = [e for e in claude.listing if e["sessionId"] != ctx["driver_id"]]
     dog = _dog(ledger, [])
@@ -384,7 +259,6 @@ def test_a_crashed_driver_notifies_once(
     ).fetchone()["directive_id"]
     assert notice["event_key"] == f"directive:{directive_id}"
     assert notice["message"].startswith(f"Driver crashed: {ctx['driver']}, the ledger says")
-    assert len(os_notifications) == 1
 
 
 def test_a_watchdog_report_on_another_role_notifies_nothing(
@@ -395,7 +269,7 @@ def test_a_watchdog_report_on_another_role_notifies_nothing(
         {"agent_id": ctx["oracle_id"], "kind": "crashed", "detail": "x", "directive_id": 1},
         {"agent_id": ctx["driver_id"], "kind": "context_high", "detail": "x", "directive_id": 2},
     ]
-    assert watchdog.driver_notices(ledger.conn, ctx["run_id"], reported, ["os", "push"]) == []
+    assert watchdog.driver_notices(ledger.conn, ctx["run_id"], reported, ["push"]) == []
 
 
 # -- The Oracle's push debt ------------------------------------------------------------------------

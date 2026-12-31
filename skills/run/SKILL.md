@@ -98,8 +98,8 @@ python="$(command -v py >/dev/null 2>&1 && echo 'py -3' || { command -v python3 
 $python -I -S "${CLAUDE_PLUGIN_ROOT}/mcp/launch/ledger.py" pause --reason "<why>" --sender "<your name>"
 ```
 
-It pauses the run as the Oracle's `run_pause` does: the run becomes `paused`, the user
-gets the pause notification, and the Oracle finds a directive that names who paused it.
+It pauses the run as the Oracle's `run_pause` does: the run becomes `paused`, the ledger
+records the pause notification, and the Oracle finds a directive that names who paused it.
 Each agent finishes its current turn and starts no other one until the run resumes.
 It exits 1 with the ledger's reason when no run is active or the run is already paused.
 In any Claude Code session in the repo, a swarm session included, `/swarm-pause [reason]`
