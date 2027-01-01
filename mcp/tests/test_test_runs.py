@@ -8,7 +8,7 @@ import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import pytest
 from helpers import (
@@ -20,7 +20,7 @@ from helpers import (
     untimed,
 )
 
-from swarm_ledger import review, setup, testing, testrun
+from swarm_ledger import review, setup, testing, testlog, testrun
 from swarm_ledger.clock import stamp, utcnow
 from swarm_ledger.db import write_tx
 from swarm_ledger.hooks import events
@@ -486,7 +486,7 @@ def test_the_detached_runner_records_the_run_by_itself(
         time.sleep(0.2)
     row = _row(ledger, run["test_run_id"])
     assert (row["state"], row["passed"]) == ("done", 3)
-    assert not testrun.log_path(ledger.db_path, run["test_run_id"]).exists()
+    assert testrun.log_path(ledger.db_path, run["test_run_id"]).is_file()
 
 
 # -- delivery -------------------------------------------------------------------------------
@@ -1308,3 +1308,240 @@ def test_a_test_run_returns_its_output_only_when_a_failure_is_asked_for(tmp_path
 
     asked = ledger.test_run_get(_CODER, coder["agent_id"], failed["test_run_id"], output=True)
     assert "broke here" in asked["output"]
+
+
+# -- kept logs ----------------------------------------------------------------------------
+
+_RUN_TARGET = (
+    f"{_PYTHON} -c \"import runpy, sys; runpy.run_path(sys.argv[1]); print('3 passed')\" {{target}}"
+)
+
+
+def _printing(*statements: str, fail: bool = True) -> str:
+    ending = ["print('1 failed')", "raise SystemExit(1)"] if fail else []
+    return "\n".join([*statements, *ending]) + "\n"
+
+
+def _logged_run(tmp_path: Path, body: str) -> tuple[Ledger, dict, dict]:
+    ledger = _ledger(make_host(tmp_path / "logs", settings_text(test_command=_RUN_TARGET)))
+    (ledger.repo_root / "pkg").mkdir()
+    (ledger.repo_root / "tests").mkdir()
+    (ledger.repo_root / "tests" / "test_good.py").write_text(body, encoding="utf-8")
+    _git_repo(ledger.repo_root)
+    _, coder = _coder(ledger)
+    run = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py")
+    return ledger, coder, run
+
+
+def _ask(ledger: Ledger, coder: dict, run: dict, **part: Any) -> dict:
+    return ledger.test_run_get(_CODER, coder["agent_id"], run["test_run_id"], **part)
+
+
+_NUMBERED = "for i in range(1, 2001): print(f'row {i} end')"
+
+
+def test_a_failed_run_keeps_its_whole_log_and_finds_a_string_in_it(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing(_NUMBERED))
+
+    log = testrun.log_path(ledger.db_path, run["test_run_id"])
+    assert log.read_text(encoding="utf-8").splitlines()[0] == "row 1 end"
+    got = _ask(ledger, coder, run, find="row 3 end")
+
+    assert "row 3 end" in got["output"] and "row 1 end" in got["output"]
+    assert len(got["output"]) <= 4000
+    assert got["log_lines"] == 2001
+    assert got["from_line"] == 1 and got["to_line"] < 2001
+    assert got["left_out"] == f"lines {got['to_line'] + 1}-2001"
+
+
+def test_a_line_range_returns_those_lines_and_says_what_was_left_out(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing(_NUMBERED))
+
+    got = _ask(ledger, coder, run, from_line=100, to_line=102)
+    assert got["output"] == "row 100 end\nrow 101 end\nrow 102 end"
+    assert got["left_out"] == "lines 1-99, 103-2001"
+
+    capped = _ask(ledger, coder, run, from_line=500)
+    assert capped["output"].startswith("row 500 end\n") and capped["output"].endswith(" end")
+    assert len(capped["output"]) <= 4000 and capped["to_line"] < 2001
+
+
+def test_one_oversized_line_is_cut_at_the_cap(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing("print('a' * 9000 + 'needle')"))
+
+    got = _ask(ledger, coder, run, find="needle")
+
+    assert "needle" in got["output"] and len(got["output"]) <= 4000
+    assert got["note"] == "a line longer than 4000 characters is cut"
+
+
+def test_find_prefers_the_failure_section_of_a_named_test(tmp_path: Path) -> None:
+    body = _printing(
+        "print('tests/test_good.py::test_other PASSED')",
+        "print('tests/test_good.py::test_total FAILED')",
+        "for i in range(200): print('noise')",
+        "print('_______ test_total _______')",
+        "print('assert 1 == 2')",
+        "print('_______ test_next _______')",
+        "print('unrelated traceback')",
+    )
+    ledger, coder, run = _logged_run(tmp_path, body)
+
+    got = _ask(ledger, coder, run, find="tests/test_good.py::test_total")
+
+    assert got["output"] == "_______ test_total _______\nassert 1 == 2"
+
+
+def test_a_missing_string_and_a_bad_request_are_named(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing(_NUMBERED))
+
+    missing = _ask(ledger, coder, run, find="nowhere")
+    assert "output" not in missing and missing["log_lines"] == 2001
+    assert missing["note"] == "'nowhere' is not in the log"
+
+    past = _ask(ledger, coder, run, from_line=9000)
+    assert "output" not in past and past["log_lines"] == 2001
+
+    with pytest.raises(LedgerError, match="not both"):
+        _ask(ledger, coder, run, find="row", from_line=1)
+    with pytest.raises(LedgerError, match="from_line"):
+        _ask(ledger, coder, run, from_line=5, to_line=4)
+    with pytest.raises(LedgerError, match="from_line"):
+        _ask(ledger, coder, run, from_line=0)
+
+
+def test_a_passing_run_returns_no_text_from_its_kept_log(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing("print('secret row')", fail=False))
+    assert run["ok"] is True
+    assert "secret row" in testrun.log_path(ledger.db_path, run["test_run_id"]).read_text()
+
+    for part in ({"output": True}, {"find": "secret"}, {"from_line": 1, "to_line": 9}):
+        got = _ask(ledger, coder, run, **part)
+        assert "output" not in got and "log_lines" not in got
+        assert "secret row" not in str({k: v for k, v in got.items() if k != "command"})
+
+
+def test_a_reused_run_reads_the_log_of_the_run_it_copies(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing("print('from the first')", fail=False))
+    copy = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py")
+    assert copy["reused_from"] == run["test_run_id"]
+    assert not testrun.log_path(ledger.db_path, copy["test_run_id"]).exists()
+    with write_tx(ledger.conn) as conn:
+        conn.execute(
+            "UPDATE test_runs SET exit_code = 1 WHERE test_run_id = ?", (copy["test_run_id"],)
+        )
+
+    got = _ask(ledger, coder, copy, find="first")
+
+    assert got["output"].startswith("from the first")
+
+
+def test_a_deleted_log_is_reported(tmp_path: Path) -> None:
+    ledger, coder, run = _logged_run(tmp_path, _printing(_NUMBERED))
+    testrun.log_path(ledger.db_path, run["test_run_id"]).unlink()
+
+    got = _ask(ledger, coder, run, find="row 3 end")
+
+    assert "output" not in got and got["note"] == "the log of this run is deleted"
+
+
+def test_a_multi_part_run_and_its_build_share_one_log(tmp_path: Path) -> None:
+    root = make_host(
+        tmp_path / "parts",
+        settings_text(
+            test_command=_PASS,
+            full_target="tests",
+            swaps=[
+                (
+                    "test_command_by_path:\n",
+                    "test_command_by_path:\n  lib: "
+                    + _py("print('from lib'); print('3 passed')")
+                    + "\n  pkg: "
+                    + _py("print('from pkg'); print('3 passed')")
+                    + "\n",
+                )
+            ],
+        ),
+    )
+    (root / "pkg").mkdir()
+    (root / "pkg" / "good.py").write_text("X = 1\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    _git_repo(root)
+    ledger = _ledger(root)
+    ctx = bootstrap_module(ledger)
+    as_session(ledger, ctx["oracle_id"], "oracle")
+    ledger.profile_set(
+        "oracle",
+        ctx["oracle_id"],
+        build_command=_py("print('from the build'); raise SystemExit(2)"),
+    )
+
+    run = ledger.tests_run("oracle", ctx["oracle_id"], "full")
+    text = testrun.log_path(ledger.db_path, run["test_run_id"]).read_text(encoding="utf-8")
+
+    assert run["ok"] is False and (run["passed"], run["failed"]) == (6, 0)
+    marks = ["== lib ==", "from lib", "== pkg ==", "from pkg"]
+    marks += ["== build ==", "from the build"]
+    assert sorted(marks, key=text.index) == marks
+
+
+def _approve_phases(ledger: Ledger, ctx: dict) -> None:
+    with write_tx(ledger.conn) as conn:
+        conn.execute("UPDATE phases SET state = 'approved' WHERE phase_id = ?", (ctx["phase_id"],))
+
+
+def test_run_finish_deletes_the_logs_of_the_run(tmp_path: Path) -> None:
+    ledger = _ledger(_host(tmp_path, full_target="tests"))
+    ctx = bootstrap_module(ledger)
+    as_session(ledger, ctx["oracle_id"], "oracle")
+    run = ledger.tests_run("oracle", ctx["oracle_id"], "full")
+    log = testrun.log_path(ledger.db_path, run["test_run_id"])
+    assert log.is_file()
+
+    _approve_phases(ledger, ctx)
+    ledger.run_finish("oracle", ctx["oracle_id"], "success")
+
+    assert not log.exists()
+
+
+def test_run_close_deletes_the_logs_and_a_late_runner_leaves_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = _ledger(_host(tmp_path))
+    _, coder = _coder(ledger)
+    done = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py")
+    _hold_runs(monkeypatch)
+    late = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py", force=True)
+    file_id = ledger.conn.execute("SELECT file_id FROM files").fetchone()["file_id"]
+
+    ledger.close_run("stopped", [{"file_id": file_id, "reason": "r"}], closed_by="launcher")
+    assert not testrun.log_path(ledger.db_path, done["test_run_id"]).exists()
+    testrun.run(ledger.repo_root, ledger.db_path, late["test_run_id"])
+
+    assert not testrun.log_path(ledger.db_path, late["test_run_id"]).exists()
+
+
+def test_a_long_log_keeps_its_start_and_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(testlog, "MAX_LOG_BYTES", 1000)
+    ledger, coder, run = _logged_run(tmp_path, _printing(_NUMBERED))
+
+    log = testrun.log_path(ledger.db_path, run["test_run_id"])
+    text = log.read_text(encoding="utf-8")
+
+    assert log.stat().st_size < 1200
+    assert text.startswith("row 1 end\n") and text.endswith("1 failed\n")
+    assert "bytes left out of the log" in text
+
+
+def test_the_oldest_logs_go_when_the_logs_pass_the_total(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger, coder, first = _logged_run(tmp_path, _printing(_NUMBERED))
+    monkeypatch.setattr(testlog, "MAX_TOTAL_BYTES", 30_000)
+
+    second = ledger.tests_run(_CODER, coder["agent_id"], "file", "tests/test_good.py", force=True)
+
+    assert not testrun.log_path(ledger.db_path, first["test_run_id"]).exists()
+    assert testrun.log_path(ledger.db_path, second["test_run_id"]).is_file()

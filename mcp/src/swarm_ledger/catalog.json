@@ -1809,7 +1809,7 @@
   {
    "name": "tests_run",
    "title": "Tests Run",
-   "description": "Starts the profile's test command for a scope; the required role scales Coder to Oracle.\n\nThe suite runs in its own process under the ledger server, bounded by test_timeout_s. The\ncall returns the recorded result when the run ends within about 20 seconds; otherwise it\nreturns state: running with the test_run_id, and a wake-up names the result once it is\nrecorded. test_run_get reads a run, with its full output. The result's output is a\nsummary: the tail of a pass, or the first traceback and the short test summary of a\nfailure. When a passing run in this run used the same command on an unchanged working\ntree, the ledger records a copy of it instead of running again and returns reused: true\nwith reused_from.",
+   "description": "Starts the profile's test command for a scope; the required role scales Coder to Oracle.\n\nThe suite runs in its own process under the ledger server, bounded by test_timeout_s. The\ncall returns the recorded result when the run ends within about 20 seconds; otherwise it\nreturns state: running with the test_run_id, and a wake-up names the result once it is\nrecorded. A result carries the verdict and counts, not the output; test_run_get reads\na failed run's output. When a passing run in this run used the same command on an\nunchanged working tree, the ledger records a copy of it instead of running again and\nreturns reused: true with reused_from.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1867,7 +1867,7 @@
   {
    "name": "test_run_get",
    "title": "Test Run Get",
-   "description": "Returns one test run of this run: its state, counts, and verdict. A failed run also\nreturns its failure text with output=true; a passing run returns none.",
+   "description": "Returns one test run of this run: its state, counts, and verdict. A failed run also\nreturns its failure summary with output=true, or one part of its log, at most 4,000\ncharacters, with find or with from_line and to_line. A passing run returns none. Read\nthe log this way; do not run tests again to see output.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1882,6 +1882,42 @@
      "output": {
       "default": false,
       "type": "boolean"
+     },
+     "find": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "A test name or string; returns the log lines around it."
+     },
+     "from_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "First log line to return."
+     },
+     "to_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Last log line to return."
      }
     },
     "required": [

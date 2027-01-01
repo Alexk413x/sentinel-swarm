@@ -1,4 +1,5 @@
 
+- 2026-12-31: The ledger keeps each test run's whole log until the swarm run ends, and an agent reads one part of a failed run's log instead of running the tests again. A passing run returns no output text.
 - 2026-12-31: Swarm sessions no longer read the user's global `CLAUDE.md` or memory by default; `user_context: true` keeps them.
 - 2026-12-31: A message has a type and names ledger records, and a `done` or handoff wake-up waits, at most 30 minutes, for the reader's other working children.
 - 2026-12-31: A Coder writes no code comment unless the project's rules call for one or the code would break without it.

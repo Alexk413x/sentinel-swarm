@@ -362,7 +362,8 @@ def execute(command: str, cwd: Path, timeout_s: int, log_path: Path | None = Non
     start = time.monotonic()
     timed_out = False
     try:
-        with path.open("wb") as log:
+        with path.open("a+b") as log:
+            offset = log.tell()
             proc = subprocess.Popen(
                 command,
                 shell=True,
@@ -381,7 +382,8 @@ def execute(command: str, cwd: Path, timeout_s: int, log_path: Path | None = Non
             duration_ms = int((time.monotonic() - start) * 1000)
             if timed_out:
                 _kill_tree(proc)
-        output = path.read_bytes().decode("utf-8", errors="replace")
+            log.seek(offset)
+            output = log.read().decode("utf-8", errors="replace")
     finally:
         if temporary:
             path.unlink(missing_ok=True)

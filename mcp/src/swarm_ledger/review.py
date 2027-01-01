@@ -8,7 +8,7 @@ import time
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
-from . import graph, notify, rekey, rubric, settle, testrun, versions
+from . import graph, notify, rekey, rubric, settle, testlog, testrun, versions
 from .agreements import test_run_passed, work_scope
 from .db import (
     NOW,
@@ -893,8 +893,22 @@ class ReviewMixin(LedgerHost):
         return None
 
     def test_run_get(
-        self, caller: str, agent_id: str, test_run_id: int, output: bool = False
+        self,
+        caller: str,
+        agent_id: str,
+        test_run_id: int,
+        output: bool = False,
+        find: str | None = None,
+        from_line: int | None = None,
+        to_line: int | None = None,
     ) -> dict:
+        ranged = from_line is not None or to_line is not None
+        if find is not None and ranged:
+            raise LedgerError("pass find or from_line and to_line, not both")
+        if (from_line is not None and from_line < 1) or (
+            to_line is not None and to_line < (from_line or 1)
+        ):
+            raise LedgerError("from_line starts at 1, and to_line is not before from_line")
         c = resolve(self.conn, caller, agent_id)
         row = self.conn.execute(
             "SELECT * FROM test_runs WHERE test_run_id = ? AND run_id = ?",
@@ -905,10 +919,22 @@ class ReviewMixin(LedgerHost):
         result = {**dict(row), "ok": test_run_passed(row)}
         text = result.pop("output") or ""
         build_text = result.pop("build_output") or ""
-        if output and not result["ok"] and row["state"] != "running":
-            result["output"] = summarize_output(text, False)
-            if build_summary(row) is not None and "output" in (build_summary(row) or {}):
-                result["build_output"] = build_text[-BUILD_OUTPUT_CHARS:]
+        if (output or find or ranged) and not result["ok"] and row["state"] != "running":
+            source = row["reused_from"] or row["test_run_id"]
+            lines = testlog.read_lines(testlog.log_path(self.db_path, source))
+            if find or ranged:
+                if lines is None:
+                    result["note"] = testlog.DELETED
+                elif find:
+                    result |= testlog.around(lines, find)
+                else:
+                    result |= testlog.line_range(lines, from_line, to_line)
+            else:
+                result["output"] = summarize_output(text, False)
+                if lines is not None:
+                    result["log_lines"] = len(lines)
+                if "output" in (build_summary(row) or {}):
+                    result["build_output"] = build_text[-BUILD_OUTPUT_CHARS:]
         named = self._test_result(row).get("commands")
         if named:
             result["commands"] = named

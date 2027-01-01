@@ -20,6 +20,7 @@ from . import (
     repo,
     sessions,
     settle,
+    testlog,
     wake,
 )
 from .agreements import AgreementsMixin
@@ -835,6 +836,7 @@ class Ledger(
         # The run is no longer live, so its lock goes now: a report that fails to write must
         # not leave the repo locked against the next run_start.
         lock.release(self.repo_root, run_id)
+        testlog.delete_run_logs(self.conn, self.db_path, run_id)
 
         report = self.report_build(caller, agent_id)
         with write_tx(self.conn) as conn:

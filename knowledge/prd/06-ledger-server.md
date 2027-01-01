@@ -350,8 +350,8 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   no console window opens and no Claude Code shell or pool worker owns it. The runner
   runs the command with `shell=True` in the repo root, writes its output to
   `.sentinel-swarm/test-runs/<test_run_id>.log`, kills the process tree at
-  `test_timeout_s` (default 600), parses the result, records it on the row, and deletes
-  the log. The run survives the tool call, the worker that took it, and a restart of the
+  `test_timeout_s` (default 600), parses the result, and records it on the row. The log
+  stays (see "Test logs" below). The run survives the tool call, the worker that took it, and a restart of the
   ledger server.
 - **A full run also builds.** When the profile's `build_command` or `build_command_by_path`
   is set, `tests_run(scope="full")` stores the build on the row (`build_command`). The
@@ -407,10 +407,24 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   the text of a failed run, at most 4,000 characters: the first traceback from the
   `FAILURES` section and the `short test summary info` section, or, for another format,
   the last 4,000 characters. A passing run returns no text. `output_chars` gives the
-  stored length, and `test_run_get(test_run_id)` returns the run, with its state and
-  full output once recorded, and `ok`, to any agent of the run. A large suite fits the
+  stored length, and `test_run_get(test_run_id)` returns the run, with its state,
+  counts, and `ok` but no output text, to any agent of the run. A large suite fits the
   cap by sharding: `pytest -n auto` from pytest-xdist, set in
   `test_command_by_scope.full`.
+- **Test logs.** The runner keeps the whole output of every run it executes in
+  `.sentinel-swarm/test-runs/<test_run_id>.log`, which git excludes. A run with several
+  parts or a build writes one log, with a `== <prefix> ==`, `== build ==`, or
+  `== build: <prefix> ==` header before each. `test_run_get` returns one part of a failed
+  run's log, at most 4,000 characters: `find` takes a test name or string, and
+  `from_line` with `to_line` takes a line range, counted from 1. `find` returns the
+  pytest failure section whose title names the test, else the lines around the first
+  match, and lists up to 10 later matching lines. The reply gives `log_lines`,
+  `from_line`, `to_line`, and `left_out`; `output=true` also gives `log_lines`. A passing
+  run returns no output text. The log is chosen only by `test_run_id` within the caller's
+  run, never by a path, and a reused run reads the log of the run it copies. A log over
+  5 MB keeps its first 1 MB and last 4 MB. The logs of all runs hold at most 50 MB, and
+  the oldest go first. `run_finish` and `run_close` delete the run's logs, and a runner
+  that ends after that deletes its own.
 - `tests_run` reuses a passing run instead of running again when an earlier run of the
   same run used the same command on the same working tree: the same `HEAD`, the same
   tracked changes (`git status --untracked-files=no`), and the same contents of every

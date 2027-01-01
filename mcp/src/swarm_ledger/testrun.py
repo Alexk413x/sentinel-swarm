@@ -9,25 +9,21 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from . import testing
+from . import testing, testlog
 from .clock import parse_stamp, stamp, utcnow
 from .db import connect, write_tx
 from .lock import pid_alive
 from .pool import base_python, hidden_console_flags
 from .settings import DEFAULT_TEST_TIMEOUT_S
+from .testlog import log_path
 
 LAUNCHER = Path(__file__).resolve().parents[2] / "launch" / "ledger.py"
-LOG_DIR = "test-runs"
 SERVER_LOG = "server.log"
 WAKE_REASON = "test_run"
 LAUNCH_GRACE_S = 60
 OVERRUN_GRACE_S = 120
 NO_RUNNER = "the test runner process ended without recording a result"
 DEFAULT_LABEL = "default"
-
-
-def log_path(db_path: Path, test_run_id: int) -> Path:
-    return db_path.parent / LOG_DIR / f"{test_run_id}.log"
 
 
 def runner_command(repo_root: Path, db_path: Path, test_run_id: int) -> list[str]:
@@ -193,17 +189,12 @@ def _execute_parts(
     parts: list[dict], row: sqlite3.Row, repo_root: Path, log: Path
 ) -> testing.TestResult:
     patterns = json.loads(row["skip_patterns_json"] or "[]")
-    results = [
-        (
-            part["prefix"] or DEFAULT_LABEL,
-            testing.result_of(
-                part["command"],
-                testing.execute(part["command"], repo_root, row["timeout_s"], log),
-                patterns,
-            ),
-        )
-        for part in parts
-    ]
+    results = []
+    for part in parts:
+        label = part["prefix"] or DEFAULT_LABEL
+        testlog.mark(log, label)
+        executed = testing.execute(part["command"], repo_root, row["timeout_s"], log)
+        results.append((label, testing.result_of(part["command"], executed, patterns)))
     return testing.combine_results(results)
 
 
@@ -214,20 +205,17 @@ def build_parts_of(row: sqlite3.Row) -> list[dict]:
 def _execute_builds(row: sqlite3.Row, repo_root: Path, log: Path) -> testing.BuildResult:
     parts = build_parts_of(row)
     if not parts:
+        testlog.mark(log, "build")
         return testing.build_result(
             testing.execute(row["build_command"], repo_root, row["timeout_s"], log)
         )
-    return testing.combine_builds(
-        [
-            (
-                part["prefix"] or DEFAULT_LABEL,
-                testing.build_result(
-                    testing.execute(part["command"], repo_root, row["timeout_s"], log)
-                ),
-            )
-            for part in parts
-        ]
-    )
+    results = []
+    for part in parts:
+        label = part["prefix"] or DEFAULT_LABEL
+        testlog.mark(log, f"build: {label}")
+        executed = testing.execute(part["command"], repo_root, row["timeout_s"], log)
+        results.append((label, testing.build_result(executed)))
+    return testing.combine_builds(results)
 
 
 def run(repo_root: Path, db_path: Path, test_run_id: int) -> None:
@@ -239,6 +227,7 @@ def run(repo_root: Path, db_path: Path, test_run_id: int) -> None:
         if row is None:
             return
         log = log_path(db_path, test_run_id)
+        log.unlink(missing_ok=True)
         parts = parts_of(row)
         if parts:
             result = _execute_parts(parts, row, repo_root, log)
@@ -251,7 +240,7 @@ def run(repo_root: Path, db_path: Path, test_run_id: int) -> None:
         if result.ok and stale is None and row["build_command"]:
             build = _execute_builds(row, repo_root, log)
         record(conn, test_run_id, result, stale, build)
-        log.unlink(missing_ok=True)
+        testlog.settle_log(conn, db_path, test_run_id)
     finally:
         conn.close()
 

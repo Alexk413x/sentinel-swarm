@@ -670,11 +670,10 @@ def tests_run(
     The suite runs in its own process under the ledger server, bounded by test_timeout_s. The
     call returns the recorded result when the run ends within about 20 seconds; otherwise it
     returns state: running with the test_run_id, and a wake-up names the result once it is
-    recorded. test_run_get reads a run, with its full output. The result's output is a
-    summary: the tail of a pass, or the first traceback and the short test summary of a
-    failure. When a passing run in this run used the same command on an unchanged working
-    tree, the ledger records a copy of it instead of running again and returns reused: true
-    with reused_from.
+    recorded. A result carries the verdict and counts, not the output; test_run_get reads
+    a failed run's output. When a passing run in this run used the same command on an
+    unchanged working tree, the ledger records a copy of it instead of running again and
+    returns reused: true with reused_from.
     """
     ...
 
@@ -684,10 +683,18 @@ def test_run_get(
     caller: CallerName,
     test_run_id: int,
     output: bool = False,
+    find: Annotated[
+        str | None,
+        Field(description="A test name or string; returns the log lines around it."),
+    ] = None,
+    from_line: Annotated[int | None, Field(description="First log line to return.")] = None,
+    to_line: Annotated[int | None, Field(description="Last log line to return.")] = None,
     agent_id: str | None = _STAMPED_AGENT_ID,
 ) -> dict[str, Any]:
     """Returns one test run of this run: its state, counts, and verdict. A failed run also
-    returns its failure text with output=true; a passing run returns none."""
+    returns its failure summary with output=true, or one part of its log, at most 4,000
+    characters, with find or with from_line and to_line. A passing run returns none. Read
+    the log this way; do not run tests again to see output."""
     ...
 
 

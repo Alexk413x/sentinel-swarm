@@ -66,6 +66,7 @@ when that text says more wait, or when a wake-up carries no messages.
    `state: "running"` with its `test_run_id`: end your turn, and a wake-up names the
    result when the ledger records it. A result carries the verdict and counts, not the
    output. For a failed run, call `test_run_get(test_run_id, output=true)`.
+   For more of its log, pass `find=<test name>` or `from_line` and `to_line`, not a new run.
    A run of your file takes under 3 minutes. A longer one means the tests are too slow
    or do too much for one file: speed them up, or tell your Lead to split the file.
 7. `graph_upsert(nodes=[...])` for your file's node or nodes. The node shape is
