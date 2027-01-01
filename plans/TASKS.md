@@ -5,6 +5,7 @@
 
 ## Planned
 
+- Review by a fresh Coder (`plans/coder-review.md`), after Alex reviews the plan. Check: each ledger rule in the plan has a test that refuses the violation.
 - Typed messages and staged drafts (`plans/typed-messages.md`), after Alex reviews the plan. Check: the four checks in its order of work pass.
 - Keep a live run's ledger server off a working tree under edit: serve a copy, or pin the pool workers to the server's version. Done when a test shows an edit to the source does not reach a running server.
 - Count every suite for runners with no summary line: a cargo run reads only the first `test result:` line, and a Go suite's `--- SKIP` lines are dropped when the same command also prints a pytest summary (`testing.py` `_parse_counts`). Check: a skip in each case fails the run.
