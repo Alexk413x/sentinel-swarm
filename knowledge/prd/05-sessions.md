@@ -190,18 +190,18 @@ wake-up the caller owes, and returns a `next` field with the exact call to make.
 ## Held wake-ups
 
 Each delivery wakes its reader, which re-reads its whole context. So the ledger holds the
-wake-up for a `done` message, and for `handoff_submit`, while another child of the reader
-works. Every other wake-up, a `blocked`, `question`, or `change` message included, goes at
+wake-up for a `done` message, and for `handoff_submit`, while another agent below the
+reader works: a child, or a child's child at any depth. Every other wake-up, a `blocked`, `question`, or `change` message included, goes at
 once. A test result and a user directive are never held.
 
-- A child works when it has not ended, its state is `working` (or `handed_up` with its file
+- An agent works when it has not ended, its state is `working` (or `handed_up` with its file
   `returned`), and it has no open file wait and no open permission request. An idle,
-  parked, waiting, or ended child does not work. The sender does not count, so the last
-  child to report wakes the reader.
+  parked, waiting, or ended agent does not work. The sender does not count, so the last
+  agent to report wakes the reader.
 - A held wake-up is a `wakeups` row with `hold = 1`. Its `next` says to call nothing, and
   `owed`, the Stop hook, `resume_parked`, and the watchdog's `wake_unsent` and
   `driver_unsent` leave it out.
-- The ledger releases it (`hold = 2`, `released_at`) when no child of the reader works, or
+- The ledger releases it (`hold = 2`, `released_at`) when no agent below the reader works, or
   30 minutes after it was owed. It checks at each `owed` and `self_owed` post, each
   `resume_parked`, and each watchdog pass. `wake_unsent` counts from `released_at`.
 - A wake-up that goes at once takes every held one for the same reader with it: the
@@ -214,7 +214,8 @@ once. A test result and a user directive are never held.
 - When the reader has no unread message left after `message_inbox` or an acknowledged
   inbox claim, the ledger settles the held and released message wake-ups. It settles a
   held handoff wake-up once the sender has no `submitted` handoff.
-- A Lead waiting on its Coders is idle, so it does not hold its Manager's wake-ups.
+- A Lead waiting on its Coders is idle, but its working Coders hold its Manager's
+  wake-ups, so a Manager wakes once.
 
 ## Wake-up delivery
 

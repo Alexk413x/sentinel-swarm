@@ -278,6 +278,9 @@ deleted file the same way and lists the node ids as `graph_pruned`.
 
 ## Lead review
 
+The Lead reads `handoff_diff(handoff_id)`: the change to the file and its test since
+the handoff before it, else since `HEAD`, capped at 20,000 characters, with the recorded
+test run. It opens a file only when the diff cannot settle a rating, and reruns no test.
 The ledger enforces this order:
 
 1. `score_record(kind="lead")` for the file. It is refused once `review_compare` has
@@ -329,7 +332,8 @@ The ledger enforces this order:
 Manager of the module's phase.
 
 - `accepted` refuses unless every file of the module is settled (see "Files and
-  claims"); a passing test run of scope `module` for the module, or of scope
+  claims"); either the Coders' file runs cover the module (below), or a passing test run
+  of scope `module` for the module, or of scope
   `phase` in the phase, exists after the module's last file decision. For either scope,
   each test path of this module must be held by the target of such a run. Separate passing
   runs may each hold part, such as one run per test suite; a run combines with others only
@@ -357,6 +361,27 @@ Manager of the module's phase.
 - `accepted` also sets the module to `approved`, so the run panel shows it done once its
   files are.
 - After an accepted review, the Manager releases the Lead with `agent_release`.
+
+The Coders' file runs cover a module, so no module run is needed, only when all of these
+hold:
+
+- The module has a test file. For each one (except the deleted test of an `incomplete`
+  file), the latest finished file run of it passed.
+- That run used the command the module scope builds for the same file today, and the
+  command holds `{target}`. A different `test_command_by_scope` for `module`, or a
+  command with no `{target}`, cannot prove coverage.
+- Its fingerprint still matches: `HEAD` and the contents of the file, its test, its
+  products, and the files it depends on, directly or through another dependency. A host
+  outside git has no fingerprint.
+- No source or test file of the module names a file of the phase outside that set (its
+  file name without the extension; the folder name for `__init__`, `index`, or `mod`).
+  The check reads Python, JavaScript, TypeScript, and Rust. A tested file in any other
+  language needs a module run, because it can use a file without naming it.
+- No `module` or `phase` run of this module that failed is newer than those file runs.
+
+The `approve` or `accept_incomplete` that settles the module's last file returns
+`tests_owed`: the test files that still need a module run, empty when the file runs cover
+the module. The Oracle's full run does not change.
 
 ## Phase hand-up
 

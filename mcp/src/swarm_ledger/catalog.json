@@ -2299,6 +2299,40 @@
    }
   },
   {
+   "name": "handoff_diff",
+   "title": "Handoff Diff",
+   "description": "Returns a handoff's diff of the file and its test since the handoff before it, else since\nHEAD, with its recorded test run. A Lead reads it to review.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "caller": {
+      "description": "Your own agent name, as the ledger registered it.",
+      "type": "string"
+     },
+     "handoff_id": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "caller",
+     "handoff_id"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true
+   },
+   "_meta": {
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "review_compare",
    "title": "Review Compare",
    "description": "Compares a handoff's self and lead review scores and flags disagreements; a Lead calls it.",
@@ -3554,6 +3588,7 @@
   "graph_upsert",
   "guidelines_get",
   "guidelines_set",
+  "handoff_diff",
   "handoff_submit",
   "idea_record",
   "issue_close",

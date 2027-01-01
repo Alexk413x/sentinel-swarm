@@ -262,6 +262,7 @@ SELECT_SETS = {
         "claim_file",
         "brief_create",
         "agent_spawn",
+        "handoff_diff",
         "score_record",
         "review_compare",
         "approve",

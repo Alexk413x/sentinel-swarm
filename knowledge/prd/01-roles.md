@@ -181,7 +181,9 @@
 - **Does:** breaks its phase into modules (`module_add`). Starts one Lead per module.
   Agrees with other Managers on one owner for any shared file before a Lead claims it.
   Reviews each Lead's result: whether the Lead met its tasks, and the files whose self
-  and Lead scores disagreed. Runs phase-scope tests on each module's target. Decides
+  and Lead scores disagreed. Runs a phase-scope test on a module only when
+  `module_review` refuses for one, and on each of the phase's test files before the
+  hand-up, as the cross-module check. Decides
   departures at its level. Records `module_review`, releases each accepted Lead, and
   hands the phase up to the Oracle.
 - **Owns:** the phase, its module breakdown, the boundaries between its Leads, and test

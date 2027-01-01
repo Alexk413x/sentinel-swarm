@@ -36,6 +36,10 @@ class LedgerHost:
 
     def adopt_run_profile(self, run_id: int | None) -> None: ...
 
+    def uncovered_module_tests(self, module_id: int) -> list[str] | None: ...
+
+    def _run_facts(self, conn: sqlite3.Connection, test_run_id: int) -> dict: ...
+
     def test_command_for(
         self,
         scope: str,

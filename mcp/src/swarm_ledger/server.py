@@ -730,6 +730,15 @@ def handoff_submit(
     ...
 
 
+@_tool(read_only=True)
+def handoff_diff(
+    caller: CallerName, handoff_id: int, agent_id: str | None = _STAMPED_AGENT_ID
+) -> dict[str, Any]:
+    """Returns a handoff's diff of the file and its test since the handoff before it, else since
+    HEAD, with its recorded test run. A Lead reads it to review."""
+    ...
+
+
 @_tool()
 def review_compare(
     caller: CallerName, handoff_id: int, agent_id: str | None = _STAMPED_AGENT_ID

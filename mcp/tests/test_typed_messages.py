@@ -504,5 +504,21 @@ def test_the_oracle_takes_a_released_wake_up_although_its_state_stays_working(
     assert ledger.take_self_wakeups(oracle) == []
     ledger.agent_idle("mgr2", "stop")
     ledger.agent_idle(MANAGER[1], "stop")
+    ledger.agent_idle(LEAD[1], "stop")
 
     assert len(ledger.take_self_wakeups(oracle)) == 1
+
+
+def test_a_managers_wake_up_waits_while_a_coder_below_its_leads_works(ledger: Ledger) -> None:
+    ctx, team = _team(ledger, 1)
+    ledger.agent_idle("mgr-agent", "stop")
+
+    posted = ledger.message_post(*LEAD, "mgr-p1-phase-1", "done", "done", ["file:src/c1.py"])
+
+    assert "holds this wake-up" in posted["next"]
+    ledger.release_held()
+    assert _wakes(ledger, "mgr-agent", [LEAD]) == []
+
+    _finish(ledger, team[0])
+
+    assert len(_wakes(ledger, "mgr-agent", [LEAD])) == 1

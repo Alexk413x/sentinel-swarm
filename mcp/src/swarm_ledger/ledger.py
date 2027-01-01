@@ -2379,7 +2379,7 @@ class Ledger(
         ).fetchone()
         if target is None or not target["session_name"]:
             return None
-        hold = holdable and wake.children_working(conn, to_agent_id, c.agent_id)
+        hold = holdable and wake.descendants_working(conn, to_agent_id, c.agent_id)
         cur = conn.execute(
             "INSERT INTO wakeups (run_id, from_agent_id, to_agent_id, to_name, to_session_name, "
             "reason, pointer, hold) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

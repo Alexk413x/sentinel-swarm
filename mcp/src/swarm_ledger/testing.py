@@ -289,11 +289,16 @@ def _git(repo_root: Path, *args: str, stdin: str | None = None) -> str | None:
             input=stdin,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def head_content(repo_root: Path, path: str) -> str:
+    return _git(repo_root, "show", f"HEAD:{path}") or ""
 
 
 def tree_fingerprint(repo_root: Path, claimed: list[str], whole_tree: bool = True) -> str | None:

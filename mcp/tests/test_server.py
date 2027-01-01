@@ -72,6 +72,7 @@ def test_the_read_only_tools_carry_the_read_only_hint():
         "events",
         "analytics_query",
         "test_run_get",
+        "handoff_diff",
     }
 
 

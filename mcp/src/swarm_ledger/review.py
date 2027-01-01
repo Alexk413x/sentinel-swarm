@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import sqlite3
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from . import graph, notify, rekey, rubric, settle, testrun, versions
@@ -33,7 +34,15 @@ from .identity import (
 from .queries import logical_state
 from .rubric import Rating
 from .settings import command_line
-from .testing import build_command, holds_only, plan_parts, summarize_output, tree_fingerprint
+from .testing import (
+    build_command,
+    head_content,
+    holds_only,
+    path_prefix,
+    plan_parts,
+    summarize_output,
+    tree_fingerprint,
+)
 
 _SCOPE_ROLE = {"file": "coder", "module": "lead", "phase": "manager", "full": "oracle"}
 _PARENT_ROLE = {"manager": "oracle", "lead": "manager", "coder": "lead"}
@@ -49,6 +58,10 @@ DEFERRAL_KINDS = tuple(_DEFERRAL_LEVEL)
 BUILD_OUTPUT_CHARS = 2000
 INLINE_WAIT_S = 20.0
 _WAIT_POLL_S = 0.2
+DIFF_CHARS = 20000
+# Languages where one file cannot use another without naming it.
+_NAMES_FILES = frozenset({".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".rs"})
+_FOLDER_STEMS = frozenset({"__init__", "index", "mod"})
 
 _SELECT_RE = re.compile(r"(?is)^\s*select\b")
 
@@ -90,6 +103,11 @@ def _lead_may_upsert(
             "a Lead updates only nodes that span two or more files; a node on one of its "
             "module's files belongs to that file's Coder"
         )
+
+
+def _reference_name(path: str) -> str:
+    parsed = PurePosixPath(path)
+    return parsed.parent.name if parsed.stem in _FOLDER_STEMS else parsed.stem
 
 
 def _criterion_text(dimension: str, criterion: str) -> str:
@@ -725,12 +743,108 @@ class ReviewMixin(LedgerHost):
             file_row,
             *self._products(file_row["file_id"]),
             *self.conn.execute(
-                "SELECT f.path, f.test_path FROM file_deps d "
-                "JOIN files f ON f.file_id = d.depends_on_file_id WHERE d.file_id = ?",
+                "WITH RECURSIVE deps(file_id) AS ("
+                "SELECT depends_on_file_id FROM file_deps WHERE file_id = ? "
+                "UNION SELECT d.depends_on_file_id FROM file_deps d "
+                "JOIN deps ON d.file_id = deps.file_id) "
+                "SELECT path, test_path FROM files WHERE file_id IN (SELECT file_id FROM deps)",
                 (file_row["file_id"],),
             ),
         ]
         return [path for row in rows for path in (row["path"], row["test_path"]) if path]
+
+    def uncovered_module_tests(self, module_id: int) -> list[str] | None:
+        """The module's test files that still need a module run, [] when the recorded file
+        runs cover them all, and None when the module has no test file."""
+        module = self.conn.execute(
+            "SELECT p.run_id, p.phase_id FROM modules m "
+            "JOIN phases p ON p.phase_id = m.phase_id WHERE m.module_id = ?",
+            (module_id,),
+        ).fetchone()
+        self.adopt_run_profile(module["run_id"])
+        files = self.conn.execute(
+            "SELECT * FROM files WHERE module_id = ? AND state != 'superseded'", (module_id,)
+        ).fetchall()
+        tested = [
+            f
+            for f in files
+            if f["test_path"]
+            and (f["state"] != "incomplete" or (self.repo_root / f["test_path"]).exists())
+        ]
+        if not tested:
+            return None
+        every = [f["test_path"] for f in tested]
+        if self._names_an_uncovered_file(module["phase_id"], files):
+            return every
+        runs = {f["test_path"]: self._covering_run(module, module_id, f) for f in tested}
+        owed = [test for test, row in runs.items() if row is None]
+        if owed:
+            return owed
+        oldest = min(row["reused_from"] or row["test_run_id"] for row in runs.values() if row)
+        later = self.conn.execute(
+            "SELECT t.* FROM test_runs t JOIN agents a ON a.agent_id = t.agent_id "
+            "WHERE t.test_run_id > ? AND t.state != 'running' AND "
+            "((t.scope = 'module' AND a.module_id = ?) OR (t.scope = 'phase' AND a.phase_id = ?))",
+            (oldest, module_id, module["phase_id"]),
+        )
+        return every if any(not test_run_passed(row) for row in later) else []
+
+    def _covering_run(
+        self, module: sqlite3.Row, module_id: int, file_row: sqlite3.Row
+    ) -> sqlite3.Row | None:
+        test = file_row["test_path"]
+        by_path = self.settings.test_command_by_path
+        prefix = path_prefix(by_path, test)
+        template = by_path[prefix] if prefix else self.settings.test_template("file")
+        if "{target}" not in (template or ""):
+            return None
+        try:
+            command = self.test_command_for("file", test)
+            module_command = self.test_command_for(
+                "module", test, run_id=module["run_id"], module_id=module_id
+            )
+        except LedgerError:
+            return None
+        if command != module_command:
+            return None
+        row = self.conn.execute(
+            "SELECT * FROM test_runs WHERE run_id = ? AND scope = 'file' AND target = ? "
+            "AND command = ? AND state != 'running' ORDER BY test_run_id DESC LIMIT 1",
+            (module["run_id"], test, command),
+        ).fetchone()
+        if row is None or not test_run_passed(row) or row["fingerprint"] is None:
+            return None
+        paths = self._file_scope_paths(file_row)
+        current = tree_fingerprint(self.repo_root, paths, whole_tree=False)
+        return row if row["fingerprint"] == current else None
+
+    def _names_an_uncovered_file(self, phase_id: int, files: list[sqlite3.Row]) -> bool:
+        claimed = {
+            path
+            for row in self.conn.execute(
+                "SELECT f.path, f.test_path FROM files f "
+                "JOIN modules m ON m.module_id = f.module_id "
+                "WHERE m.phase_id = ? AND f.state != 'superseded'",
+                (phase_id,),
+            )
+            for path in (row["path"], row["test_path"])
+            if path
+        }
+        for file_row in files:
+            covered = set(self._file_scope_paths(file_row))
+            names = {_reference_name(p) for p in claimed - covered}
+            names -= {_reference_name(p) for p in covered} | {""}
+            for path in (file_row["path"], file_row["test_path"]):
+                if not path or not (self.repo_root / path).is_file():
+                    continue
+                if PurePosixPath(path).suffix not in _NAMES_FILES:
+                    if file_row["test_path"]:
+                        return True
+                    continue
+                text = (self.repo_root / path).read_text(encoding="utf-8", errors="replace")
+                if any(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) for name in names):
+                    return True
+        return False
 
     def _claimed_paths(self, run_id: int | None) -> list[str]:
         paths = [
@@ -1382,6 +1496,66 @@ class ReviewMixin(LedgerHost):
             "disagreements": disagreements,
         }
 
+    def _tests_owed(self, module_id: int) -> dict:
+        if settle.unsettled_files(self.conn, self.repo_root, module_id):
+            return {}
+        owed = self.uncovered_module_tests(module_id)
+        return {} if owed is None else {"tests_owed": owed}
+
+    def handoff_diff(self, caller: str, agent_id: str, handoff_id: int) -> dict:
+        c = resolve(self.conn, caller, agent_id)
+        require_role(c, "lead", "manager")
+        if c.role == "lead":
+            handoff_row, file_row = self._lead_handoff(c, handoff_id)
+        else:
+            handoff_row = self.conn.execute(
+                "SELECT h.* FROM handoffs h JOIN files f ON f.file_id = h.file_id "
+                "JOIN modules m ON m.module_id = f.module_id "
+                "WHERE h.handoff_id = ? AND m.phase_id = ?",
+                (handoff_id, c.phase_id),
+            ).fetchone()
+            if handoff_row is None:
+                raise LedgerError(f"no handoff {handoff_id} in your phase")
+            file_row = self.conn.execute(
+                "SELECT * FROM files WHERE file_id = ?", (handoff_row["file_id"],)
+            ).fetchone()
+        before = self.conn.execute(
+            "SELECT version_id, test_version_id FROM handoffs "
+            "WHERE file_id = ? AND handoff_id < ? ORDER BY handoff_id DESC LIMIT 1",
+            (file_row["file_id"], handoff_id),
+        ).fetchone()
+        diff = "".join(
+            self._version_diff(
+                path,
+                handoff_row[column],
+                before[column] if before is not None else None,
+            )
+            for column, path in (
+                ("version_id", file_row["path"]),
+                ("test_version_id", file_row["test_path"]),
+            )
+            if path and handoff_row[column] is not None
+        )
+        result = {"handoff_id": handoff_id, "path": file_row["path"], "diff": diff[:DIFF_CHARS]}
+        if len(diff) > DIFF_CHARS:
+            result["truncated"] = True
+        if handoff_row["test_run_id"] is not None:
+            result["test_run"] = self._run_facts(self.conn, handoff_row["test_run_id"])
+        return result
+
+    def _version_diff(self, path: str, version_id: int, before_id: int | None) -> str:
+        def content(wanted: int) -> str:
+            row = self.conn.execute(
+                "SELECT content FROM versions WHERE version_id = ?", (wanted,)
+            ).fetchone()
+            return bytes(row["content"]).decode("utf-8", errors="replace")
+
+        old = head_content(self.repo_root, path) if before_id is None else content(before_id)
+        lines = difflib.unified_diff(
+            old.splitlines(), content(version_id).splitlines(), path, path, lineterm=""
+        )
+        return "".join(f"{line}\n" for line in lines)
+
     def approve(
         self, caller: str, agent_id: str, handoff_id: int, notes: str | None = None
     ) -> dict:
@@ -1473,6 +1647,7 @@ class ReviewMixin(LedgerHost):
                 )
 
         result = row_dict(self.conn, "handoffs", "handoff_id", handoff_id)
+        result |= self._tests_owed(file_row["module_id"])
         if floor_dimensions:
             result["floor_pass_dimensions"] = floor_dimensions
         if woken:
@@ -1908,6 +2083,7 @@ class ReviewMixin(LedgerHost):
             deferral_id = cur.lastrowid
 
         result = row_dict(self.conn, "deferrals", "deferral_id", deferral_id)
+        result |= self._tests_owed(file_row["module_id"])
         if woken:
             result["woken_waiters"] = [
                 {"name": w["to_name"], "next": self.next_step(w)} for w in woken

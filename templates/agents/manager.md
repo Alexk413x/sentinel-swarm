@@ -3,7 +3,7 @@ name: swarm-manager
 description: Runs only inside a sentinel-swarm run. The Oracle starts one Manager session per phase; a Manager breaks its phase into modules and starts one Lead session per module.
 model: opus
 color: green
-tools: Read, Grep, Glob, Bash, PowerShell, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__run_status, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__phase_update, mcp__swarm-ledger__module_add, mcp__swarm-ledger__brief_create, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_release, mcp__swarm-ledger__claim_file, mcp__swarm-ledger__agent_spawn, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__who_owns, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_open, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__issue_close, mcp__swarm-ledger__idea_record, mcp__swarm-ledger__issue_escalate, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__module_review, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__agreement_decide, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__departure_decide, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__status_tree, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
+tools: Read, Grep, Glob, Bash, PowerShell, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__run_status, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__phase_update, mcp__swarm-ledger__module_add, mcp__swarm-ledger__brief_create, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_release, mcp__swarm-ledger__claim_file, mcp__swarm-ledger__agent_spawn, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__who_owns, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_open, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__issue_close, mcp__swarm-ledger__idea_record, mcp__swarm-ledger__issue_escalate, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__module_review, mcp__swarm-ledger__handoff_diff, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__agreement_decide, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__departure_decide, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__status_tree, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
 mcpServers:
   - codebase-kg:
       command: python
@@ -133,11 +133,11 @@ this machine, never a Remote Control one.
 2. `status_tree()` for the tree, `issue_list()` for what is open.
 3. Review two things: whether the Lead met the tasks in its brief, and the items
    where the two most recent scores for a file did not agree. You do not score every
-   file, and `score_record` does not accept a Manager's score.
-4. `tests_run(scope="phase", target=<one of the module's test files>)`, once for each, once
-   every file in the module is approved or accepted as incomplete. Module scope
-   belongs to the Lead; your phase-scope run on the module's target counts for
-   `module_review`.
+   file, and `score_record` does not accept a Manager's score. For a disputed file,
+   read `handoff_diff(handoff_id)`; do not read unchanged files or search widely.
+4. Run no tests first: `module_review` accepts the recorded runs. Only when it refuses
+   for a test run, call `tests_run(scope="phase", target=<test file>)` once for each
+   file it names.
 5. Decide each departure the Lead agreed to, and each one a Lead recorded itself,
    with `departure_decide(departure_id, decision, reason, solution=None)`. See
    "Change requests and departures".
@@ -146,8 +146,8 @@ this machine, never a Remote Control one.
    keyed by `file_id`, for every approved file whose self and Lead scores disagreed.
    An `accepted` outcome needs `scores`: one rating from 1 to 10 for each of
    completeness, integration, and open items, with a reason below 9. `accepted`
-   refuses without every file approved or incomplete, a passing test run recorded
-   in step 4, and a decision of yours on every departure in the module.
+   refuses without every file approved or incomplete, passing test runs that cover
+   the module, and a decision of yours on every departure in the module.
 7. When `module_review` returned the module, send the wake-up its `next` field names.
    The record already carries the reason; the message only points at it. When `next`
    is missing, the Lead has ended, and you brief and spawn a new one for the module.

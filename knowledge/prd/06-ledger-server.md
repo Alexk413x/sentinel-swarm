@@ -283,7 +283,7 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
 | Ownership | `claim_file` (Lead, Manager), `file_move` (Lead), `release_file`, `who_owns`, `wait_for` (Coder, Lead), `file_delete` (Coder) |
 | Messages and directives | `message_post`, `message_inbox`, `directive_submit`, `directive_inbox`, `directive_ack`, `directive_resolve`, `user_ask` |
 | Tests and graph | `tests_run`, `test_run_get`, `graph_upsert` |
-| Review | `score_record`, `handoff_submit`, `review_compare`, `approve`, `return_work`, `attempt_record`, `accept_incomplete`, `file_accept_incomplete` (Oracle), `version_restore`, `module_review`, `phase_review` |
+| Review | `score_record`, `handoff_submit`, `handoff_diff` (Lead, Manager), `review_compare`, `approve`, `return_work`, `attempt_record`, `accept_incomplete`, `file_accept_incomplete` (Oracle), `version_restore`, `module_review`, `phase_review` |
 | Issues | `issue_open`, `issue_list`, `issue_close`, `idea_record`, `issue_escalate` |
 | Agreements | `cr_open`, `cr_accept`, `cr_complete`, `cr_verify`, `cr_list`, `departure_record`, `departure_decide`, `shortfall_record`, `deferral_propose`, `agreement_decide`, `override_grant` |
 | Reporting | `status_tree`, `report_build`, `analytics_query` (one read-only SELECT, Oracle only), `events(target_agent_id, limit)`, `ledger_info` |
@@ -321,7 +321,7 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
 - A tool that writes nothing carries the MCP annotation `readOnlyHint: true`, so Claude
   Code runs several of them from one message in parallel: `ledger_info`, `brief_get`,
   `who_owns`, `issue_list`, `cr_list`, `run_status`, `status_tree`, `guidelines_get`,
-  `plan_unlocked`, `events`, `analytics_query`, and `test_run_get`. A tool that marks a row is not
+  `plan_unlocked`, `events`, `analytics_query`, `test_run_get`, and `handoff_diff`. A tool that marks a row is not
   read-only: `message_inbox` marks its messages read, and `directive_inbox` sets
   `notified_at` and `seen_at`. Mark a new tool read-only only when it writes no row, file, or session.
 - `tests_run(scope, target, force, include_slow)` is role-bound: `file` to the Coder
@@ -331,7 +331,8 @@ Before any tool runs, the server checks the stamped `agent_id`, for every client
   claim: a scope's test file, with an optional `::` selector, or a folder (or Go `dir/...`)
   whose test files are all the scope's. A command with no `{target}` cannot be narrowed
   and runs as configured. `module_review(accepted)` needs passing runs that together hold
-  every test file of the module. It leaves out the test of a file settled as `incomplete`
+  every test file of the module, or file runs that cover it (see "Module review" in
+  [02-run-lifecycle.md](02-run-lifecycle.md)). It leaves out the test of a file settled as `incomplete`
   once that test no longer exists on disk. `tests_run` builds the scope's command: `test_command_by_scope.<scope>`, else the
   profile's `test_command`, with `{target}` replaced, or removed for no target. When the
   profile holds `test_command_by_path`, a call may run one command per path prefix and

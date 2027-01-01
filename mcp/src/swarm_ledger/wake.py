@@ -178,10 +178,16 @@ def route_wakeup(
     return Delivery("send" if live else "send_or_resume", target, send, resume)
 
 
-def children_working(conn: sqlite3.Connection, agent_id: str, excluding: str | None = None) -> bool:
+def descendants_working(
+    conn: sqlite3.Connection, agent_id: str, excluding: str | None = None
+) -> bool:
     # A returned Coder keeps the handed_up state while it reworks the file.
     found = conn.execute(
-        "SELECT 1 FROM agents a WHERE a.parent_agent_id = ? AND a.agent_id IS NOT ? "
+        "WITH RECURSIVE below(agent_id) AS ("
+        "SELECT agent_id FROM agents WHERE parent_agent_id = ? "
+        "UNION SELECT a.agent_id FROM agents a JOIN below b ON a.parent_agent_id = b.agent_id) "
+        "SELECT 1 FROM agents a WHERE a.agent_id IN (SELECT agent_id FROM below) "
+        "AND a.agent_id IS NOT ? "
         "AND a.ended_at IS NULL AND (a.state = 'working' OR (a.state = 'handed_up' "
         "AND EXISTS (SELECT 1 FROM files f WHERE f.file_id = a.file_id "
         "AND f.state = 'returned'))) "
@@ -195,7 +201,7 @@ def children_working(conn: sqlite3.Connection, agent_id: str, excluding: str | N
 
 
 def release_held(conn: sqlite3.Connection) -> None:
-    """Releases each held wake-up whose reader has no working child or whose hold expired,
+    """Releases each held wake-up whose reader has no working descendant or whose hold expired,
     and settles one whose handoff no longer waits. Runs in the caller's write transaction."""
     conn.execute(
         f"UPDATE wakeups SET sent_at = {NOW} WHERE hold > 0 AND sent_at IS NULL "
@@ -207,7 +213,7 @@ def release_held(conn: sqlite3.Connection) -> None:
         "FROM wakeups WHERE hold = 1 AND sent_at IS NULL"
     ).fetchall()
     for row in held:
-        if row["expired"] or not children_working(conn, row["to_agent_id"]):
+        if row["expired"] or not descendants_working(conn, row["to_agent_id"]):
             conn.execute(
                 f"UPDATE wakeups SET hold = 2, released_at = {NOW} WHERE wakeup_id = ?",
                 (row["wakeup_id"],),
@@ -233,8 +239,8 @@ def absorb_held(conn: sqlite3.Connection, to_agent_id: str, wakeup_id: int) -> N
 
 def held_step(name: str) -> str:
     return (
-        f"Nothing to call: the ledger holds this wake-up until {name}'s working children stop, "
-        f"at most {HOLD_MAX_MINUTES} minutes."
+        f"Nothing to call: the ledger holds this wake-up until the agents working below "
+        f"{name} stop, at most {HOLD_MAX_MINUTES} minutes."
     )
 
 

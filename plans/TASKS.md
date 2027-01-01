@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2026-12-31: Leads and Managers reuse the Coders' test runs, review from `handoff_diff`, and a Manager's `done` wake-ups wait on its whole subtree, not committed. Evidence: 6 of the new tests in `mcp/tests/test_recorded_runs.py` and `test_a_managers_wake_up_waits_while_a_coder_below_its_leads_works` failed before the change; the other new tests assert refusals that already held. 2618 tests pass, 3 skipped, and 152 mod tests pass. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: Typed messages and held `done` and handoff wake-ups (`plans/typed-messages.md` steps 1 to 3), not committed. Evidence: the new tests in `mcp/tests/test_typed_messages.py` and `hooks/register.test.ts` failed before the change and pass with it. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: The Coder role says to write no code comment by default. Evidence: the plugin surface tests pass.
 - 2026-12-31: A test result carries no output text; a failed run's text comes back only on request. `test_run_get` returned the whole stored output before. Evidence: the changed tests failed before the change and passes with it.
