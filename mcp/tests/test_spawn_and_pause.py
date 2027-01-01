@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -251,6 +252,8 @@ def test_session_options_omits_effort_and_quiets_the_session_by_default(
         "preferredNotifChannel": "notifications_disabled",
         "inputNeededNotifEnabled": False,
         "agentPushNotifEnabled": False,
+        "autoMemoryEnabled": False,
+        "claudeMdExcludes": [(Path(os.environ["CLAUDE_CONFIG_DIR"]) / "CLAUDE.md").as_posix()],
     }
 
 

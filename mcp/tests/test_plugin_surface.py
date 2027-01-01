@@ -271,10 +271,8 @@ SELECT_SETS = {
         "issue_list",
     )
     | {"mcp__codebase-kg__kg_search", "SendMessage"},
-    "coder": _ledger_set(
-        "who_owns", "tests_run", "graph_upsert", "message_inbox", "issue_list", "cr_list"
-    )
-    | {"mcp__codebase-kg__kg_search", "SendMessage"},
+    "coder": _ledger_set("who_owns", "tests_run", "graph_upsert", "message_inbox")
+    | {"mcp__codebase-kg__kg_search"},
     "driver": _ledger_set("message_inbox", "drive_checkin", "drive_issue") | {"SendMessage"},
 }
 END_SELECTS = {

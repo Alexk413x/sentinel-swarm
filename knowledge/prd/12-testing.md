@@ -151,7 +151,7 @@ shown. Compare a new measurement with the same measure under similar load.
   | Oracle | 47 (25,518 B) | 15 (9,018 B) |
   | Manager | 33 (18,785 B) | 9 (6,876 B) |
   | Lead | 35 (23,201 B) | 10 (10,699 B) |
-  | Coder | 25 (15,322 B) | 6 (3,031 B) |
+  | Coder | 25 (15,322 B) | 4 (2,648 B) |
   | Driver | 10 (5,690 B) | 3 (1,916 B) |
 
   The tools out of the up-front set: `ledger_info` 196 B, `brief_get` 610 B, `brief_ack`

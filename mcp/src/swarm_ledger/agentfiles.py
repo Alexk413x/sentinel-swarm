@@ -442,12 +442,12 @@ def session_options(
     payload = json.loads(SESSION_SETTINGS)
     if prompt_cache_ttl:
         payload["promptCacheTtl"] = prompt_cache_ttl
-    payload.update(_notification_settings(repo_root, role))
+    payload.update(_host_settings(repo_root, role))
     options += ["--settings", json.dumps(payload)]
     return options
 
 
-def _notification_settings(repo_root: Path, role: str) -> dict[str, object]:
+def _host_settings(repo_root: Path, role: str) -> dict[str, object]:
     from .settings import load_settings
 
     settings = load_settings(repo_root)
@@ -458,4 +458,7 @@ def _notification_settings(repo_root: Path, role: str) -> dict[str, object]:
     }
     if not wanted.alerts:
         found["preferredNotifChannel"] = "notifications_disabled"
+    if not settings.user_context:
+        found["autoMemoryEnabled"] = False
+        found["claudeMdExcludes"] = [(config_dir().absolute() / "CLAUDE.md").as_posix()]
     return found

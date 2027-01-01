@@ -16,6 +16,8 @@ claude "You are <name>. Read your brief from the swarm ledger and follow it." --
   --allowedTools <file tools> --settings '{"worktree":{"bgIsolation":"none"}}'
 ```
 
+- `--settings` also carries the keys of "User context" and "Per-role settings" below, and
+  the notification keys of `session_notifications`.
 - `--permission-mode` comes from the role's `permission_mode` setting, never from the
   role file. A role with no setting starts in the user's own
   `permissions.defaultMode`: the launch passes no flag, and Claude Code reads the
@@ -119,8 +121,9 @@ ledger and knows the session id, which is the child's `agent_id`.
   the user's answers.
 
 Each role's first tool call is then one `ToolSearch` `select:` of its working set,
-without the start-call tools. A tool a role calls only at the end of its work stays
-out of that set: the Coder loads `score_record` and `handoff_submit`, and the Driver
+without the start-call tools. A tool a role does not call in most sessions stays out
+of that set: the Coder loads `SendMessage`, `cr_list`, and `issue_list` only when it
+needs them. A tool a role calls only at the end of its work stays out too: the Coder loads `score_record` and `handoff_submit`, and the Driver
 loads `drive_done`, with a second `select:` just before the first call. Tool search is
 on by default, so a session starts with tool names only and loads a schema when a
 `select:` names it. A tool taken out of a role's set saves its schema bytes in every
@@ -928,6 +931,35 @@ the file. See [13-platform-facts.md](13-platform-facts.md).
   any reason (`serve._shut_down` releases a lock its own pid owns), and, self-healing,
   the next `run_start` that finds a lock whose pid is no longer alive treats it as
   stale and takes it.
+
+## User context
+
+Unless the `user_context` setting is `true`, every session the plugin starts or resumes
+gets two keys in its `--settings` JSON:
+
+- `autoMemoryEnabled: false`: the session reads no auto memory.
+- `claudeMdExcludes: ["<config folder>/CLAUDE.md"]`: the session does not load the
+  user's `CLAUDE.md`. The config folder is `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
+
+The project's instruction files still load. The user's `~/.claude/rules/` files are not
+excluded.
+
+Checked on Claude Code 2.1.358 with `--bg` Haiku sessions in a folder of this repo:
+
+| Settings | Loaded | First request |
+|---|---|---|
+| neither key | user `CLAUDE.md`, project files, auto memory `MEMORY.md` | 58,027 tokens |
+| `autoMemoryEnabled: false` only | user `CLAUDE.md`, project files | 55,750 tokens |
+| `claudeMdExcludes` only | project files | 54,466 tokens |
+| both | project files | 52,185 tokens |
+
+A `--resume` with both keys kept the user file out. A session that started without the
+keys and resumes with them records the file as removed, but its request does not shrink:
+the text stays in the conversation's cached prefix.
+
+Not verified: that `autoMemoryEnabled: false` also stops the claude.ai account memory
+that Claude Code attaches in a folder where the user turned it on, and the exclude path
+on Windows.
 
 ## Per-role settings
 

@@ -45,11 +45,11 @@ when that text says more wait, or when a wake-up carries no messages.
    instead of waiting for the helpers. When the context says `brief_ack` was refused,
    or that a call was left out, make that call yourself; nothing else in the ledger
    works before `brief_ack` succeeds.
-2. `ToolSearch(query="select:mcp__swarm-ledger__who_owns,mcp__swarm-ledger__tests_run,mcp__swarm-ledger__graph_upsert,mcp__swarm-ledger__message_inbox,mcp__swarm-ledger__issue_list,mcp__swarm-ledger__cr_list,mcp__codebase-kg__kg_search,SendMessage", max_results=8)`
+2. `ToolSearch(query="select:mcp__swarm-ledger__who_owns,mcp__swarm-ledger__tests_run,mcp__swarm-ledger__graph_upsert,mcp__swarm-ledger__message_inbox,mcp__codebase-kg__kg_search", max_results=5)`
    It loads the tools you use most in one call. The ledger server can still be
    connecting when your session opens, and this call waits until it connects. Never
    conclude that the ledger is missing before this call returns. Load any other tool the
-   same way when you first need it.
+   same way when you first need it, such as `SendMessage`, `cr_list`, and `issue_list`.
 3. `who_owns(path)` when you need to confirm which paths are yours; your Lead claimed
    them before it briefed you.
 4. Search the code graph at the symbol level: `kg_search` for functions and classes
@@ -100,8 +100,9 @@ when that text says more wait, or when a wake-up carries no messages.
    apply, such as accessibility on a file that is not UI. A refusal repeats the key
    list; fix the keys and call again, do not guess.
 9. `handoff_submit(file_id, open_issues=[...], departures=[...])`.
-10. Send the `SendMessage` that the handoff's `next` field names, then end your turn.
-    The Stop hook blocks your stop until you have messaged your Lead.
+10. When the handoff's `next` field names a `SendMessage`, load it with
+    `ToolSearch(query="select:SendMessage")` and send it, then end your turn. The Stop
+    hook blocks your stop until you have messaged your Lead.
 
 Fixing your own work before the handoff is not an escalation attempt; only a return
 from your Lead is.

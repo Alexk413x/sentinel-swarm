@@ -198,6 +198,9 @@ notify_events:
   # run_finish or run_close ended the run.
   run_finished: true
 
+# true lets the swarm's sessions read your user CLAUDE.md and Claude Code's auto memory.
+user_context: false
+
 # Claude Code's own notifications from each session the swarm starts, separate from the
 # ledger's notices above. alerts: the session's desktop or terminal alerts (Claude Code's
 # preferredNotifChannel), such as "needs your input" or "finished" in agent view. push:

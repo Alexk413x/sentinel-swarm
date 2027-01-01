@@ -148,6 +148,8 @@ def test_session_options_builds_the_flags_from_the_role_file(tmp_path: Path) -> 
         "preferredNotifChannel": "notifications_disabled",
         "inputNeededNotifEnabled": False,
         "agentPushNotifEnabled": False,
+        "autoMemoryEnabled": False,
+        "claudeMdExcludes": [(Path(os.environ["CLAUDE_CONFIG_DIR"]) / "CLAUDE.md").as_posix()],
     }
 
 
@@ -178,6 +180,43 @@ def test_the_oracle_keeps_push_while_notify_has_push(tmp_path: Path) -> None:
     assert on["preferredNotifChannel"] == "notifications_disabled"
     off = _session_settings(tmp_path, "oracle", "notify: [os]\n")
     assert off["agentPushNotifEnabled"] is False
+
+
+def test_session_options_leave_out_the_user_context_by_default(tmp_path: Path) -> None:
+    settings = _session_settings(tmp_path, "coder", "")
+    assert settings["autoMemoryEnabled"] is False
+    user_file = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "CLAUDE.md"
+    assert settings["claudeMdExcludes"] == [user_file.as_posix()]
+
+
+def test_the_user_file_defaults_to_the_home_claude_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    settings = _session_settings(tmp_path, "lead", "")
+    assert settings["claudeMdExcludes"] == [(tmp_path / "home/.claude/CLAUDE.md").as_posix()]
+
+
+def test_a_relative_config_dir_still_gives_an_absolute_exclude(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "config")
+    settings = _session_settings(tmp_path, "lead", "")
+    assert settings["claudeMdExcludes"] == [(tmp_path / "config/CLAUDE.md").as_posix()]
+
+
+def test_user_context_true_keeps_the_users_memory_and_instructions(tmp_path: Path) -> None:
+    settings = _session_settings(tmp_path, "oracle", "user_context: true\n")
+    assert "autoMemoryEnabled" not in settings
+    assert "claudeMdExcludes" not in settings
+
+
+@pytest.mark.parametrize("value", ["", "false", "no", "off", "0"])
+def test_user_context_stays_off_for_a_false_or_empty_value(tmp_path: Path, value: str) -> None:
+    settings = _session_settings(tmp_path, "lead", f"user_context: {value}\n")
+    assert settings["autoMemoryEnabled"] is False
 
 
 def test_session_options_leaves_out_what_the_file_does_not_set(tmp_path: Path) -> None:

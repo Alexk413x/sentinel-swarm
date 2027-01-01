@@ -224,14 +224,15 @@ class SessionNotifications:
     push: bool = False
 
 
+def _switched_on(raw: object) -> bool:
+    return str(raw).strip().lower() not in _FALSE_WORDS | {"", "none"}
+
+
 def normalize_session_notifications(raw: object) -> SessionNotifications:
     fields_ = raw if isinstance(raw, dict) else {}
-
-    def on(key: str) -> bool:
-        value = fields_.get(key, False)
-        return str(value).strip().lower() not in _FALSE_WORDS | {"", "none"}
-
-    return SessionNotifications(alerts=on("alerts"), push=on("push"))
+    return SessionNotifications(
+        alerts=_switched_on(fields_.get("alerts")), push=_switched_on(fields_.get("push"))
+    )
 
 
 def normalize_context_windows(raw: object) -> dict[str, int]:
@@ -352,6 +353,7 @@ class Settings:
     notify_events: dict[str, bool | list[str]] = field(
         default_factory=lambda: dict(NOTIFY_EVENT_DEFAULTS)
     )
+    user_context: bool = False
     max_workers: int = DEFAULT_MAX_WORKERS
     permission_hold_seconds: int = DEFAULT_PERMISSION_HOLD_S
     # USD per million tokens by model family, merged onto pricing.DEFAULT_PRICES:
@@ -497,6 +499,7 @@ def load_settings(repo_root: Path) -> Settings:
         notify=normalize_notify(data.get("notify")),
         session_notifications=normalize_session_notifications(data.get("session_notifications")),
         notify_events=normalize_notify_events(data.get("notify_events")),
+        user_context=_switched_on(data.get("user_context")),
         max_workers=normalize_max_workers(data.get("max_workers")),
         permission_hold_seconds=normalize_hold_seconds(data.get("permission_hold_seconds")),
         pricing=price_overrides,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -348,6 +349,8 @@ def test_agent_spawn_starts_the_session_with_the_role_files_flags(
         "preferredNotifChannel": "notifications_disabled",
         "inputNeededNotifEnabled": False,
         "agentPushNotifEnabled": False,
+        "autoMemoryEnabled": False,
+        "claudeMdExcludes": [(Path(os.environ["CLAUDE_CONFIG_DIR"]) / "CLAUDE.md").as_posix()],
     }
 
 

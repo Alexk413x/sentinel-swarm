@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -111,6 +112,8 @@ def test_interactive_puts_the_prompt_first_and_builds_the_flags(env):
         "preferredNotifChannel": "notifications_disabled",
         "inputNeededNotifEnabled": False,
         "agentPushNotifEnabled": True,
+        "autoMemoryEnabled": False,
+        "claudeMdExcludes": [(Path(os.environ["CLAUDE_CONFIG_DIR"]) / "CLAUDE.md").as_posix()],
     }
     assert call["cwd"] == env["repo"].resolve()
     assert env["servers"] == [env["repo"].resolve()]

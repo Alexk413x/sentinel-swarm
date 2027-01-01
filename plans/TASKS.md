@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2026-12-31: Swarm sessions leave out the user's `CLAUDE.md` and auto memory unless `user_context: true`, and the Coder's first `ToolSearch` skips `SendMessage`, `cr_list`, and `issue_list`, not committed. Evidence: 10 new or changed tests failed before the change, 2627 tests pass, 3 skipped, and 152 mod tests pass; `--bg` Haiku sessions on 2.1.358 started at 58,027 tokens without the keys and 52,185 with them. Not seen in a swarm run; account memory and Windows are not verified.
 - 2026-12-31: Leads and Managers reuse the Coders' test runs, review from `handoff_diff`, and a Manager's `done` wake-ups wait on its whole subtree, not committed. Evidence: 6 of the new tests in `mcp/tests/test_recorded_runs.py` and `test_a_managers_wake_up_waits_while_a_coder_below_its_leads_works` failed before the change; the other new tests assert refusals that already held. 2618 tests pass, 3 skipped, and 152 mod tests pass. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: Typed messages and held `done` and handoff wake-ups (`plans/typed-messages.md` steps 1 to 3), not committed. Evidence: the new tests in `mcp/tests/test_typed_messages.py` and `hooks/register.test.ts` failed before the change and pass with it. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: The Coder role says to write no code comment by default. Evidence: the plugin surface tests pass.
