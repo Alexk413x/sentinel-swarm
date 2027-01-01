@@ -44,6 +44,7 @@ ADDED_COLUMNS = (
     ("messages", "records_json", "TEXT"),
     ("wakeups", "hold", "INTEGER NOT NULL DEFAULT 0"),
     ("wakeups", "released_at", "TEXT"),
+    ("agents", "compact_floor", "INTEGER"),
 )
 
 

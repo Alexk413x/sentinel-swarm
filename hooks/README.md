@@ -83,6 +83,7 @@ The per-event behavior lives in `mcp/src/swarm_ledger/hooks/events.py`, as funct
 | `PostToolUse` | `Bash\|PowerShell` | `post_shell` | coder |
 | `Elicitation` | all | none: the mod refuses it itself | all |
 | `PreCompact` | all | `pre_compact` | all |
+| `turn.complete` (mod hook) | main loop, answered turns | `compact_check`, then `$.session.compact` when it asks | oracle, manager, lead |
 | `Stop` | all | `stop` | all |
 | `SessionEnd` | all | `session_end` | all |
 

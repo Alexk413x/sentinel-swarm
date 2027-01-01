@@ -55,6 +55,7 @@ SHELL_OPERATORS = re.compile(r"[;&|<>`\n]|\$\(")
 TEST_SCOPES = ("file", "module", "phase", "full")
 DEFAULT_TEST_TIMEOUT_S = 600
 DEFAULT_PERMISSION_HOLD_S = 300
+DEFAULT_COMPACT_TOKENS = 150_000
 
 
 def normalize_budget(raw: object) -> int | None:
@@ -95,6 +96,16 @@ def normalize_hold_seconds(raw: object) -> int:
     except ValueError:
         return DEFAULT_PERMISSION_HOLD_S
     return max(0, seconds)
+
+
+def normalize_compact_tokens(raw: object) -> int:
+    if raw is None or isinstance(raw, bool):
+        return DEFAULT_COMPACT_TOKENS
+    try:
+        tokens = int(str(raw).strip().replace("_", ""))
+    except ValueError:
+        return DEFAULT_COMPACT_TOKENS
+    return max(0, tokens)
 
 
 def normalize_text_list(raw: object) -> list[str]:
@@ -356,6 +367,7 @@ class Settings:
     user_context: bool = False
     max_workers: int = DEFAULT_MAX_WORKERS
     permission_hold_seconds: int = DEFAULT_PERMISSION_HOLD_S
+    compact_tokens: int = DEFAULT_COMPACT_TOKENS
     # USD per million tokens by model family, merged onto pricing.DEFAULT_PRICES:
     # {family: {input, output, cache_read, cache_write_5m, cache_write_1h}}.
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -502,5 +514,6 @@ def load_settings(repo_root: Path) -> Settings:
         user_context=_switched_on(data.get("user_context")),
         max_workers=normalize_max_workers(data.get("max_workers")),
         permission_hold_seconds=normalize_hold_seconds(data.get("permission_hold_seconds")),
+        compact_tokens=normalize_compact_tokens(data.get("compact_tokens")),
         pricing=price_overrides,
     )

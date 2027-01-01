@@ -21,6 +21,7 @@ HANDLERS = {
     "post_activity": events.handle_post_activity,
     "post_shell": events.handle_post_shell,
     "pre_compact": events.handle_pre_compact,
+    "compact_check": events.handle_compact_check,
     "stop": events.handle_stop,
     "session_end": events.handle_session_end,
     "owed": events.handle_owed,

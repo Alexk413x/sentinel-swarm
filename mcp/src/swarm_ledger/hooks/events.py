@@ -116,6 +116,9 @@ _DELETE_COMMAND = re.compile(
 _HOST_COMMAND_ROLES = frozenset({"coder", "manager"})
 _POSIX = os.name != "nt"
 _RUN_STATUS_ROLES = frozenset({"manager", "lead"})
+_COMPACTING_ROLES = frozenset({"oracle", "manager", "lead"})
+# Context a session adds after one compaction before the next is worth its cost.
+_COMPACT_REGROWTH = 50_000
 # Claude Code saves additionalContext over 10,000 characters to a file and shows the model
 # only a 2,000-character preview, so the start calls must fit under the cap.
 _START_CONTEXT_CAP = 9_500
@@ -334,6 +337,21 @@ def _start_context(ledger: Ledger, caller: dict) -> str:
     return "\n".join(parts)
 
 
+def _oracle_context(ledger: Ledger, caller: dict) -> str:
+    name = caller["name"]
+    head = (
+        f"You are {name}, the Oracle, already bound to the ledger; this conversation was "
+        "compacted. Do not call brief_ack or run_start again."
+    )
+    try:
+        status = _compact_json(ledger.run_status(name, caller["agent_id"]))
+    except LedgerError as exc:
+        return f"{head} run_status() was refused: {exc}"
+    if len(head) + len(status) > _START_CONTEXT_CAP:
+        return f"{head} Call run_status() before you continue."
+    return f"{head} run_status() returned: {status}"
+
+
 def handle_session_start(ledger: Ledger, data: dict) -> dict | None:
     if data.get(TRANSPORT_KEY) == "mod" and data.get("session_id"):
         ledger.mod_session(str(data["session_id"]))
@@ -341,10 +359,12 @@ def handle_session_start(ledger: Ledger, data: dict) -> dict | None:
     if caller is not None:
         if data.get("transcript_path"):
             ledger.agent_transcript(caller["agent_id"], str(data["transcript_path"]))
-        if caller["state"] == "idle":
+        compacted = data.get("source") == "compact"
+        # A compaction between turns starts no turn, so no Stop would set the agent idle again.
+        if caller["state"] == "idle" and not compacted:
             ledger.agent_active(caller["agent_id"], "session_start")
         if caller["role"] == "oracle":
-            return None
+            return _session_context(_oracle_context(ledger, caller)) if compacted else None
         return _session_context(_start_context(ledger, caller))
 
     parts: list[str] = []
@@ -1126,13 +1146,46 @@ def handle_post_shell(ledger: Ledger, data: dict) -> None:
     return
 
 
+def handle_compact_check(ledger: Ledger, data: dict) -> dict | None:
+    run = _active_run_row(ledger)
+    caller = _data_caller(ledger, data)
+    tokens = data.get("context_tokens")
+    if (
+        run is None
+        or run["state"] != "active"
+        or caller is None
+        or caller["run_id"] != run["run_id"]
+        or caller["role"] not in _COMPACTING_ROLES
+        or not isinstance(tokens, int)
+        or not ledger.context_regrown(caller["agent_id"], tokens, _COMPACT_REGROWTH)
+    ):
+        return None
+    threshold = ledger.settings.compact_tokens
+    if not threshold or tokens < threshold:
+        return None
+    ledger.release_held()
+    if not wake.waits_on_others(ledger.conn, run["run_id"], caller["agent_id"]):
+        return None
+    return {"instructions": _compact_instructions(caller)}
+
+
+def _compact_instructions(caller: dict) -> str:
+    return (
+        f"This is {caller['name']}, the {caller['role']} of a sentinel-swarm run. Keep this "
+        "name and role, the goals and constraints of the brief or PRD and any path to it, "
+        "open decisions and what is still to be done, every record id (phase, module, file, "
+        "handoff, review, issue, change request, departure, directive, and test run ids), and "
+        "the agents being waited on. Leave out tool output, file contents, and code."
+    )
+
+
 def handle_pre_compact(ledger: Ledger, data: dict) -> None:
     if _active_run_row(ledger) is None:
         return
     caller = _data_caller(ledger, data)
     if caller is None:
         return
-    ledger.agent_compacted(caller["agent_id"])
+    ledger.agent_compacted(caller["agent_id"], planned=data.get("planned") is True)
     return
 
 

@@ -3064,14 +3064,26 @@ class Ledger(
             self._log_event(conn, agent_id, from_state, to_state, reason)
         return True
 
-    def agent_compacted(self, agent_id: str) -> dict:
+    def agent_compacted(self, agent_id: str, *, planned: bool = False) -> dict:
         with write_tx(self.conn) as conn:
             conn.execute(
-                "UPDATE agents SET context_overflow_count = "
-                "COALESCE(context_overflow_count, 0) + 1 WHERE agent_id = ?",
-                (agent_id,),
+                "UPDATE agents SET compact_floor = -1, context_overflow_count = "
+                "COALESCE(context_overflow_count, 0) + ? WHERE agent_id = ?",
+                (0 if planned else 1, agent_id),
             )
         return self._agent_dict(agent_id)
+
+    def context_regrown(self, agent_id: str, tokens: int, growth: int) -> bool:
+        with write_tx(self.conn) as conn:
+            floor = conn.execute(
+                "SELECT compact_floor FROM agents WHERE agent_id = ?", (agent_id,)
+            ).fetchone()["compact_floor"]
+            if floor == -1:
+                conn.execute(
+                    "UPDATE agents SET compact_floor = ? WHERE agent_id = ?", (tokens, agent_id)
+                )
+                return False
+        return floor is None or tokens >= floor + growth
 
     def events(self, agent_id: str | None = None, limit: int = 200) -> list[dict]:
         if agent_id is not None:

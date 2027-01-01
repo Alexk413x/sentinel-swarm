@@ -118,7 +118,8 @@ ledger and knows the session id, which is the child's `agent_id`.
   return therefore has its brief re-read for `handoff_submit`: the brief text is in
   its fresh context.
 - The Oracle makes its own start calls. It is one session, and its start tools need
-  the user's answers.
+  the user's answers. After a compaction (`source` `compact`) the hook returns its name
+  and `run_status`, and tells it not to start the run again.
 
 Each role's first tool call is then one `ToolSearch` `select:` of its working set,
 without the start-call tools. A tool a role does not call in most sessions stays out
@@ -338,6 +339,41 @@ one. The recipient's mod takes a wake-up that stays unsent for 60 seconds (see
   read directive_inbox and act on what it holds." The directive the resume files reaches
   the Oracle only through its Monitor listener, which the pause ended, so this wake-up
   is what starts the Oracle again.
+
+## Compaction while waiting
+
+An Oracle, Manager, or Lead carries its whole conversation into every wake-up. The mod
+compacts such a session when it is about to wait. A Coder, a Driver, and a session with no
+swarm role are never compacted this way.
+
+Two seconds after a main-loop turn ends with an answer, the mod posts `compact_check` with
+`context.tokens` from `$.session.usage()`. The ledger asks for a compaction when all of
+these hold:
+
+- The run is `active` and the caller is its Oracle, a Manager, or a Lead.
+- The context holds at least `compact_tokens` tokens (default 150,000; 0 turns it off).
+- An agent below the caller works, has not bound yet, or waits in the spawn queue.
+- No wake-up to the caller is about to be delivered. A held one (see "Held wake-ups") does
+  not count.
+- The caller has no open permission request and no running test run, and an Oracle has no
+  question waiting on the user.
+- After an earlier compaction, automatic ones included, the context has grown 50,000
+  tokens past its size at the first turn end that followed it.
+
+A compaction costs about as much as 13 later requests save, so the growth rule keeps one
+from following another closely. The default threshold is under the about 200,000 tokens
+these roles carried in runs and well over the about 55,000 a session starts with.
+
+The mod then calls `$.session.compact` with short instructions from the ledger: keep the
+agent's name and role, the brief's goals, open decisions, every record id, and the agents
+waited on. While it runs, the mod submits no self wake-up. The mod's `pre_compact` post
+carries `planned: true`, so `context_overflow_count` still counts only the compactions the
+session needed. A call that Claude Code rejects (a turn started first) changes nothing.
+
+The compaction raises `SessionStart` with `source` `compact`. A Manager or Lead gets its
+start calls again (see "Start calls"). The Oracle gets its name and `run_status`. The
+agent stays `idle`: a compaction between turns starts no turn, so no `Stop` would set it
+idle again.
 
 ## Time signal
 

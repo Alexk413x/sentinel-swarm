@@ -2287,3 +2287,71 @@ describe('the testing mark, the background task count, and the help tab', () => 
     await ui.unmount()
   })
 })
+
+describe('compacting a session that waits', () => {
+  function compacting($: Engine, on: On, tokens: number | undefined, answers: Options['answers'] = { compact_check: { instructions: 'keep the ids' } }) {
+    const compactions: (string | undefined)[] = []
+    const prompts: string[] = []
+    on('session.usage', () => ({ value: { startedAt: 0, rateLimits: [], context: { window: 200_000, tokens } } }) as never)
+    on('session.compact', async (_$, e) => {
+      compactions.push(e.instructions)
+      await $.classic.PreCompact({ trigger: 'manual' } as never)
+      return { messages: [{ role: 'user', text: 'summary', toolUses: [] }] }
+    })
+    on('classic.PreCompact', () => ({}))
+    on('turn.complete', (_$, e) => ({ text: e.answer }))
+    on('prompt.submit', (_$, e) => {
+      prompts.push(e.text)
+      return { text: e.text }
+    })
+    return { w: world(on, { answers }), compactions, prompts }
+  }
+
+  const ended = ($: Engine, extra: object = {}) =>
+    $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer', ...extra } as never)
+
+  for (const role of ['lead', 'manager', 'oracle']) {
+    test(`a ${role} compacts after its turn when the ledger says to`, async ($, on) => {
+      const { w, compactions } = compacting($, on, 160_000)
+      await start($, `swarm-${role}`)
+      await ended($)
+      expect(compactions).toEqual([])
+      await w.clock.advance(2_000)
+      expect(compactions).toEqual(['keep the ids'])
+      expect(w.posts.find(p => p.event === 'compact_check')?.body.context_tokens).toBe(160_000)
+      expect(w.posts.find(p => p.event === 'pre_compact')?.body.planned).toBe(true)
+    })
+  }
+
+  for (const agentType of ['swarm-coder', 'swarm-driver', 'general-purpose']) {
+    test(`a ${agentType} session is never compacted`, async ($, on) => {
+      const { w, compactions } = compacting($, on, 160_000)
+      await start($, agentType)
+      await ended($)
+      await w.clock.advance(2_000)
+      expect(compactions).toEqual([])
+      expect(w.events()).not.toContain('compact_check')
+    })
+  }
+
+  test('an interrupted turn, a subagent turn, and a session with no reading are left alone', async ($, on) => {
+    const { w, compactions } = compacting($, on, undefined)
+    await start($)
+    await ended($, { reason: 'aborted', isAborted: true })
+    await ended($, { agentId: 'sub-1' })
+    await ended($)
+    await w.clock.advance(2_000)
+    expect(compactions).toEqual([])
+    expect(w.events()).not.toContain('compact_check')
+  })
+
+  test('a ledger that does not ask leaves the conversation, and an automatic compaction is not planned', async ($, on) => {
+    const { w, compactions } = compacting($, on, 160_000, {})
+    await start($)
+    await ended($)
+    await w.clock.advance(2_000)
+    expect(compactions).toEqual([])
+    await $.classic.PreCompact({ trigger: 'auto' } as never)
+    expect(w.posts.find(p => p.event === 'pre_compact')?.body.planned).toBe(false)
+  })
+})

@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS agents (
     background_tasks INTEGER,
     background_stopped_at TEXT,
     context_overflow_count INTEGER DEFAULT 0,
+    -- The context size first seen after the last compaction; -1 until it is seen.
+    compact_floor INTEGER,
     tool_uses INTEGER,
     transcript_path TEXT,
     session_name TEXT,

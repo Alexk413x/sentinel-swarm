@@ -200,6 +200,31 @@ def descendants_working(
     return found is not None
 
 
+def waits_on_others(conn: sqlite3.Connection, run_id: int, agent_id: str) -> bool:
+    """True when the agent has work running below it and nothing is about to reach it."""
+    if conn.execute(
+        "SELECT 1 FROM wakeups WHERE to_agent_id = ? AND sent_at IS NULL AND hold != 1 "
+        "UNION ALL SELECT 1 FROM permission_requests WHERE agent_id = ? AND state = 'open' "
+        f"AND expires_at > {NOW} "
+        "UNION ALL SELECT 1 FROM test_runs WHERE agent_id = ? AND state = 'running' "
+        "UNION ALL SELECT 1 FROM directives d JOIN agents a ON a.run_id = d.run_id "
+        "WHERE d.run_id = ? AND a.agent_id = ? AND a.role = 'oracle' "
+        "AND d.state = 'open' AND d.outcome = 'needs_user' LIMIT 1",
+        (agent_id, agent_id, agent_id, run_id, agent_id),
+    ).fetchone():
+        return False
+    if descendants_working(conn, agent_id):
+        return True
+    starting = conn.execute(
+        "SELECT 1 FROM agents WHERE parent_agent_id = ? AND ended_at IS NULL "
+        "AND state = 'registered' "
+        "UNION ALL SELECT 1 FROM spawn_queue WHERE parent_agent_id = ? AND state = 'queued' "
+        "LIMIT 1",
+        (agent_id, agent_id),
+    ).fetchone()
+    return starting is not None
+
+
 def release_held(conn: sqlite3.Connection) -> None:
     """Releases each held wake-up whose reader has no working descendant or whose hold expired,
     and settles one whose handoff no longer waits. Runs in the caller's write transaction."""

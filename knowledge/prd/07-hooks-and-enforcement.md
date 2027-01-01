@@ -142,7 +142,8 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   `post_any` and waits for it after the tools `post_any` covers, posts `post_activity`
   without waiting after every other tool, with `sentinel_swarm_fired_at`, and posts
   `post_shell` for a Coder's shell; `classic.PreCompact` and `classic.SessionEnd`
-  post theirs. A failed post here allows, as a failed shim does. Every payload
+  post theirs. `turn.complete` posts `compact_check` for an Oracle, Manager, or Lead and
+  calls `$.session.compact` when the answer asks for it. A failed post here allows, as a failed shim does. Every payload
   carries `sentinel_swarm_transport: "mod"`.
 - **MCP elicitations.** The mod's `classic.Elicitation` hook blocks every elicitation an
   MCP server raises in a swarm role session, and posts nothing to the ledger. No user
@@ -388,7 +389,11 @@ costs the server's own time plus a few milliseconds; the shim's process costs ab
   no baseline of what was already changed before the command, so each stray path is
   reported once per agent: a path an earlier `violation` event of the same agent
   names is not reported again.
-- `pre_compact`: adds one to the agent's `context_overflow_count`.
+- `pre_compact`: adds one to the agent's `context_overflow_count`, unless the input says
+  `planned: true`, and starts the regrowth measure that `compact_check` reads.
+- `compact_check` (the mod's `turn.complete` hook): answers `instructions` when an Oracle,
+  Manager, or Lead that waits on others is to compact. See "Compaction while waiting" in
+  [05-sessions.md](05-sessions.md).
 - `stop`: in an active run, it first records the number of entries in `background_tasks` that are not monitors
   as the caller's background task count. Then, for any role, when the caller owes itself
   an unsent test-result wake-up and the stop does not follow the hook's own block, marks

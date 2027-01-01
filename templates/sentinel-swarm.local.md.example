@@ -259,6 +259,12 @@ role_parallelism_cap:
   coder:
   driver:
 
+# An Oracle, Manager, or Lead session that ends a turn to wait on the agents below it
+# compacts its conversation when its context holds this many tokens or more. It compacts
+# again only after the context grows 50,000 tokens past its size after the last compaction.
+# 0 turns it off.
+compact_tokens: 150000
+
 # Worker processes that run the ledger's tool calls and hooks. The server starts one when a
 # call finds none free, up to this many, and stops one after 60 seconds idle. 0 runs every
 # call in the server process, one at a time.

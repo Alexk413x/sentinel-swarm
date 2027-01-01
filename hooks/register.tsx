@@ -73,6 +73,9 @@ const SEND_MS = 15_000
 const SEND_RETRY_MS = [2_000, 4_000, 8_000]
 const NOT_YET_LIVE = /no live session/i
 const SELF_WAKE_MS = 15_000
+const COMPACTING_ROLES: ReadonlySet<string> = new Set(['oracle', 'manager', 'lead'])
+// `$.session.compact` rejects while a turn runs, so it is not called from turn.complete itself.
+const COMPACT_DELAY_MS = 2_000
 // Many sessions starting at once can leave ~/.claude.json truncated until a later write completes it.
 const CONFIG_UNREADABLE = /JSON Parse error|\.claude\.json\S*\s+is\s+corrupt/i
 const WRITE_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -114,6 +117,7 @@ const late = new Set<number>()
 const paying = new Set<Promise<void>>()
 const sendingTexts = new Map<string, number>()
 let selfWakePending = true
+let compacting = false
 let selfWakeTimer = false
 let panelTimer = false
 // The ledger server's port and token per repo, read from .sentinel-swarm/ once and read again
@@ -259,8 +263,17 @@ export const register: Register = on => {
 
   on('classic.PreCompact', async ($, e, next) => {
     const s = await active($)
-    if (s !== null) await runHook($, s, 'pre_compact', { ...e, [TRANSPORT_KEY]: 'mod' }).catch(() => null)
+    if (s !== null) await runHook($, s, 'pre_compact', { ...e, [TRANSPORT_KEY]: 'mod', planned: compacting }).catch(() => null)
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    const s = await active($)
+    if (s !== null && COMPACTING_ROLES.has(s.role) && e.agentId === undefined && e.reason === 'answer') {
+      $.clock.after(COMPACT_DELAY_MS, () => void compactIfWaiting($, s).catch(err => $.ui.log(`sentinel-swarm: not compacted: ${errorText(err)}`, { to: 'debug' })))
+    }
+    return result
   }).catch(($, e, next) => next(e))
 
   on('classic.Stop', async ($, e, next) => {
@@ -1380,8 +1393,22 @@ function keepSelfWake($: EngineInterface): void {
   $.clock.every(SELF_WAKE_MS, () => void wakeSelf($))
 }
 
+async function compactIfWaiting($: EngineInterface, s: SentinelSwarmSession): Promise<void> {
+  const { context } = await $.session.usage()
+  if (context.tokens === undefined) return
+  const answer = await post($, s, 'compact_check', { ...base(s), context_tokens: context.tokens })
+  const instructions = isRecord(answer) ? answer.instructions : undefined
+  if (typeof instructions !== 'string') return
+  compacting = true
+  try {
+    await $.session.compact({ instructions })
+  } finally {
+    compacting = false
+  }
+}
+
 async function wakeSelf($: EngineInterface): Promise<void> {
-  if (!selfWakePending) return
+  if (compacting || !selfWakePending) return
   const s = await active($)
   if (s === null) return
   const answer = await post($, s, 'self_owed', base(s)).catch(() => null)
