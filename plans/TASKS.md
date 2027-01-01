@@ -5,7 +5,7 @@
 
 ## Planned
 
-- Review by a fresh Coder (`plans/coder-review.md`), after Alex reviews the plan. Check: each ledger rule in the plan has a test that refuses the violation.
+- Measure Coder review against Lead review (`plans/coder-review.md`, "Measure"). Check: one PRD run each way, with tokens per role and the faults found afterwards recorded in `12-testing.md`.
 - Staged drafts (`plans/typed-messages.md` step 4), after Alex reviews the plan. Check: a draft is applied under the write gate without new text.
 - Keep a live run's ledger server off a working tree under edit: serve a copy, or pin the pool workers to the server's version. Done when a test shows an edit to the source does not reach a running server.
 - Count every suite for runners with no summary line: a cargo run reads only the first `test result:` line, and a Go suite's `--- SKIP` lines are dropped when the same command also prints a pytest summary (`testing.py` `_parse_counts`). Check: a skip in each case fails the run.
@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2026-12-31: `review: coder` has a fresh Coder review each handoff (`plans/coder-review.md`); `lead` stays the default. A `no change` result is approved without a Lead score; the Lead still scores a file the review changed. Evidence: 40 of the first 42 tests in `mcp/tests/test_second_review.py` failed before the change; 2709 tests pass, 3 skipped, and 160 mod tests pass. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: A waiting Oracle, Manager, or Lead compacts its context (`compact_tokens`, default 150000). Evidence: 25 ledger tests and 4 mod tests failed before the change; 2665 tests pass, 3 skipped, and 160 mod tests pass. A `--bg` Haiku Lead on 2.1.358 with the threshold at 1000 compacted after its turn, its next request read 13,361 input tokens against 55,956 before, and it named its role and module. Not seen in a swarm run; a Manager or Oracle compaction, the effect on cost, and Windows are not verified. A headless (`-p`) session rejects the call.
 - 2026-12-31: Each test run's log stays under `.sentinel-swarm/test-runs/` until the swarm run ends, and `test_run_get` returns one part of a failed run's log (`find`, or `from_line` and `to_line`). Evidence: 13 new or changed tests failed before the change, 2640 tests pass, 3 skipped, and 152 mod tests pass. Not seen in a live swarm run; Windows is not verified.
 - 2026-12-31: Swarm sessions leave out the user's `CLAUDE.md` and auto memory unless `user_context: true`, and the Coder's first `ToolSearch` skips `SendMessage`, `cr_list`, and `issue_list`. Evidence: 10 new or changed tests failed before the change, 2627 tests pass, 3 skipped, and 152 mod tests pass; `--bg` Haiku sessions on 2.1.358 started at 58,027 tokens without the keys and 52,185 with them. Not seen in a swarm run; account memory and Windows are not verified.

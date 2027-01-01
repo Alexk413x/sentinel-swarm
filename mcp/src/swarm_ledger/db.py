@@ -45,6 +45,10 @@ ADDED_COLUMNS = (
     ("wakeups", "hold", "INTEGER NOT NULL DEFAULT 0"),
     ("wakeups", "released_at", "TEXT"),
     ("agents", "compact_floor", "INTEGER"),
+    ("briefs", "review_of_handoff_id", "INTEGER"),
+    ("briefs", "review_reason", "TEXT"),
+    ("handoffs", "review_result", "TEXT"),
+    ("handoffs", "review_marks_json", "TEXT"),
 )
 
 

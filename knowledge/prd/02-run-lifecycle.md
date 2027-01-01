@@ -259,6 +259,10 @@ the Lead a wake-up. It also sets every earlier `submitted` handoff of the file t
 `accept_incomplete` refuse a superseded handoff, and the watchdog and the Oracle's Stop
 hook do not count it as work awaiting review.
 
+With `review: coder`, a reviewing Coder passes `review` to `handoff_submit`, and the Lead's
+steps differ for a file the review did not change. See "Review by a fresh Coder" in
+[03-scoring-and-review.md](03-scoring-and-review.md).
+
 **Deleting a file.** A Coder deletes its own file, test file, product, or a file its
 claim replaces with `file_delete(path)`, or with `git rm <path>` through its shell gate.
 Either marks the file stale. The shell gate denies every other delete command

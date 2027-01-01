@@ -6,14 +6,94 @@ The rubric is identical for every scorer. Every number is a setting in
 ## Who scores
 
 - Every file gets two reviews: the Coder's self review and the Lead's blind review.
-- A Coder's own scores never pass a file. Only the Lead's review does.
+  With `review: coder`, a fresh Coder's review can take the place of the Lead's; see
+  "Review by a fresh Coder".
+- A Coder's own scores never pass a file. Only a Lead's review does, or a fresh Coder's
+  review of a file it did not change.
 - The Manager does not score files. It reviews whether each Lead met its tasks, and the
   files whose self and Lead scores on the approved handoff disagreed.
 - The Oracle does not score files. It audits the scores and investigates the low ones.
 - `score_record(file_id, ratings, applicable, kind, targeted)` accepts `self` from the
-  file's owner and `lead` from the module's Lead only.
+  file's owner and `lead` from the module's Lead only. A `review` record comes only from
+  `handoff_submit` with a `no change` result.
 - The Lead scores blind, before it sees the Coder's scores. `score_record` refuses a
   Lead review once `review_compare` has run for the file's latest handoff.
+
+## Review by a fresh Coder
+
+The `review` setting is `lead` (the default) or `coder`. Any other value reads as `lead`.
+With `lead`, nothing in this section applies. With `coder`, a second Coder session reviews
+a file so that the Lead does not have to read and score it. The Lead still decides.
+
+### Flow
+
+1. The author hands off as usual, with its self review. The ledger's wake-up to the Lead
+   asks for a review instead of a score.
+2. The Lead decides the handoff's departures, then calls
+   `brief_create(kind="review", file_id=..., body="")` with a new Coder name and a model
+   from `models.coder` (or `default`), then `agent_spawn`. The ledger releases the
+   author's session and moves the file claim to the reviewer.
+3. `brief_get` gives the reviewer the ledger's fixed instructions, `path`, `test_path`,
+   `findings`, and `requirements`: each non-empty line of the original brief's body that
+   is not a Markdown heading, fence, or rule, then the contract, then each finding. In this
+   mode an author's brief carries `review_note`: add no code comment and no explanatory
+   note. `issue_list` hides the author's self-review issues from the reviewer.
+4. The reviewer marks every requirement `met`, or `not met` with a file and line, and
+   calls `handoff_submit(..., review={result, marks, ...})`:
+   - `no change`: every requirement met and no file changed. `review` carries the
+     reviewer's own `ratings` and `applicable`, which must pass the pass rule or the floor
+     pass. The ledger records them as a review of kind `review` and sets the comparison.
+   - `fixed`: a file changed. The reviewer runs the tests, updates the graph, and records
+     a self review first.
+   - `cannot fix`: `reason`, and at least one requirement `not met`.
+5. The ledger's wake-up gives the Lead the result and the handoff, test run, and review
+   ids. The Lead reads `handoff_diff` only when a file changed.
+
+### Rules
+
+- `brief_create` refuses a review by any name that wrote the file, held it, or reviewed it.
+- The handoff is refused while a requirement has no mark.
+- Every handoff rule still applies, including a passing test run on the files as handed
+  off.
+- A review that removes or weakens a test is refused, against the test file of the handoff
+  under review:
+  - In every language, each old line of the test file stays, in order.
+  - In Python, each old statement also keeps its syntax tree. An addition is a new
+    function, class, or import that rebinds no old name, is not a setup, teardown, or
+    `pytest_` hook, and is not an `autouse` fixture.
+  - The run passes no fewer tests and skips no more than the run of the handoff under
+    review.
+- The test rules do not detect: a line added inside a test of another language than
+  Python, such as an early `return`; a stub that an added import or definition installs as
+  a side effect; or source code written to satisfy the tests alone.
+- A wrong old test cannot be corrected in a review. The reviewer reports `cannot fix`.
+- A handoff gets one review. A second review of it, or of the review's own handoff, needs
+  `reason`.
+- While a review runs, `approve`, `return_work`, and `accept_incomplete` refuse the
+  handoff under review, and it does not count as awaiting the Lead. `agent_release` on the
+  reviewer ends the review. Releasing a reviewer that has not acknowledged its brief also
+  returns the claim to the author's name.
+- `brief_create` refuses a review of a handoff with no test run (a file with no test file)
+  or a deletion, and of one with an undecided or pushed-back departure. The Lead reviews
+  those itself.
+
+### Gates in this mode
+
+| Gate at `approve` | Satisfied by |
+|---|---|
+| A review by someone other than the author passes the pass rule or floor pass | `no change`: the reviewer's scores. `fixed`: the Lead's blind score, as with `review: lead` |
+| The comparison ran | `no change`: the ledger, at the handoff. `fixed`: the Lead's `review_compare` |
+| No open issue, no open change request, departures decided, not a regression, fix classified, files unchanged since the handoff | Unchanged |
+
+`cannot fix` is never approved. The Lead returns the work, or scores it, runs
+`review_compare`, and calls `accept_incomplete`.
+
+A `fixed` file keeps the Lead's score because the reviewer wrote part of it. A `no change`
+score comes from the model the Lead picked from `models.coder`, which can judge less well
+than the Lead's model.
+
+When a `no change` review follows a return and `attempt_record` finds a regression, the
+ledger discards both handoffs with that content and restores the one before them.
 
 ## Dimensions
 

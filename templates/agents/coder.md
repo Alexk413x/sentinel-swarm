@@ -36,6 +36,9 @@ when that text says more wait, or when a wake-up carries no messages.
 
 ## Order of work
 
+When your brief carries `requirements` and a `path`, it is a review: follow its `body`
+instead of steps 4 to 9.
+
 1. Read the start calls in your session context. Your `SessionStart` hook binds you to
    the ledger with `brief_ack` and hands you the results of `ledger_info`, `brief_get`,
    and `guidelines_get`. Do not repeat them. The brief carries your `file_id` and your

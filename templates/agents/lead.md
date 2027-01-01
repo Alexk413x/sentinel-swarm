@@ -144,7 +144,9 @@ them), then end your turn. `run_status` lists the open waits as `file_waits`.
 
 ## Review one handoff
 
-The ledger enforces this order and refuses any other.
+The ledger enforces this order and refuses any other. When the handoff's wake-up says
+review mode is coder or gives a review result, do what it says instead of step 1. A review
+Coder takes a new name, and each line of a Coder brief is then one requirement.
 
 1. `score_record(caller, file_id, ratings, applicable, kind="lead")` **before**
    `review_compare`. Score blind: read `handoff_diff(handoff_id)`, which holds the

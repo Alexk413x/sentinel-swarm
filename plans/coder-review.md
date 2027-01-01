@@ -1,6 +1,7 @@
 # Plan: review by a fresh Coder
 
-Status: for review. Nothing here is built.
+Status: built on 2026-12-31 as the `review: coder` setting. The maintained rules are in
+`knowledge/prd/03-scoring-and-review.md`. "Measure" is not done.
 
 ## Problem
 

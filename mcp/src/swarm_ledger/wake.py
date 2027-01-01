@@ -56,6 +56,11 @@ def ledger_text(what: str) -> str:
 
 
 def review_waits(handoff: Mapping[str, Any] | sqlite3.Row) -> str:
+    if handoff["review_result"] == "no change":
+        return (
+            f"handoff {handoff['handoff_id']} for {handoff['path']} is reviewed with no "
+            "change; approve or return_work it."
+        )
     return (
         f"handoff {handoff['handoff_id']} for {handoff['path']} waits for your review; score it "
         "with score_record, then approve or return_work it."

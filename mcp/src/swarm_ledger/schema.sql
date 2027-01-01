@@ -180,6 +180,9 @@ CREATE TABLE IF NOT EXISTS briefs (
     -- and briefs to the child, as it does for an ended agent of the same name.
     replaces_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
     model_named_by_user INTEGER NOT NULL DEFAULT 0,
+    -- A review brief: the handoff a fresh Coder reviews, and why when it is not its first.
+    review_of_handoff_id INTEGER,
+    review_reason TEXT,
     -- Set by the pre_ledger hook when the child's own session calls brief_get.
     last_read_by_child_at TEXT,
     acked_by_agent_id TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT,
@@ -392,6 +395,9 @@ CREATE TABLE IF NOT EXISTS handoffs (
     -- Dimensions approve() accepted below target but at or above the floor, once the
     -- file's last escalation round ran out. NULL when approval was a full pass.
     floor_pass_json TEXT,
+    -- Set on a reviewing Coder's handoff: 'no change', 'fixed', or 'cannot fix', and its marks.
+    review_result TEXT,
+    review_marks_json TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     decided_at TEXT,
     decided_by TEXT REFERENCES agents (agent_id) ON DELETE RESTRICT

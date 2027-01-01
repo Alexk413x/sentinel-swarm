@@ -74,6 +74,15 @@ _BRIEF_CREATE_REPLACES = Field(
     description="The agent_id of an ended agent the child replaces. brief_ack moves that agent's "
     "live children and briefs to the child; an ended agent of the same name needs no replaces.",
 )
+_BRIEF_CREATE_KIND = Field(
+    default=None,
+    description="With `review: coder` set, 'review' briefs a fresh Coder to review file_id's "
+    "submitted handoff. Pass body=''. reason says why a handoff gets a second review.",
+)
+_HANDOFF_REVIEW = Field(
+    default=None,
+    description="A reviewing Coder only: the object its review brief describes.",
+)
 _CLAIM_FILE_DEPENDS_ON = Field(
     default=None, description="File ids of this module that this file uses; brief those first."
 )
@@ -370,6 +379,8 @@ def brief_create(
     contract: str | None = _BRIEF_CREATE_CONTRACT,
     replaces: str | None = _BRIEF_CREATE_REPLACES,
     user_named: bool = False,
+    kind: Literal["review"] | None = _BRIEF_CREATE_KIND,
+    reason: str | None = None,
     agent_id: str | None = _STAMPED_AGENT_ID,
 ) -> dict[str, Any]:
     """Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).
@@ -731,6 +742,7 @@ def handoff_submit(
     file_id: int,
     open_issues: list[str],
     departures: list[str],
+    review: dict[str, Any] | None = _HANDOFF_REVIEW,
     agent_id: str | None = _STAMPED_AGENT_ID,
 ) -> dict[str, Any]:
     """Submits a Coder's file once its tests pass and its graph is current; returns `next`."""

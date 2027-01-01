@@ -210,7 +210,7 @@ class MessagesMixin(LedgerHost):
             return facts
         if kind == "issue":
             issue = row_dict(conn, "issues", "issue_id", number)
-            if reader.role == "lead" and self._hidden_from_lead(reader, issue):
+            if reader.role in ("lead", "coder") and self._hidden_from_lead(reader, issue):
                 return {"record": record, "hidden": "score the handoff first"}
             return {"record": record} | {
                 key: issue[key] for key in ("title", "state", "round", "attempts")

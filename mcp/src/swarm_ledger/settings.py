@@ -368,6 +368,8 @@ class Settings:
     max_workers: int = DEFAULT_MAX_WORKERS
     permission_hold_seconds: int = DEFAULT_PERMISSION_HOLD_S
     compact_tokens: int = DEFAULT_COMPACT_TOKENS
+    # "lead": the Lead scores each handoff. "coder": a fresh Coder reviews it first.
+    review: str = "lead"
     # USD per million tokens by model family, merged onto pricing.DEFAULT_PRICES:
     # {family: {input, output, cache_read, cache_write_5m, cache_write_1h}}.
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -516,4 +518,5 @@ def load_settings(repo_root: Path) -> Settings:
         permission_hold_seconds=normalize_hold_seconds(data.get("permission_hold_seconds")),
         compact_tokens=normalize_compact_tokens(data.get("compact_tokens")),
         pricing=price_overrides,
+        review="coder" if str(data.get("review")).strip().lower() == "coder" else "lead",
     )

@@ -806,6 +806,30 @@
      "user_named": {
       "default": false,
       "type": "boolean"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "const": "review",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "With `review: coder` set, 'review' briefs a fresh Coder to review file_id's submitted handoff. Pass body=''. reason says why a handoff gets a second review."
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      }
     },
     "required": [
@@ -2315,6 +2339,19 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "review": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "A reviewing Coder only: the object its review brief describes."
      }
     },
     "required": [

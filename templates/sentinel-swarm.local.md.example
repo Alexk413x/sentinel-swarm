@@ -26,6 +26,11 @@ models:
   # Approved models for the Driver. drive_request runs it on the first entry, sonnet.
   driver: [sonnet]
 
+# Who reviews a Coder's handoff. lead: its Lead reads and scores it. coder: a fresh Coder
+# session reviews it, and the Lead scores only a file that review changed or could not fix.
+# The reviewer runs on a model of models.coder, picked by the Lead.
+review: lead
+
 rubric:
   # The goal for every scored dimension.
   target: 90
