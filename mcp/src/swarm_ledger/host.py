@@ -62,9 +62,14 @@ class LedgerHost:
         to_agent_id: str | None,
         reason: str,
         pointer: str,
+        holdable: bool = False,
     ) -> dict | None: ...
 
     def next_step(self, wakeup: dict | None) -> str | None: ...
+
+    def release_closed_driver(self, agent_id: str) -> bool: ...
+
+    def _hidden_from_lead(self, c: Caller, row: dict) -> bool: ...
 
     def _wake_file_waiters(
         self, conn: sqlite3.Connection, c: Caller, path: str, state: str

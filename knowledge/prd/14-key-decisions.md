@@ -1,4 +1,5 @@
 
+- 2026-12-31: A message has a type and names ledger records, and a `done` or handoff wake-up waits, at most 30 minutes, for the reader's other working children.
 - 2026-12-31: A Coder writes no code comment unless the project's rules call for one or the code would break without it.
 - 2026-12-31: A test result carries the verdict and counts only; an agent asks for a failed run's text.
 - 2026-12-31: A Coder's file test run takes under 3 minutes; a longer one is reported as too slow or too broad.

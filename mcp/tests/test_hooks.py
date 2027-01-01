@@ -742,7 +742,8 @@ def test_stop_blocks_a_working_coder_once_and_not_twice(ledger: Ledger) -> None:
         "decision": "block",
         "reason": (
             "Your file has no handoff on record. Call handoff_submit. If a blocker stops you, "
-            'call message_post(to_name="lead-p1-module-1", body=<the blocker>) and make the '
+            'call message_post(to_name="lead-p1-module-1", type="blocked", body=<the blocker>) and '
+            "make the "
             "SendMessage call its next field names, then stop. If you wait on a file another "
             "Coder is still writing, call wait_for(path, reason) instead: the ledger wakes you "
             "when that file is approved."
@@ -1279,7 +1280,11 @@ def test_stop_names_the_idle_lead_that_owes_a_handoff_review(ledger: Ledger) -> 
 def test_stop_names_an_idle_agent_with_unread_messages(ledger: Ledger) -> None:
     ctx = _bootstrap(ledger)
     ledger.message_post(
-        "lead-p1-module-1", ctx["lead"]["agent_id"], "mgr-p1-phase-1", "module-1 is done"
+        "lead-p1-module-1",
+        ctx["lead"]["agent_id"],
+        "mgr-p1-phase-1",
+        "module-1 is done",
+        type="change",
     )
     go_idle(ledger, ctx["lead"]["agent_id"])
     go_idle(ledger, ctx["manager"]["agent_id"])
@@ -1348,7 +1353,7 @@ def test_stop_blocks_a_member_until_it_sends_the_owed_wake_up(
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     running(claude_sessions, "mgr-agent", "host-r1-manager-1")
     posted = ledger.message_post(
-        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done"
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
     )
     pointer = f"Message {posted['message_id']} from lead-p1-module-1 is waiting in the ledger; "
     assert posted["next"].startswith(f'SendMessage(to="host-r1-manager-1", message="{pointer}')
@@ -1383,7 +1388,7 @@ def test_a_session_takes_a_wake_up_that_stayed_unsent_for_a_minute(ledger: Ledge
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     posted = ledger.message_post(
-        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done"
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
     )
     pointer = f"Message {posted['message_id']} from lead-p1-module-1 is waiting in the ledger"
     asked = {"session_id": "mgr-agent"}
@@ -1404,7 +1409,9 @@ def test_a_session_takes_a_wake_up_that_stayed_unsent_for_a_minute(ledger: Ledge
 def test_a_session_does_not_take_a_wake_up_owed_to_another_session(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
+    )
     _age_wakeups(ledger, 120)
 
     other = events.handle_self_owed(ledger, {"session_id": "lead-agent"})
@@ -1434,7 +1441,9 @@ def test_stop_names_agent_resume_when_the_recipient_session_is_not_running(
 ) -> None:
     ctx = _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
+    )
 
     blocked = events.handle_stop(ledger, {"session_id": ctx["lead"]["agent_id"]})
     assert blocked is not None
@@ -1444,7 +1453,9 @@ def test_stop_names_agent_resume_when_the_recipient_session_is_not_running(
 def test_stop_allows_an_owing_member_when_stop_hook_active(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
+    )
     data = {"session_id": "lead-agent", "stop_hook_active": True}
     assert events.handle_stop(ledger, data) is None
     assert _state(ledger, "lead-agent") == "idle"
@@ -1452,7 +1463,9 @@ def test_stop_allows_an_owing_member_when_stop_hook_active(ledger: Ledger) -> No
 
 def test_stop_blocks_a_member_with_unread_mail_once(ledger: Ledger) -> None:
     _bootstrap(ledger)
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "Start on module-1.")
+    ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "Start on module-1.", type="change"
+    )
 
     blocked = events.handle_stop(ledger, {"session_id": "lead-agent"})
     assert blocked == {
@@ -1469,8 +1482,12 @@ def test_stop_blocks_a_member_with_unread_mail_once(ledger: Ledger) -> None:
 def test_stop_names_the_owed_wake_up_before_unread_mail(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "Start on module-1.")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "Start on module-1.", type="change"
+    )
+    ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
+    )
 
     blocked = events.handle_stop(ledger, {"session_id": "lead-agent"})
     assert blocked is not None
@@ -1494,7 +1511,9 @@ def test_stop_ignores_unread_mail_from_an_earlier_run(ledger: Ledger) -> None:
 def test_send_message_to_another_session_keeps_the_debt(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "module-1 is done", type="change"
+    )
     events.handle_post_any(
         ledger,
         {"session_id": "lead-agent", "tool_name": "SendMessage", "tool_input": {"to": "other"}},
@@ -1543,7 +1562,9 @@ def test_stop_does_not_block_the_oracle_for_its_own_debts(ledger: Ledger) -> Non
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     ledger.agent_release("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["agent_id"])
     _accept_module_and_phase(ledger, ctx)
-    ledger.message_post("oracle", ctx["oracle_id"], "mgr-p1-phase-1", "Change of plan.")
+    ledger.message_post(
+        "oracle", ctx["oracle_id"], "mgr-p1-phase-1", "Change of plan.", type="change"
+    )
     ledger.phase_update("oracle", ctx["oracle_id"], ctx["phase_id"], "approved")
     assert events.handle_stop(ledger, {"session_id": ctx["oracle_id"]}) is None
 

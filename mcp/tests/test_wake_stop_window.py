@@ -23,7 +23,7 @@ def _tick() -> None:
 
 def _owe_the_manager(ledger: Ledger, claude: MovingClaude) -> tuple[Ctx, list[int]]:
     ctx = _bootstrap(ledger, claude)
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     owed = ledger.owed_wakeups(ctx.lead[1])
     assert [w["pointer"] for w in owed] == [POINTER]
     ids = [w["wakeup_id"] for w in owed]

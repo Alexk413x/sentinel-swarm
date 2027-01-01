@@ -677,7 +677,7 @@ def test_a_run_with_no_running_session_and_pending_work_is_stalled(
 ) -> None:
     _run_id(ledger)
     _agent(ledger, "sess-lead-1", "lead", "idle", started=now)
-    ledger.message_post("oracle", ORACLE, "lead-1", "Module 1 changed.")
+    ledger.message_post("oracle", ORACLE, "lead-1", "Module 1 changed.", type="change")
 
     findings = _scan(ledger, claude, now)
 
@@ -725,7 +725,7 @@ def test_live_sessions_that_all_sit_idle_with_pending_work_are_stalled(
 ) -> None:
     _run_id(ledger)
     _agent(ledger, "sess-lead-1", "lead", "idle", started=now)
-    ledger.message_post("oracle", ORACLE, "lead-1", "Module 1 changed.")
+    ledger.message_post("oracle", ORACLE, "lead-1", "Module 1 changed.", type="change")
     claude.run(ORACLE, "host-oracle", status="busy")
     claude.run("sess-lead-1", status="idle")
     transcript = tmp_path / "oracle.jsonl"

@@ -146,7 +146,9 @@ def test_the_stop_hooks_completed_change_request_call_names_cr_verify(
 
 
 def test_the_stop_hooks_unread_call_names_message_inbox(ledger: Ledger, ctx: dict) -> None:
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "Carry on.")
+    ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "Carry on.", type="change"
+    )
     sent = _passing(ledger, ctx, _stop_reason(ledger, ctx), LEAD)
     assert "1 unread message(s); call message_inbox" in sent
 
@@ -290,7 +292,9 @@ def test_an_unreachable_manager_names_no_call_to_the_oracle_itself(
 def test_an_unsent_wake_up_call_passes_and_carries_the_ledgers_pointer(
     ledger: Ledger, ctx: dict
 ) -> None:
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "Secret direction.")
+    ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "Secret direction.", type="change"
+    )
     step = _scanned(ledger, ctx, "wake_unsent", after=600).next_step
     sent = _passing(ledger, ctx, step, LEAD)
     assert "Message 1 from mgr-p1-phase-1" in sent
@@ -300,7 +304,7 @@ def test_an_unsent_wake_up_call_passes_and_carries_the_ledgers_pointer(
 def test_a_relayed_unsent_wake_up_call_passes_and_names_the_agent(
     ledger: Ledger, ctx: dict
 ) -> None:
-    ledger.message_post("lead-p1-module-1", "lead-agent", ctx["coder_name"], "x")
+    ledger.message_post("lead-p1-module-1", "lead-agent", ctx["coder_name"], "x", type="change")
     _working(ledger, ctx["coder"]["agent_id"])
     step = _scanned(ledger, ctx, "wake_unsent", after=600).next_step
     sent = _passing(ledger, ctx, step, LEAD)
@@ -370,7 +374,7 @@ def _stuck_step(ledger: Ledger, ctx: dict) -> str:
 
 
 def _unsent_step(ledger: Ledger, ctx: dict) -> str:
-    ledger.message_post("lead-p1-module-1", "lead-agent", ctx["coder_name"], "x")
+    ledger.message_post("lead-p1-module-1", "lead-agent", ctx["coder_name"], "x", type="change")
     _working(ledger, ctx["coder"]["agent_id"])
     return _scanned(ledger, ctx, "wake_unsent", after=600).next_step
 
@@ -391,9 +395,9 @@ def test_a_relay_two_levels_up_sends_the_manager_through_its_own_lead(
     sent = _passing(ledger, ctx, make(ledger, ctx), MANAGER)
     lead = ctx["lead"]["name"]
     assert f"use message_post to tell your agent {lead} to wake your agent" in sent
-    assert ledger.message_post("mgr-p1-phase-1", "mgr-agent", lead, sent)
+    assert ledger.message_post("mgr-p1-phase-1", "mgr-agent", lead, sent, type="change")
     with pytest.raises(LedgerError):
-        ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], sent)
+        ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], sent, type="change")
 
 
 def test_the_resume_that_finds_a_running_session_names_a_call_that_passes(
@@ -479,11 +483,13 @@ def test_the_denial_behind_an_ended_lead_names_a_route_that_works(
     assert f'"{ctx["lead"]["name"]}" has ended' in reason
     assert "passes it down" not in reason
     with pytest.raises(LedgerError):
-        ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], "Rewrite it.")
+        ledger.message_post(
+            "mgr-p1-phase-1", "mgr-agent", ctx["coder_name"], "Rewrite it.", type="change"
+        )
 
 
 def test_a_stalled_runs_calls_pass_and_name_the_work(ledger: Ledger, ctx: dict) -> None:
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "x")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", ctx["lead"]["name"], "x", type="change")
     step = _scanned(ledger, ctx, "stalled", after=600).next_step
     assert "1 unread message(s)" in _passing(ledger, ctx, step, LEAD)
 

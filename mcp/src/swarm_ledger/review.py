@@ -527,9 +527,9 @@ class ReviewMixin(LedgerHost):
         if failed >= cap:
             raise LedgerError(
                 f"this file has had {failed} failed runs, the cap (escalation.test_cap). Run no "
-                "more: send your Lead one message_post that says what still fails and why, then "
-                "end your turn. The Lead narrows the work, accepts it as incomplete, or starts a "
-                "fresh Coder."
+                "more: send your Lead one blocked message_post that says what still fails and why, "
+                "then end your turn. The Lead narrows the work, accepts it as incomplete, or "
+                "starts a fresh Coder."
             )
 
     def _require_own_tests(
@@ -1180,6 +1180,7 @@ class ReviewMixin(LedgerHost):
                 c.parent_agent_id,
                 "handoff_submit",
                 f"Handoff {handoff_id} for {file_row['path']} is waiting in the ledger.",
+                holdable=True,
             )
 
         handoff = row_dict(self.conn, "handoffs", "handoff_id", handoff_id)

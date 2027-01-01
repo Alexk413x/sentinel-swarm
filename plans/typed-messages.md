@@ -1,6 +1,8 @@
 # Plan: typed messages and staged drafts
 
-Status: for review. Nothing here is built.
+Status: order of work steps 1 to 3 are built. Staged drafts (step 4) are not built.
+`knowledge/prd/05-sessions.md` describes the built behavior. It differs from this plan:
+the body cap stays at 2,000 characters, and handoff wake-ups are held too.
 
 ## Problem
 
@@ -45,9 +47,9 @@ The ledger holds `done` messages until all of a reader's children are done, and 
 
 ## Order of work
 
-1. Record ids and facts in the inbox. Check: a `done` message with a run id returns the counts.
-2. Types, the note limit, and the duplicate refusal. Check: ledger tests for each refusal.
-3. Held delivery. Check: three finished Coders give their Lead one wake-up.
+1. (built) Record ids and facts in the inbox. Check: a `done` message with a run id returns the counts.
+2. (built, with no separate note limit) Types and the duplicate refusal. Check: ledger tests for each refusal.
+3. (built) Held delivery. Check: three finished Coders give their Lead one wake-up.
 4. Staged drafts. Check: a draft is applied under the write gate without new text.
 
 ## Measure

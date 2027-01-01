@@ -39,9 +39,9 @@ def test_a_resume_pass_resumes_no_parked_agent_while_memory_is_short(
         claude.stop_session(agent_id)
         ledger.agent_idle(agent_id, "stop")
         ledger._park(agent_id, "retired")
-    ledger.message_post(*ctx.oracle, ctx.manager[0], "one")
-    ledger.message_post(*ctx.manager, ctx.lead[0], "two")
-    ledger.message_post(*ctx.manager, second, "three")
+    ledger.message_post(*ctx.oracle, ctx.manager[0], "one", type="change")
+    ledger.message_post(*ctx.manager, ctx.lead[0], "two", type="change")
+    ledger.message_post(*ctx.manager, second, "three", type="change")
     monkeypatch.setattr(memory, "free_mb", lambda: 1_000)
 
     resumed = ledger.resume_parked()
@@ -56,7 +56,7 @@ def test_a_wake_up_owed_to_an_agent_whose_park_is_claimed_waits_for_its_resume(
     ctx = _bootstrap(ledger, claude)
     ledger.mod_session(ctx.lead[1])
     ledger._park(ctx.manager[1], "claimed, `claude stop` pending")
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     answer = events.handle_owed(ledger, {"session_id": ctx.lead[1]})
 

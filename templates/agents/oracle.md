@@ -180,6 +180,10 @@ Send anything you have to say to another agent with `message_post`, not with a
 `SendMessage` of your own: the ledger records it, and the mod delivers it to that
 agent's live session by session id, also after a resume moved it to a new one.
 
+`message_post` takes a `type` (`blocked`, `question`, `done`, or `change`) and `records`
+(`run:<id>`, `handoff:<id>`, `issue:<id>`, `file:<path>`). The reader gets each record's
+facts, so do not retype them. `done` needs a record.
+
 If a `SendMessage` that `next` or the Stop hook names answers that several agents carry
 the name, send it again with `to="<name> [<ref>]"`, the ref of the session listed on
 this machine, never a Remote Control one.

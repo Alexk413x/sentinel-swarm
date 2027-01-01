@@ -9,6 +9,10 @@ from datetime import datetime
 from typing import Any, Literal
 
 from .clock import parse_stamp, utcnow
+from .db import NOW
+
+HOLD_MAX_MINUTES = 30
+_HOLD_EXPIRED = f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{HOLD_MAX_MINUTES} minutes')"
 
 # Only the Opus leads get the elapsed time: Sonnet can read text appended to a message as a
 # possible injection (knowledge/prd/05-sessions.md, "Time signal").
@@ -172,6 +176,66 @@ def route_wakeup(
     if send is None or live is False:
         return Delivery("resume", target, send, resume)
     return Delivery("send" if live else "send_or_resume", target, send, resume)
+
+
+def children_working(conn: sqlite3.Connection, agent_id: str, excluding: str | None = None) -> bool:
+    # A returned Coder keeps the handed_up state while it reworks the file.
+    found = conn.execute(
+        "SELECT 1 FROM agents a WHERE a.parent_agent_id = ? AND a.agent_id IS NOT ? "
+        "AND a.ended_at IS NULL AND (a.state = 'working' OR (a.state = 'handed_up' "
+        "AND EXISTS (SELECT 1 FROM files f WHERE f.file_id = a.file_id "
+        "AND f.state = 'returned'))) "
+        "AND NOT EXISTS (SELECT 1 FROM file_waits w WHERE w.agent_id = a.agent_id "
+        "AND w.closed_at IS NULL) "
+        "AND NOT EXISTS (SELECT 1 FROM permission_requests p WHERE p.agent_id = a.agent_id "
+        f"AND p.state = 'open' AND p.expires_at > {NOW}) LIMIT 1",
+        (agent_id, excluding),
+    ).fetchone()
+    return found is not None
+
+
+def release_held(conn: sqlite3.Connection) -> None:
+    """Releases each held wake-up whose reader has no working child or whose hold expired,
+    and settles one whose handoff no longer waits. Runs in the caller's write transaction."""
+    conn.execute(
+        f"UPDATE wakeups SET sent_at = {NOW} WHERE hold > 0 AND sent_at IS NULL "
+        "AND reason = 'handoff_submit' AND NOT EXISTS (SELECT 1 FROM handoffs h "
+        "WHERE h.agent_id = wakeups.from_agent_id AND h.state = 'submitted')"
+    )
+    held = conn.execute(
+        f"SELECT wakeup_id, to_agent_id, created_at <= {_HOLD_EXPIRED} AS expired "
+        "FROM wakeups WHERE hold = 1 AND sent_at IS NULL"
+    ).fetchall()
+    for row in held:
+        if row["expired"] or not children_working(conn, row["to_agent_id"]):
+            conn.execute(
+                f"UPDATE wakeups SET hold = 2, released_at = {NOW} WHERE wakeup_id = ?",
+                (row["wakeup_id"],),
+            )
+
+
+def absorb_held(conn: sqlite3.Connection, to_agent_id: str, wakeup_id: int) -> None:
+    """Folds the reader's held wake-ups into one that wakes it now, so it wakes once."""
+    rows = conn.execute(
+        "SELECT wakeup_id, reason, pointer FROM wakeups WHERE to_agent_id = ? AND hold > 0 "
+        "AND sent_at IS NULL AND wakeup_id != ? ORDER BY wakeup_id",
+        (to_agent_id, wakeup_id),
+    ).fetchall()
+    for row in rows:
+        # The inbox names every waiting message, so only other pointers are carried over.
+        if row["reason"] != "message_post":
+            conn.execute(
+                "UPDATE wakeups SET pointer = pointer || ' ' || ? WHERE wakeup_id = ?",
+                (row["pointer"], wakeup_id),
+            )
+        conn.execute(f"UPDATE wakeups SET sent_at = {NOW} WHERE wakeup_id = ?", (row["wakeup_id"],))
+
+
+def held_step(name: str) -> str:
+    return (
+        f"Nothing to call: the ledger holds this wake-up until {name}'s working children stop, "
+        f"at most {HOLD_MAX_MINUTES} minutes."
+    )
 
 
 def bare_session_name(to: str) -> str:

@@ -1121,6 +1121,7 @@ def handle_post_shell(ledger: Ledger, data: dict) -> None:
             caller["agent_id"],
             parent["name"],
             f"Violation: {_VIOLATION_PREFIX}{', '.join(violations)}",
+            type="change",
         )
     return
 
@@ -1228,9 +1229,9 @@ def _block_coder_stop_once(ledger: Ledger, caller: dict, data: dict) -> dict | N
     lead_name = json.dumps(lead["name"] if lead is not None else "<your Lead>")
     return _block(
         "Your file has no handoff on record. Call handoff_submit. If a blocker stops you, "
-        f"call message_post(to_name={lead_name}, body=<the blocker>) and make the "
-        "SendMessage call its next field names, then stop. If you wait on a file another "
-        "Coder is still writing, call wait_for(path, reason) instead: the ledger wakes you "
+        f'call message_post(to_name={lead_name}, type="blocked", body=<the blocker>) and '
+        "make the SendMessage call its next field names, then stop. If you wait on a file "
+        "another Coder is still writing, call wait_for(path, reason) instead: the ledger wakes you "
         "when that file is approved."
     )
 

@@ -40,6 +40,10 @@ ADDED_COLUMNS = (
         "classified_handoff_id",
         "INTEGER REFERENCES handoffs (handoff_id) ON DELETE RESTRICT",
     ),
+    ("messages", "type", "TEXT"),
+    ("messages", "records_json", "TEXT"),
+    ("wakeups", "hold", "INTEGER NOT NULL DEFAULT 0"),
+    ("wakeups", "released_at", "TEXT"),
 )
 
 
@@ -127,7 +131,9 @@ def write_tx(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 def _schema_stamp(script: str) -> int:
     # A 31-bit digest of schema.sql, kept in the database's user_version: it fits the signed
     # 32-bit field, and a ledger an older release made holds 0, so it always migrates once.
-    return zlib.crc32(script.encode("utf-8")) & 0x7FFFFFFF
+    # ADDED_COLUMNS is in the digest because a server still running older code reads the new
+    # schema.sql from disk and would otherwise stamp a ledger that lacks the new columns.
+    return zlib.crc32((script + repr(ADDED_COLUMNS)).encode("utf-8")) & 0x7FFFFFFF
 
 
 def migrate(conn: sqlite3.Connection) -> None:

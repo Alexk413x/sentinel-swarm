@@ -181,7 +181,7 @@ def test_a_parked_parent_is_kept_while_recent_unfinished_or_owed_a_wake_up(
     assert ledger.release_finished_parked(utcnow()) == []
     with write_tx(ledger.conn) as conn:
         conn.execute("UPDATE modules SET state = 'approved'")
-    ledger.message_post(*ctx.manager, ctx.lead[0], "one more thing")
+    ledger.message_post(*ctx.manager, ctx.lead[0], "one more thing", type="change")
     assert ledger.release_finished_parked(utcnow()) == []
 
 

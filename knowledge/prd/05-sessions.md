@@ -187,6 +187,35 @@ wake-up the caller owes, and returns a `next` field with the exact call to make.
   findings, and the `PushNotification` calls the Oracle owes the user. See "How a report
   reaches the Oracle" in [08-watchdog.md](08-watchdog.md).
 
+## Held wake-ups
+
+Each delivery wakes its reader, which re-reads its whole context. So the ledger holds the
+wake-up for a `done` message, and for `handoff_submit`, while another child of the reader
+works. Every other wake-up, a `blocked`, `question`, or `change` message included, goes at
+once. A test result and a user directive are never held.
+
+- A child works when it has not ended, its state is `working` (or `handed_up` with its file
+  `returned`), and it has no open file wait and no open permission request. An idle,
+  parked, waiting, or ended child does not work. The sender does not count, so the last
+  child to report wakes the reader.
+- A held wake-up is a `wakeups` row with `hold = 1`. Its `next` says to call nothing, and
+  `owed`, the Stop hook, `resume_parked`, and the watchdog's `wake_unsent` and
+  `driver_unsent` leave it out.
+- The ledger releases it (`hold = 2`, `released_at`) when no child of the reader works, or
+  30 minutes after it was owed. It checks at each `owed` and `self_owed` post, each
+  `resume_parked`, and each watchdog pass. `wake_unsent` counts from `released_at`.
+- A wake-up that goes at once takes every held one for the same reader with it: the
+  ledger marks them sent and adds their pointers, except a message's, which the inbox
+  already names. So a blocked child releases what is held.
+- The reader's `self_owed` poll takes a released wake-up at once, with everything held for
+  it. While the reader works, the poll leaves it, because the reader reads its inbox
+  before it stops. The Oracle is the exception: its state stays `working` between turns.
+  A reader with no `mod_sessions` row gets it from the sender or from `resume_parked`.
+- When the reader has no unread message left after `message_inbox` or an acknowledged
+  inbox claim, the ledger settles the held and released message wake-ups. It settles a
+  held handoff wake-up once the sender has no `submitted` handoff.
+- A Lead waiting on its Coders is idle, so it does not hold its Manager's wake-ups.
+
 ## Wake-up delivery
 
 The sender's mod delivers every owed wake-up. The sender's model delivers a wake-up the
@@ -278,8 +307,10 @@ one. The recipient's mod takes a wake-up that stays unsent for 60 seconds (see
   and once after each of its ledger tool calls, the mod posts `self_owed` every 15
   seconds. The ledger marks the self-owed wake-ups sent and answers their pointers as
   one text, with the time signal, and the count of the agent's runs still `running`.
-  The mod submits the text with `$.prompt.submit`, which starts a turn once the session
-  is idle and never interrupts one. It stops polling when the answer shows no run in
+  The mod takes the unread messages with `inbox_take`, adds them to the text, and submits
+  it with `$.prompt.submit`, which starts a turn once the session is idle and never
+  interrupts one. It acknowledges the claim when the submit succeeds, and releases it when
+  it fails. It stops polling when the answer shows no run in
   flight and no `poll: true`; see "Recipient-side delivery".
 - A session the daemon retired is parked like any other, and `resume_parked` resumes
   it with the pointer of the wake-up owed to it.
@@ -287,7 +318,8 @@ one. The recipient's mod takes a wake-up that stays unsent for 60 seconds (see
 ### Recipient-side delivery
 
 - The `self_owed` poll also takes any unsent wake-up addressed to the polling session,
-  whoever owes it, once it has stayed unsent for 60 seconds. It marks the wake-up sent in
+  whoever owes it, once it has stayed unsent for 60 seconds, and a released held one at
+  once. It marks the wake-up sent in
   the same transaction and answers its pointer with the others. The sender's mod
   normally delivers first, so a duplicate is rare. A Driver's final wake-up taken this
   way releases the closed Driver, as the sender's `wake_sent` does.
@@ -336,7 +368,7 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
 
 ## Messages
 
-- `message_post(to_name, body)` sends to an agent registered in the run and refuses any
+- `message_post(to_name, body, type, records)` sends to an agent registered in the run and refuses any
   other name, listing the registered ones. The recipient must be the caller's parent,
   one of its children, or a sibling (the same parent); the refusal lists those names.
   A Manager reaches a Coder through the Coder's Lead, and the Oracle reaches a Lead or a
@@ -358,6 +390,17 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   re-pointed child reaches its new parent at once.
 - A change request is not direction: `cr_open` from a Manager or the Oracle routes to
   the file's live Coder, and owes it the wake-up.
+- `type` is `blocked`, `question`, `done`, or `change`. `records` lists what the message is
+  about: `run:<id>` (a test run), `handoff:<id>`, `issue:<id>`, and `file:<id or path>`.
+  The ledger refuses a record that is not in the run, and a `done` message with none. It
+  refuses a second unread message from the same sender to the same reader with the same
+  type about the same records. With no records, it refuses only the same body. A message
+  the ledger writes itself has no type.
+- `message_inbox` and the mod's inbox delivery return each message with its `type` and the
+  current facts of its records: a run's scope, target, verdict, and counts, never its
+  output; a handoff's path, state, and run; an issue's title, state, round, and attempts; a
+  file's path, state, and owner. A Lead that has not scored a handoff gets no facts for a
+  Coder's self-review issue.
 - `message_inbox()` returns `messages` and `remaining`. It takes the caller's unread
   messages in its own run, matched by `run_id` and name, so an agent never reads mail
   addressed to the same name in an earlier run. It returns them oldest first, up to

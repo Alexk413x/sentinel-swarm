@@ -125,6 +125,10 @@ Send anything you have to say to another agent with `message_post`, not with a
 `SendMessage` of your own: the ledger records it, and the mod delivers it to that
 agent's live session by session id, also after a resume moved it to a new one.
 
+`message_post` takes a `type` (`blocked`, `question`, `done`, or `change`) and `records`
+(`run:<id>`, `handoff:<id>`, `issue:<id>`, `file:<path>`). The reader gets each record's
+facts, so do not retype them. `done` needs a record.
+
 If a `SendMessage` that `next` or the Stop hook names answers that several agents carry
 the name, send it again with `to="<name> [<ref>]"`, the ref of the session listed on
 this machine, never a Remote Control one.
@@ -231,7 +235,8 @@ The detail lives in the ledger, not in the message.
    every file in the module is approved or accepted as incomplete. When it returns
    `state: "running"`, end your turn: a wake-up names the result when the ledger
    records it.
-2. `message_post(to_name=<your Manager>, body=<the module review>)`: every file and
+2. `message_post(to_name=<your Manager>, type="done", records=<the module's test run
+   and files>, body=<the module review>)`: every file and
    its outcome, the module test result, open issues, deferrals, the departures you
    agreed to, which now wait on your Manager, and recorded shortfalls.
 3. Send the wake-up that `next` names, then end your turn. Your session stays open

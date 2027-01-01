@@ -6,7 +6,7 @@
 ## Planned
 
 - Review by a fresh Coder (`plans/coder-review.md`), after Alex reviews the plan. Check: each ledger rule in the plan has a test that refuses the violation.
-- Typed messages and staged drafts (`plans/typed-messages.md`), after Alex reviews the plan. Check: the four checks in its order of work pass.
+- Staged drafts (`plans/typed-messages.md` step 4), after Alex reviews the plan. Check: a draft is applied under the write gate without new text.
 - Keep a live run's ledger server off a working tree under edit: serve a copy, or pin the pool workers to the server's version. Done when a test shows an edit to the source does not reach a running server.
 - Count every suite for runners with no summary line: a cargo run reads only the first `test result:` line, and a Go suite's `--- SKIP` lines are dropped when the same command also prints a pytest summary (`testing.py` `_parse_counts`). Check: a skip in each case fails the run.
 - Run the `coordinate` skill live on two repos (`skills/coordinate/SKILL.md`, `knowledge/prd/19-coordinator.md`). Check: both runs launch from one session, a `fleet --wait` returns on a pause, and a directive relays one run's fact to the other.
@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2026-12-31: Typed messages and held `done` and handoff wake-ups (`plans/typed-messages.md` steps 1 to 3), not committed. Evidence: the new tests in `mcp/tests/test_typed_messages.py` and `hooks/register.test.ts` failed before the change and pass with it. Not seen in a live run; the effect on tokens is not measured.
 - 2026-12-31: The Coder role says to write no code comment by default. Evidence: the plugin surface tests pass.
 - 2026-12-31: A test result carries no output text; a failed run's text comes back only on request. `test_run_get` returned the whole stored output before. Evidence: the changed tests failed before the change and passes with it.
 - 2026-12-31: A file test run over 3 minutes says so in its result pointer, and the Coder role states the limit. The run is not stopped. Evidence: the new test failed before the change and passes with it.

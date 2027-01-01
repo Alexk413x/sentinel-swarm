@@ -489,10 +489,18 @@ def wait_for(
 
 @_tool()
 def message_post(
-    caller: CallerName, to_name: str, body: str, agent_id: str | None = _STAMPED_AGENT_ID
+    caller: CallerName,
+    to_name: str,
+    body: str,
+    type: Literal["blocked", "question", "done", "change"],
+    records: list[str] | None = None,
+    agent_id: str | None = _STAMPED_AGENT_ID,
 ) -> dict[str, Any]:
     """Posts a message of at most 2,000 characters to the caller's parent, child, or sibling
-    by name; returns the wake-up call as `next`."""
+    by name; returns the wake-up call as `next`. records names what the message is about
+    (run:<id>, handoff:<id>, issue:<id>, file:<id or path>); the reader gets their facts, so
+    do not retype them. done needs a record and may be held until the reader's other children
+    stop."""
     ...
 
 

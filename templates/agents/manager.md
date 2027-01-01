@@ -119,6 +119,10 @@ Send anything you have to say to another agent with `message_post`, not with a
 `SendMessage` of your own: the ledger records it, and the mod delivers it to that
 agent's live session by session id, also after a resume moved it to a new one.
 
+`message_post` takes a `type` (`blocked`, `question`, `done`, or `change`) and `records`
+(`run:<id>`, `handoff:<id>`, `issue:<id>`, `file:<path>`). The reader gets each record's
+facts, so do not retype them. `done` needs a record.
+
 If a `SendMessage` that `next` or the Stop hook names answers that several agents carry
 the name, send it again with `to="<name> [<ref>]"`, the ref of the session listed on
 this machine, never a Remote Control one.
@@ -166,7 +170,8 @@ this machine, never a Remote Control one.
    `working` or `handed_up`; the Oracle sets every other state. The ledger sets
    your phase to `working` at your first `module_add`, and a phase the Oracle sent back
    is `working` again.
-3. `message_post(to_name=<the Oracle's name>, body=<the phase review>)`: what each module
+3. `message_post(to_name=<the Oracle's name>, type="done", records=<the phase's test
+   run>, body=<the phase review>)`: what each module
    delivered, the cross-module test result, open issues, deferrals, the departures
    you agreed to, which now wait on the Oracle, and recorded shortfalls.
 4. Send the wake-up that `next` names, then end your turn. Your session stays open

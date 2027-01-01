@@ -1389,8 +1389,18 @@ async function wakeSelf($: EngineInterface): Promise<void> {
   selfWakePending = (typeof answer.running === 'number' && answer.running > 0) || answer.poll === true
   if (typeof answer.text === 'string' && answer.text !== '') {
     userTurn = false
-    await $.prompt.submit({ text: answer.text }).catch(() => undefined)
+    await submitWithInbox($, s, answer.text)
   }
+}
+
+async function submitWithInbox($: EngineInterface, s: SentinelSwarmSession, text: string): Promise<void> {
+  const taken = await post($, s, 'inbox_take', base(s)).catch(() => null)
+  const claim = isRecord(taken) && typeof taken.claim === 'string' ? taken.claim : null
+  const submitted = await $.prompt
+    .submit({ text: claim === null ? text : withInbox(text, taken) })
+    .then(() => true, () => false)
+  if (claim === null) return
+  await post($, s, submitted ? 'inbox_ack' : 'inbox_release', { ...base(s), claim }).catch(() => null)
 }
 
 function isOwnSend(e: { message?: unknown }): boolean {

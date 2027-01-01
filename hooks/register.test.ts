@@ -683,6 +683,22 @@ describe('a test run that ends while the session waits', () => {
     expect(w.events().filter(event => event === 'self_owed').length).toBe(1)
   })
 
+  test('the turn it starts carries the unread messages and acknowledges them', async ($, on) => {
+    const taken = { claim: 'c9', messages: [{ message_id: 4, from_name: 'coder', body: 'File one is done.' }], remaining: 0 }
+    const w = world(on, { answers: { self_owed: { text: 'Message 4 is waiting.', running: 0 }, inbox_take: taken } })
+    const prompts: string[] = []
+    on('prompt.submit', (_$, e) => {
+      prompts.push(e.text)
+      return { text: e.text }
+    })
+    await start($)
+    await w.clock.advance(15_000)
+    expect(prompts.length).toBe(1)
+    expect(prompts[0]).toContain('File one is done.')
+    expect(prompts[0]).toContain('do not call message_inbox')
+    expect(w.posts.find(p => p.event === 'inbox_ack')?.body.claim).toBe('c9')
+  })
+
   test('a run still in flight keeps the poll going, and a ledger call restarts it', async ($, on) => {
     const answers: Record<string, unknown> = { self_owed: { text: null, running: 1 } }
     const w = world(on, { answers })

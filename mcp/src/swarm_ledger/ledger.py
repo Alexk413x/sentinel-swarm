@@ -2370,6 +2370,7 @@ class Ledger(
         to_agent_id: str | None,
         reason: str,
         pointer: str,
+        holdable: bool = False,
     ) -> dict | None:
         if to_agent_id is None or to_agent_id == c.agent_id:
             return None
@@ -2378,9 +2379,10 @@ class Ledger(
         ).fetchone()
         if target is None or not target["session_name"]:
             return None
+        hold = holdable and wake.children_working(conn, to_agent_id, c.agent_id)
         cur = conn.execute(
             "INSERT INTO wakeups (run_id, from_agent_id, to_agent_id, to_name, to_session_name, "
-            "reason, pointer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "reason, pointer, hold) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 c.run_id,
                 c.agent_id,
@@ -2389,13 +2391,19 @@ class Ledger(
                 target["session_name"],
                 reason,
                 pointer,
+                int(hold),
             ),
         )
-        return row_dict(conn, "wakeups", "wakeup_id", cur.lastrowid)
+        wakeup_id = int(cur.lastrowid or 0)
+        if not hold:
+            wake.absorb_held(conn, to_agent_id, wakeup_id)
+        return row_dict(conn, "wakeups", "wakeup_id", wakeup_id)
 
     def next_step(self, wakeup: dict | None) -> str | None:
         if wakeup is None:
             return None
+        if wakeup["hold"] == 1:
+            return wake.held_step(wakeup["to_name"])
         if self.is_mod_session(wakeup["from_agent_id"]):
             return wake.mod_step(wakeup)
         return self.wake_step(wakeup)
@@ -2425,12 +2433,25 @@ class Ledger(
         except LedgerError:
             return None
 
+    def release_held(self) -> None:
+        # Every session polls, so a ledger with nothing held takes no write lock.
+        if self.conn.execute(
+            "SELECT 1 FROM wakeups WHERE hold > 0 AND sent_at IS NULL LIMIT 1"
+        ).fetchone():
+            with write_tx(self.conn) as conn:
+                wake.release_held(conn)
+
     def owed_wakeups(self, agent_id: str) -> list[dict]:
+        self.release_held()
         return dict_rows(
             self.conn.execute(
                 "SELECT w.* FROM wakeups w JOIN agents a ON a.agent_id = w.to_agent_id "
                 "WHERE w.from_agent_id = ? AND w.to_agent_id != w.from_agent_id "
-                "AND w.sent_at IS NULL AND a.ended_at IS NULL ORDER BY w.wakeup_id",
+                "AND w.sent_at IS NULL AND a.ended_at IS NULL "
+                # A reader with the mod takes a released wake-up from its own poll; a send
+                # from here as well would wake it twice.
+                "AND (w.hold = 0 OR (w.hold = 2 AND NOT EXISTS (SELECT 1 FROM mod_sessions m "
+                "WHERE m.session_id = w.to_agent_id))) ORDER BY w.wakeup_id",
                 (agent_id,),
             )
         )
@@ -2443,13 +2464,20 @@ class Ledger(
 
     def take_self_wakeups(self, agent_id: str) -> list[dict]:
         with write_tx(self.conn) as conn:
+            wake.release_held(conn)
             owed = dict_rows(
                 conn.execute(
                     "SELECT w.* FROM wakeups w JOIN agents a ON a.agent_id = w.to_agent_id "
                     "LEFT JOIN runs r ON r.run_id = a.run_id "
                     "WHERE w.to_agent_id = ? AND w.sent_at IS NULL "
-                    "AND (w.from_agent_id = w.to_agent_id OR w.created_at <= "
+                    "AND w.hold != 1 "
+                    "AND (w.from_agent_id = w.to_agent_id OR w.hold = 2 OR w.created_at <= "
                     f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECIPIENT_TAKES_AFTER_S} seconds')) "
+                    # A working reader reads its inbox before it stops, which settles these.
+                    # The Oracle's state stays working between its turns.
+                    "AND (w.hold = 0 OR a.state != 'working' OR a.role = 'oracle' "
+                    "OR w.created_at <= "
+                    f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{wake.HOLD_MAX_MINUTES} minutes')) "
                     # A paused run holds every turn but the Oracle's own wake-ups, such as
                     # a user's directive.
                     "AND (r.state IS NOT 'paused' OR (a.role = 'oracle' "
@@ -2459,6 +2487,16 @@ class Ledger(
                 )
             )
             if owed:
+                ids = [w["wakeup_id"] for w in owed]
+                # The reader wakes now, so what is still held for it goes in the same prompt.
+                held = dict_rows(
+                    conn.execute(
+                        "SELECT * FROM wakeups WHERE to_agent_id = ? AND hold > 0 "
+                        f"AND sent_at IS NULL AND wakeup_id NOT IN ({in_clause(ids)})",
+                        (agent_id, *ids),
+                    )
+                )
+                owed = sorted(owed + held, key=lambda w: w["wakeup_id"])
                 ids = [w["wakeup_id"] for w in owed]
                 conn.execute(
                     f"UPDATE wakeups SET sent_at = {NOW} WHERE wakeup_id IN ({in_clause(ids)})",
@@ -2806,7 +2844,8 @@ class Ledger(
         moved = row_dict(self.conn, "files", "file_id", row["file_id"])
         moved["moved_from"] = replaced
         moved["next"] = (
-            f"Tell {row['owner_agent_id']} with message_post(to_name=..., body=...) that its file "
+            f"Tell {row['owner_agent_id']} with message_post(to_name=..., type='change', "
+            "body=...) that its file "
             f"is now {new_path} and its test file {new_test}: it writes them there, deletes "
             f"{', '.join(replaced)} with file_delete, and re-anchors the graph nodes of the old "
             "paths with graph_upsert. A Coder that has no brief yet reads the new paths from "

@@ -31,7 +31,9 @@ def test_next_tells_a_mod_session_to_make_no_call(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     ledger.mod_session("lead-agent")
-    posted = ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "done")
+    posted = ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "done", type="change"
+    )
     assert posted["next"] == (
         "Nothing to call: the sentinel-swarm mod wakes mgr-p1-phase-1 for you. "
         "Your Stop hook names a call only if that wake-up is not delivered."
@@ -44,9 +46,15 @@ def test_owed_lists_the_callers_unsent_wake_ups_per_target_with_the_time_signal(
     ctx = _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     running(claude_sessions, "mgr-agent", "host-r1-manager-1")
-    first = ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "one")
-    second = ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "two")
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "not mine")
+    first = ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "one", type="change"
+    )
+    second = ledger.message_post(
+        "lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "two", type="change"
+    )
+    ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "not mine", type="change"
+    )
 
     answer = events.handle_owed(ledger, {"session_id": ctx["lead"]["agent_id"]})
 
@@ -67,7 +75,7 @@ def test_owed_gives_a_lead_target_no_time_signal(
     _bootstrap(ledger)
     as_session(ledger, "lead-agent", "host-r1-lead-1")
     running(claude_sessions, "lead-agent", "host-r1-lead-1")
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "go")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "go", type="change")
     answer = events.handle_owed(ledger, {"session_id": "mgr-agent"})
     assert answer is not None
     assert "elapsed" not in answer["wakeups"][0]["text"]
@@ -82,8 +90,8 @@ def test_wake_sent_marks_only_the_callers_rows(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     as_session(ledger, "lead-agent", "host-r1-lead-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up")
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "down")
+    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up", type="change")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "down", type="change")
     mine = [w["wakeup_id"] for w in ledger.owed_wakeups("lead-agent")]
     theirs = [w["wakeup_id"] for w in ledger.owed_wakeups("mgr-agent")]
 
@@ -100,7 +108,7 @@ def test_a_failed_mod_send_leaves_the_row_owed_and_stop_names_the_call(ledger: L
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
     ledger.mod_session("lead-agent")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up")
+    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up", type="change")
 
     blocked = events.handle_stop(ledger, {"session_id": "lead-agent"})
 
@@ -110,8 +118,8 @@ def test_a_failed_mod_send_leaves_the_row_owed_and_stop_names_the_call(ledger: L
 
 def test_inbox_take_claims_and_ack_marks_read(ledger: Ledger) -> None:
     _bootstrap(ledger)
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first")
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "second")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first", type="change")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "second", type="change")
 
     taken = events.handle_inbox_take(ledger, {"session_id": "lead-agent"})
 
@@ -133,7 +141,7 @@ def test_inbox_take_claims_and_ack_marks_read(ledger: Ledger) -> None:
 
 def test_inbox_release_returns_the_messages_to_unread(ledger: Ledger) -> None:
     _bootstrap(ledger)
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first", type="change")
     taken = events.handle_inbox_take(ledger, {"session_id": "lead-agent"})
     assert taken is not None
 
@@ -148,7 +156,7 @@ def test_inbox_release_returns_the_messages_to_unread(ledger: Ledger) -> None:
 
 def test_an_unsettled_claim_counts_as_unread_after_two_minutes(ledger: Ledger) -> None:
     _bootstrap(ledger)
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first", type="change")
     taken = events.handle_inbox_take(ledger, {"session_id": "lead-agent"})
     assert taken is not None
     with write_tx(ledger.conn) as conn:
@@ -165,7 +173,7 @@ def test_an_unsettled_claim_counts_as_unread_after_two_minutes(ledger: Ledger) -
 
 def test_a_claim_of_one_agent_does_not_settle_anothers_messages(ledger: Ledger) -> None:
     _bootstrap(ledger)
-    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first")
+    ledger.message_post("mgr-p1-phase-1", "mgr-agent", "lead-p1-module-1", "first", type="change")
     taken = events.handle_inbox_take(ledger, {"session_id": "lead-agent"})
     assert taken is not None
     other = events.handle_inbox_ack(ledger, {"session_id": "mgr-agent", "claim": taken["claim"]})
@@ -208,7 +216,7 @@ def test_send_target_answers_nothing_for_a_name_outside_the_run(ledger: Ledger) 
 def test_a_send_with_a_ref_passes_the_gate_and_pays_the_wake_up(ledger: Ledger) -> None:
     _bootstrap(ledger)
     as_session(ledger, "mgr-agent", "host-r1-manager-1")
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up")
+    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up", type="change")
     send = {
         "session_id": "lead-agent",
         "tool_name": "SendMessage",
@@ -227,7 +235,7 @@ def test_a_stop_that_names_a_send_message_adds_the_ambiguous_name_rule(
     claude_sessions.append(
         {"pid": 7, "sessionId": "mgr-agent", "name": "host-r1-manager-1", "status": "idle"}
     )
-    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up")
+    ledger.message_post("lead-p1-module-1", "lead-agent", "mgr-p1-phase-1", "up", type="change")
 
     blocked = events.handle_stop(ledger, {"session_id": "lead-agent"})
 

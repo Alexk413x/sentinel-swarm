@@ -552,12 +552,12 @@ def _unsent_findings(
     for row in conn.execute(
         "SELECT w.*, f.name AS from_name, f.role AS from_role FROM wakeups w "
         "JOIN agents f ON f.agent_id = w.from_agent_id "
-        "WHERE w.run_id = ? AND w.sent_at IS NULL AND f.ended_at IS NULL "
+        "WHERE w.run_id = ? AND w.sent_at IS NULL AND w.hold != 1 AND f.ended_at IS NULL "
         "AND w.to_agent_id != w.from_agent_id ORDER BY w.wakeup_id",
         (run_id,),
     ):
         target = by_id.get(row["to_agent_id"])
-        owed = parse_stamp(row["created_at"])
+        owed = parse_stamp(row["released_at"] or row["created_at"])
         if target is None or row["to_agent_id"] in seen or row["from_role"] == "driver":
             continue
         if owed is None or now - owed < after:
@@ -570,6 +570,7 @@ def _unsent_findings(
         debts = conn.execute(
             "SELECT w.reason, w.pointer FROM wakeups w JOIN agents f "
             "ON f.agent_id = w.from_agent_id WHERE w.run_id = ? AND w.sent_at IS NULL "
+            "AND w.hold != 1 "
             "AND f.role = 'oracle' AND (w.to_agent_id = ? OR w.to_session_name = ?) "
             "ORDER BY w.wakeup_id",
             (run_id, target["agent_id"], target["session_name"]),
@@ -1226,13 +1227,13 @@ def _driver_unsent(conn: sqlite3.Connection, agent: dict, now: datetime) -> list
         return []
     wakeup = conn.execute(
         "SELECT w.* FROM wakeups w JOIN agents t ON t.agent_id = w.to_agent_id "
-        "WHERE w.from_agent_id = ? AND w.sent_at IS NULL AND t.ended_at IS NULL "
-        "ORDER BY w.wakeup_id LIMIT 1",
+        "WHERE w.from_agent_id = ? AND w.sent_at IS NULL AND w.hold != 1 "
+        "AND t.ended_at IS NULL ORDER BY w.wakeup_id LIMIT 1",
         (agent["agent_id"],),
     ).fetchone()
     if wakeup is None:
         return []
-    owed = parse_stamp(wakeup["created_at"])
+    owed = parse_stamp(wakeup["released_at"] or wakeup["created_at"])
     if owed is None or now - owed < DRIVER_UNSENT_AFTER:
         return []
     pointer = " ".join(str(wakeup["pointer"]).split())
@@ -1871,6 +1872,8 @@ class Watchdog:
     def tick(self, now: datetime) -> None:
         for test_run_id in testrun.sweep(self.conn, now):
             self._log(f"abandoned test run {test_run_id}: {testrun.NO_RUNNER}")
+        with write_tx(self.conn) as conn:
+            wake.release_held(conn)
         run = live_run(self.conn)
         try:
             listing: list[dict] | None = sessions.list_sessions()

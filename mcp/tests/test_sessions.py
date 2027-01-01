@@ -501,7 +501,7 @@ def test_agent_resume_continues_a_stopped_session_with_the_owed_pointer(
 ) -> None:
     ctx = _bootstrap(ledger, claude)
     claude.stop_session(ctx.manager[1])
-    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     assert posted["next"] == 'agent_resume(target_name="mgr-p1-phase-1")'
 
     resumed = ledger.agent_resume(*ctx.lead, "mgr-p1-phase-1")
@@ -549,7 +549,7 @@ def test_message_post_returns_a_send_message_to_a_running_recipient(
     ledger: Ledger, claude: FakeClaude
 ) -> None:
     ctx = _bootstrap(ledger, claude)
-    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     session = ledger.session_name(ctx.run_id, "mgr-p1-phase-1")
     pointer = (
         f"Message {posted['message_id']} from lead-p1-module-1 is waiting in the ledger; "
@@ -569,7 +569,7 @@ def test_next_names_both_calls_when_the_session_list_fails(
 ) -> None:
     ctx = _bootstrap(ledger, claude)
     claude.fail["agents"] = "boom"
-    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "hi")
+    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "hi", type="change")
     assert posted["next"].endswith(
         ', or agent_resume(target_name="mgr-p1-phase-1") if that session is not running'
     )
@@ -616,14 +616,14 @@ def test_a_recipient_without_a_session_owes_nothing(ledger: Ledger, claude: Fake
     ctx = _bootstrap(ledger, claude)
     with write_tx(ledger.conn) as conn:
         conn.execute("UPDATE agents SET session_name = NULL WHERE name = 'mgr-p1-phase-1'")
-    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "hi")
+    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "hi", type="change")
     assert posted["next"] is None
     assert ledger.owed_wakeups(ctx.lead[1]) == []
 
 
 def test_a_debt_to_a_released_agent_is_no_longer_owed(ledger: Ledger, claude: FakeClaude) -> None:
     ctx = _bootstrap(ledger, claude)
-    ledger.message_post(*ctx.manager, "lead-p1-module-1", "wrap up")
+    ledger.message_post(*ctx.manager, "lead-p1-module-1", "wrap up", type="change")
     ledger.agent_release(*ctx.manager, ctx.lead[1])
     assert ledger.owed_wakeups(ctx.manager[1]) == []
 

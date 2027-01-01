@@ -134,7 +134,9 @@ def test_next_step_names_send_message_for_a_running_oracle(
 ) -> None:
     _bootstrap(ledger, listing)
 
-    posted = ledger.message_post("mgr-p1-phase-1", MANAGER, "oracle", "phase-1 is done")
+    posted = ledger.message_post(
+        "mgr-p1-phase-1", MANAGER, "oracle", "phase-1 is done", type="change"
+    )
 
     (wakeup,) = _wakeups(ledger)
     message = json.loads(posted["next"].split("message=", 1)[1].removesuffix(")"))
@@ -232,8 +234,12 @@ def test_next_carries_the_signal_for_a_manager_and_none_for_a_lead(
     _member(ledger, "lead-agent", "lead")
     running(listing, "lead-agent", "host-lead-1")
 
-    to_manager = ledger.message_post("oracle", ORACLE, "mgr-p1-phase-1", "phase-1 changed")
-    to_lead = ledger.message_post("mgr-p1-phase-1", MANAGER, "lead-1", "module changed")
+    to_manager = ledger.message_post(
+        "oracle", ORACLE, "mgr-p1-phase-1", "phase-1 changed", type="change"
+    )
+    to_lead = ledger.message_post(
+        "mgr-p1-phase-1", MANAGER, "lead-1", "module changed", type="change"
+    )
 
     assert re.search(r' elapsed \d+s"\)$', to_manager["next"])
     assert "elapsed" not in to_lead["next"]
@@ -244,7 +250,7 @@ def test_agent_resume_ends_a_managers_message_with_the_signal(
     ledger: Ledger, listing: list[dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _bootstrap(ledger, listing)
-    ledger.message_post("oracle", ORACLE, "mgr-p1-phase-1", "phase-1 changed")
+    ledger.message_post("oracle", ORACLE, "mgr-p1-phase-1", "phase-1 changed", type="change")
     listing[:] = [e for e in listing if e["sessionId"] != MANAGER]
     sent: list[str] = []
     monkeypatch.setattr(
@@ -277,7 +283,7 @@ def test_each_watch_line_ends_with_the_signal(ledger: Ledger, listing: list[dict
 
 def _owe_oracle(ledger: Ledger, listing: list[dict]) -> dict:
     _bootstrap(ledger, listing)
-    ledger.message_post("mgr-p1-phase-1", MANAGER, "oracle", "phase-1 is done")
+    ledger.message_post("mgr-p1-phase-1", MANAGER, "oracle", "phase-1 is done", type="change")
     (wakeup,) = _wakeups(ledger)
     return wakeup
 

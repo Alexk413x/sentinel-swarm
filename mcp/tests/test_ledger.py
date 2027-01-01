@@ -635,7 +635,11 @@ def test_run_status_and_status_tree_name_a_files_owner(ledger: Ledger) -> None:
 def test_message_post_and_inbox_marks_messages_read(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     ledger.message_post(
-        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "Start on module-1."
+        "mgr-p1-phase-1",
+        ctx["manager"]["agent_id"],
+        "lead-p1-module-1",
+        "Start on module-1.",
+        type="change",
     )
     inbox = ledger.message_inbox("lead-p1-module-1", ctx["lead"]["agent_id"])
     assert [m["body"] for m in inbox["messages"]] == ["Start on module-1."]
@@ -649,7 +653,9 @@ def test_message_post_and_inbox_marks_messages_read(ledger: Ledger) -> None:
 def test_message_post_refuses_a_name_not_registered_in_the_run(ledger: Ledger) -> None:
     ctx = bootstrap_module(ledger)
     with pytest.raises(LedgerError, match="registered names"):
-        ledger.message_post("mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-l", "Typo.")
+        ledger.message_post(
+            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-l", "Typo.", type="change"
+        )
     assert ledger.message_inbox("lead-p1-module-1", ctx["lead"]["agent_id"])["messages"] == []
 
 
@@ -665,7 +671,11 @@ def test_message_inbox_skips_a_same_named_agent_s_mail_from_an_earlier_run(
     ctx = bootstrap_module(ledger)
     assert ctx["run_id"] == 2
     ledger.message_post(
-        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "Run 2 mail."
+        "mgr-p1-phase-1",
+        ctx["manager"]["agent_id"],
+        "lead-p1-module-1",
+        "Run 2 mail.",
+        type="change",
     )
 
     inbox = ledger.message_inbox("lead-p1-module-1", ctx["lead"]["agent_id"])
@@ -679,10 +689,14 @@ def test_message_post_refuses_a_body_over_2000_characters(ledger: Ledger) -> Non
     ctx = bootstrap_module(ledger)
     with pytest.raises(LedgerError, match="at most 2000"):
         ledger.message_post(
-            "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 2_001
+            "mgr-p1-phase-1",
+            ctx["manager"]["agent_id"],
+            "lead-p1-module-1",
+            "x" * 2_001,
+            type="change",
         )
     ledger.message_post(
-        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 2_000
+        "mgr-p1-phase-1", ctx["manager"]["agent_id"], "lead-p1-module-1", "x" * 2_000, type="change"
     )
 
 
@@ -1476,9 +1490,11 @@ def test_a_replacement_manager_reaches_the_live_lead_of_the_one_it_replaced(
     ).fetchone()
     assert lead_brief["parent_agent_id"] == "mgr-agent-2"
 
-    posted = ledger.message_post("mgr-p1-phase-1", "mgr-agent-2", "lead-p1-module-1", "go on")
+    posted = ledger.message_post(
+        "mgr-p1-phase-1", "mgr-agent-2", "lead-p1-module-1", "go on", type="change"
+    )
     assert posted["to_name"] == "lead-p1-module-1"
-    ledger.message_post("lead-p1-module-1", lead_id, "mgr-p1-phase-1", "back")
+    ledger.message_post("lead-p1-module-1", lead_id, "mgr-p1-phase-1", "back", type="change")
 
     to_lead = {"session_id": "mgr-agent-2", "tool_input": {"to": "host-r1-lead-p1-module-1"}}
     assert events.handle_pre_send_message(ledger, to_lead) is None

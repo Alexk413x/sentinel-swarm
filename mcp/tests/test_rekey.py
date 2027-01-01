@@ -114,7 +114,7 @@ def test_a_resume_under_a_new_session_id_re_keys_the_agent(
 ) -> None:
     ctx = _stopped_manager(ledger, claude)
     old_id = ctx.manager[1]
-    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    posted = ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     resumed = ledger.agent_resume(*ctx.lead, "mgr-p1-phase-1")
 
@@ -155,7 +155,7 @@ def test_wake_ups_owed_after_the_re_key_go_to_the_new_session(
     ctx = _stopped_manager(ledger, claude)
     ledger.agent_resume(*ctx.lead, "mgr-p1-phase-1")
     new_id = claude.resumed[0]
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "one more thing")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "one more thing", type="change")
 
     answer = events.handle_owed(ledger, {"session_id": ctx.lead[1]})
 
@@ -168,7 +168,7 @@ def test_an_unconfirmed_resume_leaves_the_wake_up_owed_until_the_session_hooks_i
 ) -> None:
     ctx = _stopped_manager(ledger, claude)
     claude.visible = False
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     resumed = ledger.agent_resume(*ctx.lead, "mgr-p1-phase-1")
 
@@ -315,7 +315,7 @@ def test_a_resume_of_an_agent_that_was_re_keyed_meanwhile_is_skipped(
 ) -> None:
     ctx = _stopped_manager(ledger, claude)
     ledger._park(ctx.manager[1], "retired")
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     session_name = _row(ledger, ctx.manager[1])["session_name"]
     moved_to = "0badc0de-0000-0000-0000-000000000000"
     real_row = ledger._row

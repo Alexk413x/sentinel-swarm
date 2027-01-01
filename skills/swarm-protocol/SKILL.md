@@ -100,6 +100,19 @@ own. The mod sends a model's `SendMessage` to a swarm session name to that sessi
 a `SendMessage` that fails because several agents carry the name is sent again to
 `"<name> [<ref>]"`, with the ref of the session on this machine.
 
+## Typed messages and held wake-ups
+
+`message_post(to_name, body, type, records)` takes a `type`: `blocked`, `question`, `done`,
+or `change`. `records` names what the message is about: `run:<id>`, `handoff:<id>`,
+`issue:<id>`, `file:<id or path>`. The inbox returns each record's facts, such as a test
+run's counts and never its output. `done` needs a record. The ledger refuses a second
+unread message from one sender to one reader with the same type about the same records.
+
+The ledger holds the wake-up for a `done` message, and for a handoff, while another child
+of the reader works. It delivers every held wake-up as one when no child works, with the
+reader's next immediate wake-up, or after 30 minutes. `blocked`, `question`, and `change`
+wake at once. A held `next` says to call nothing.
+
 ## Start calls in the SessionStart hook
 
 For a Manager, Lead, Coder, or Driver, the `session_start` hook makes the start calls

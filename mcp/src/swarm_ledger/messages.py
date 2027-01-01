@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import secrets
 import sqlite3
 
 from . import notify, pauses
+from .agreements import test_run_passed
 from .clock import utcnow
 from .db import NOW, dict_rows, in_clause, row_dict, write_tx
 from .host import LedgerHost
@@ -13,6 +15,7 @@ from .queries import (
     USER_DIRECTIVE_SOURCES,
     latest_live_oracle,
     recent_directives,
+    unread_count,
 )
 
 _DIRECTIVE_SOURCES = ("user_chat", "outside_session", "skill", "watchdog", "driver")
@@ -22,7 +25,24 @@ DIRECTIVE_WAKE_POINTER = "The user sent a directive. Call directive_inbox() and 
 MESSAGE_BODY_MAX = 2_000
 INBOX_BODY_BUDGET = 40_000
 INBOX_CLAIM_SECONDS = 120
-_MESSAGE_COLUMNS = "message_id, run_id, from_name, to_name, body, read_at, created_at"
+MESSAGE_TYPES = ("blocked", "question", "done", "change")
+_MESSAGE_COLUMNS = (
+    "message_id, run_id, from_name, to_name, type, records_json, body, read_at, created_at"
+)
+_RECORD_FORMS = "run:<id>, handoff:<id>, issue:<id>, file:<id> or file:<path>"
+_RECORD_QUERIES = {
+    "run": "SELECT test_run_id FROM test_runs WHERE test_run_id = ? AND run_id = ?",
+    "handoff": (
+        "SELECT h.handoff_id FROM handoffs h JOIN files f ON f.file_id = h.file_id "
+        "JOIN modules m ON m.module_id = f.module_id "
+        "JOIN phases p ON p.phase_id = m.phase_id WHERE h.handoff_id = ? AND p.run_id = ?"
+    ),
+    "issue": "SELECT issue_id FROM issues WHERE issue_id = ? AND run_id = ?",
+    "file": (
+        "SELECT f.file_id FROM files f JOIN modules m ON m.module_id = f.module_id "
+        "JOIN phases p ON p.phase_id = m.phase_id WHERE f.file_id = ? AND p.run_id = ?"
+    ),
+}
 _UNCLAIMED = (
     f"(claim_id IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ','now',"
     f"'-{INBOX_CLAIM_SECONDS} seconds'))"
@@ -30,7 +50,25 @@ _UNCLAIMED = (
 
 
 class MessagesMixin(LedgerHost):
-    def message_post(self, caller: str, agent_id: str, to_name: str, body: str) -> dict:
+    def message_post(
+        self,
+        caller: str,
+        agent_id: str,
+        to_name: str,
+        body: str,
+        # The tool requires it. The default serves a running server whose front still lists
+        # the tool without it while a new worker process loads this module.
+        type: str = "change",
+        records: list[str] | None = None,
+    ) -> dict:
+        if type not in MESSAGE_TYPES:
+            raise LedgerError(
+                f"unknown message type {type!r}; use one of {', '.join(MESSAGE_TYPES)}"
+            )
+        if type == "done" and not records:
+            raise LedgerError(
+                f"a done message needs at least one record that shows the result: {_RECORD_FORMS}"
+            )
         if len(body) > MESSAGE_BODY_MAX:
             raise LedgerError(
                 f"the body has {len(body)} characters; a message takes at most "
@@ -53,9 +91,23 @@ class MessagesMixin(LedgerHost):
                     f"{sorted(allowed)}. Reach {to_name!r} through that chain; a change to a "
                     "file goes through cr_open"
                 )
+            named = sorted({self._record_id(conn, c.run_id, r) for r in records or []})
+            records_json = json.dumps(named) if named else None
+            unread = conn.execute(
+                "SELECT message_id FROM messages WHERE run_id = ? AND from_name = ? "
+                "AND to_name = ? AND type = ? AND read_at IS NULL AND records_json IS ? "
+                "AND (records_json IS NOT NULL OR body = ?)",
+                (c.run_id, c.name, to_name, type, records_json, body),
+            ).fetchone()
+            if unread is not None:
+                raise LedgerError(
+                    f"message {unread['message_id']}, your {type!r} message to {to_name} about "
+                    "the same records, is still unread; do not send it again"
+                )
             cur = conn.execute(
-                "INSERT INTO messages (run_id, from_name, to_name, body) VALUES (?, ?, ?, ?)",
-                (c.run_id, c.name, to_name, body),
+                "INSERT INTO messages (run_id, from_name, to_name, body, type, records_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (c.run_id, c.name, to_name, body, type, records_json),
             )
             message_id = cur.lastrowid
             recipient = conn.execute(
@@ -69,9 +121,11 @@ class MessagesMixin(LedgerHost):
                 "message_post",
                 f"Message {message_id} from {c.name} is waiting in the ledger; "
                 "read it with message_inbox.",
+                holdable=type == "done",
             )
 
         message = row_dict(self.conn, "messages", "message_id", message_id)
+        message["records"] = json.loads(message.pop("records_json") or "[]")
         message["next"] = self.next_step(wakeup)
         return message
 
@@ -111,16 +165,98 @@ class MessagesMixin(LedgerHost):
         return ids, len(rows) - len(ids)
 
     @staticmethod
-    def _messages(conn: sqlite3.Connection, ids: list[int]) -> list[dict]:
+    def _record_id(conn: sqlite3.Connection, run_id: int | None, record: str) -> str:
+        kind, _, key = record.strip().partition(":")
+        query = _RECORD_QUERIES.get(kind)
+        if query is None or not key:
+            raise LedgerError(f"unknown record {record!r}; name one as {_RECORD_FORMS}")
+        if kind == "file" and not key.isdigit():
+            row = conn.execute(
+                "SELECT f.file_id FROM files f JOIN modules m ON m.module_id = f.module_id "
+                "JOIN phases p ON p.phase_id = m.phase_id WHERE f.path = ? AND p.run_id = ? "
+                "ORDER BY f.file_id DESC LIMIT 1",
+                (key, run_id),
+            ).fetchone()
+        else:
+            row = conn.execute(query, (int(key), run_id)).fetchone() if key.isdigit() else None
+        if row is None:
+            raise LedgerError(f"no record {record!r} in this run; name one as {_RECORD_FORMS}")
+        return f"{kind}:{row[0]}"
+
+    def _run_facts(self, conn: sqlite3.Connection, test_run_id: int) -> dict:
+        row = conn.execute(
+            "SELECT * FROM test_runs WHERE test_run_id = ?", (test_run_id,)
+        ).fetchone()
+        facts = {"scope": row["scope"], "target": row["target"]}
+        if row["state"] != "done":
+            return facts | {"state": row["state"]}
+        counts = {key: row[key] for key in ("passed", "failed", "skipped", "errors")}
+        return facts | {"ok": test_run_passed(row)} | counts
+
+    def _record_facts(self, conn: sqlite3.Connection, reader: Caller, record: str) -> dict:
+        kind, _, key = record.partition(":")
+        number = int(key)
+        if kind == "run":
+            return {"record": record} | self._run_facts(conn, number)
+        if kind == "handoff":
+            row = conn.execute(
+                "SELECT h.state, h.test_run_id, f.path FROM handoffs h "
+                "JOIN files f ON f.file_id = h.file_id WHERE h.handoff_id = ?",
+                (number,),
+            ).fetchone()
+            facts = {"record": record, "path": row["path"], "state": row["state"]}
+            if row["test_run_id"] is not None:
+                facts["run"] = self._run_facts(conn, row["test_run_id"])
+            return facts
+        if kind == "issue":
+            issue = row_dict(conn, "issues", "issue_id", number)
+            if reader.role == "lead" and self._hidden_from_lead(reader, issue):
+                return {"record": record, "hidden": "score the handoff first"}
+            return {"record": record} | {
+                key: issue[key] for key in ("title", "state", "round", "attempts")
+            }
+        row = conn.execute(
+            "SELECT f.path, f.state, a.name AS owner_name, f.owner_agent_id FROM files f "
+            "LEFT JOIN agents a ON a.agent_id = f.owner_agent_id WHERE f.file_id = ?",
+            (number,),
+        ).fetchone()
+        return {
+            "record": record,
+            "path": row["path"],
+            "state": row["state"],
+            "owner": row["owner_name"] or row["owner_agent_id"],
+        }
+
+    def _messages(self, conn: sqlite3.Connection, reader: Caller, ids: list[int]) -> list[dict]:
         if not ids:
             return []
-        return dict_rows(
+        messages = dict_rows(
             conn.execute(
                 f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE message_id IN ({in_clause(ids)}) "
                 "ORDER BY message_id",
                 ids,
             )
         )
+        for message in messages:
+            records = json.loads(message.pop("records_json") or "[]")
+            if records:
+                message["records"] = [self._record_facts(conn, reader, r) for r in records]
+            if message["type"] is None:
+                del message["type"]
+        return messages
+
+    def _settle_read_wakeups(self, conn: sqlite3.Connection, c: Caller) -> list[str]:
+        if unread_count(conn, c.run_id or 0, c.name):
+            return []
+        where = "to_agent_id = ? AND sent_at IS NULL AND hold > 0 AND reason = 'message_post'"
+        senders = [
+            row["from_agent_id"]
+            for row in conn.execute(
+                f"SELECT DISTINCT from_agent_id FROM wakeups WHERE {where}", (c.agent_id,)
+            )
+        ]
+        conn.execute(f"UPDATE wakeups SET sent_at = {NOW} WHERE {where}", (c.agent_id,))
+        return senders
 
     def message_inbox(self, caller: str, agent_id: str) -> dict:
         with write_tx(self.conn) as conn:
@@ -131,8 +267,11 @@ class MessagesMixin(LedgerHost):
                     f"UPDATE messages SET read_at = {NOW} WHERE message_id IN ({in_clause(ids)})",
                     ids,
                 )
-            messages = self._messages(conn, ids)
+            messages = self._messages(conn, c, ids)
+            senders = self._settle_read_wakeups(conn, c)
 
+        for sender in senders:
+            self.release_closed_driver(sender)
         return {"messages": messages, "remaining": remaining}
 
     def inbox_take(self, c: Caller) -> dict:
@@ -146,7 +285,7 @@ class MessagesMixin(LedgerHost):
                 f"WHERE message_id IN ({in_clause(ids)})",
                 (claim, *ids),
             )
-            messages = self._messages(conn, ids)
+            messages = self._messages(conn, c, ids)
         for message in messages:
             del message["read_at"]
         return {"claim": claim, "messages": messages, "remaining": remaining}
@@ -159,6 +298,9 @@ class MessagesMixin(LedgerHost):
                 "AND to_name = ? AND read_at IS NULL",
                 (claim, c.run_id, c.name),
             )
+            senders = self._settle_read_wakeups(conn, c) if read else []
+        for sender in senders:
+            self.release_closed_driver(sender)
         return cur.rowcount
 
     def directive_submit(

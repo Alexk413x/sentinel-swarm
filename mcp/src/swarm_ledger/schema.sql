@@ -444,7 +444,10 @@ CREATE TABLE IF NOT EXISTS messages (
     read_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     claim_id TEXT,
-    claimed_at TEXT
+    claimed_at TEXT,
+    -- blocked, question, done, or change; NULL on a message the ledger wrote itself.
+    type TEXT,
+    records_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_unread
@@ -521,7 +524,10 @@ CREATE TABLE IF NOT EXISTS wakeups (
     pointer TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     sent_at TEXT,
-    paid_by_send INTEGER NOT NULL DEFAULT 0
+    paid_by_send INTEGER NOT NULL DEFAULT 0,
+    -- 0: never held. 1: held while the reader's other children work. 2: released.
+    hold INTEGER NOT NULL DEFAULT 0,
+    released_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_wakeups_owed

@@ -1237,7 +1237,7 @@
   {
    "name": "message_post",
    "title": "Message Post",
-   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`.",
+   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`. records names what the message is about\n(run:<id>, handoff:<id>, issue:<id>, file:<id or path>); the reader gets their facts, so\ndo not retype them. done needs a record and may be held until the reader's other children\nstop.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1251,12 +1251,36 @@
      },
      "body": {
       "type": "string"
+     },
+     "type": {
+      "enum": [
+       "blocked",
+       "question",
+       "done",
+       "change"
+      ],
+      "type": "string"
+     },
+     "records": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      }
     },
     "required": [
      "caller",
      "to_name",
-     "body"
+     "body",
+     "type"
     ]
    },
    "outputSchema": {

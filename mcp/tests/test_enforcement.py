@@ -420,18 +420,24 @@ def test_a_managers_post_to_a_coder_is_refused_and_lists_its_peers(tree: dict, l
     coder = _coder(ledger, tree["lead"], "login", "src/login.py")
     manager = tree["manager"]
     with pytest.raises(LedgerError, match=r"\['lead-p1-auth', 'oracle'\]"):
-        ledger.message_post(manager["name"], manager["agent_id"], coder["name"], "do it")
+        ledger.message_post(
+            manager["name"], manager["agent_id"], coder["name"], "do it", type="change"
+        )
 
 
 def test_the_oracles_post_to_a_lead_is_refused(tree: dict, ledger: Ledger) -> None:
     with pytest.raises(LedgerError, match="parent, its children, and its siblings"):
-        ledger.message_post("oracle", tree["oracle_id"], tree["lead"]["name"], "do it")
+        ledger.message_post(
+            "oracle", tree["oracle_id"], tree["lead"]["name"], "do it", type="change"
+        )
 
 
 def test_a_leads_post_to_a_sibling_lead_passes(tree: dict, ledger: Ledger) -> None:
     other = _lead(ledger, tree["manager"], "billing", "lead-billing-agent")
     lead = tree["lead"]
-    posted = ledger.message_post(lead["name"], lead["agent_id"], other["name"], "contract?")
+    posted = ledger.message_post(
+        lead["name"], lead["agent_id"], other["name"], "contract?", type="change"
+    )
     assert posted["to_name"] == "lead-p1-billing"
 
 

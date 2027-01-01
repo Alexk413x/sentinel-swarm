@@ -343,7 +343,7 @@ def test_a_wake_up_owed_to_a_parked_agent_resumes_it_and_reaches_the_new_session
     ctx = _bootstrap(ledger, claude)
     _park_manager(ledger, claude, ctx)
     ledger.mod_session(ctx.lead[1])
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     answer = events.handle_owed(ledger, {"session_id": ctx.lead[1]})
 
@@ -364,9 +364,9 @@ def test_a_second_wake_up_while_a_resume_is_in_flight_starts_no_second_copy(
     ctx = _bootstrap(ledger, claude)
     _park_manager(ledger, claude, ctx)
     claude.visible = False
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "one")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "one", type="change")
     events.handle_owed(ledger, {"session_id": ctx.lead[1]})
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "two")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "two", type="change")
     events.handle_owed(ledger, {"session_id": ctx.lead[1]})
     assert len(claude.resumed) == 1
 
@@ -389,7 +389,7 @@ def test_a_wake_up_owed_to_the_oracle_never_resumes_it(
 def test_unknown_liveness_resumes_nothing(ledger: Ledger, claude: MovingClaude) -> None:
     ctx = _bootstrap(ledger, claude)
     claude.stop_session(ctx.manager[1])
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     claude.fail["agents"] = "boom"
     answer = events.handle_owed(ledger, {"session_id": ctx.lead[1]})
     assert claude.resumed == []
@@ -402,7 +402,7 @@ def test_a_resume_waits_for_memory_while_other_sessions_of_the_run_run(
     ctx = _bootstrap(ledger, claude)
     _park_manager(ledger, claude, ctx)
     free["mb"] = 1_000
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     events.handle_owed(ledger, {"session_id": ctx.lead[1]})
 
@@ -422,7 +422,7 @@ def test_a_wake_up_resume_waits_for_memory_even_when_no_session_of_the_run_runs(
     _park_manager(ledger, claude, ctx)
     claude.stop_session(ctx.lead[1])
     free["mb"] = 1_000
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
 
     events.handle_owed(ledger, {"session_id": ctx.lead[1]})
 
@@ -436,7 +436,7 @@ def test_the_watchdog_resume_waits_for_memory_even_when_no_session_of_the_run_ru
     ctx = _bootstrap(ledger, claude)
     _park_manager(ledger, claude, ctx)
     claude.stop_session(ctx.lead[1])
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     free["mb"] = 1_000
 
     assert ledger.resume_parked() == []
@@ -484,8 +484,10 @@ def test_parked_agents_resume_parents_of_finished_children_first(
         claude.stop_session(agent_id)
         ledger.agent_idle(agent_id, "stop")
         ledger._park(agent_id, "retired")
-    ledger.message_post(*ctx.manager, ctx.lead[0], "first, but its Coder still works")
-    ledger.message_post(*ctx.manager, second, "second, with no working child")
+    ledger.message_post(
+        *ctx.manager, ctx.lead[0], "first, but its Coder still works", type="change"
+    )
+    ledger.message_post(*ctx.manager, second, "second, with no working child", type="change")
     free["mb"] = 1_500 + 300 + 100
     _reservations_on(monkeypatch)
 
@@ -516,7 +518,7 @@ def test_a_parent_that_is_owed_a_wake_up_is_not_parked(
     ctx = _bootstrap(ledger, claude)
     coder = _spawn_coder(ledger, ctx, "c1")
     ledger.agent_idle(ctx.lead[1], "stop")
-    ledger.message_post(*coder, ctx.lead[0], "a question")
+    ledger.message_post(*coder, ctx.lead[0], "a question", type="change")
     free["mb"] = 1_200
     assert ledger.park_idle_parents(claude.listing) == []
 
@@ -663,11 +665,11 @@ def test_a_coder_that_is_not_idle_on_a_blocker_is_not_parked(
     if hold == "recent heartbeat":
         _silent_for(ledger, coder[1], 9)
     elif hold == "owed a wake-up":
-        ledger.message_post(*ctx.lead, coder[0], "an answer")
+        ledger.message_post(*ctx.lead, coder[0], "an answer", type="change")
     elif hold == "owes a wake-up":
-        ledger.message_post(*coder, ctx.lead[0], "a question")
+        ledger.message_post(*coder, ctx.lead[0], "a question", type="change")
     elif hold == "unread message":
-        ledger.message_post(*ctx.lead, coder[0], "a note")
+        ledger.message_post(*ctx.lead, coder[0], "a note", type="change")
         with write_tx(ledger.conn) as conn:
             conn.execute("DELETE FROM wakeups")
     elif hold == "open test run":
@@ -728,7 +730,7 @@ def test_a_parked_blocked_coder_resumes_when_its_lead_answers(
     coder = _blocked_coder(ledger, claude, ctx, "c1")
     _queue_a_spawn(ledger, ctx, free)
     ledger.park_blocked_coders(claude.listing, utcnow())
-    ledger.message_post(*ctx.lead, coder[0], "use the second option")
+    ledger.message_post(*ctx.lead, coder[0], "use the second option", type="change")
     free["mb"] = 64_000
 
     resumed = ledger.resume_parked()
@@ -844,7 +846,7 @@ def test_the_watchdog_stops_an_earlier_session_of_a_live_agent_but_not_its_curre
 
 def test_a_wake_up_unsent_for_minutes_is_reported(ledger: Ledger, claude: MovingClaude) -> None:
     ctx = _bootstrap(ledger, claude)
-    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done")
+    ledger.message_post(*ctx.lead, "mgr-p1-phase-1", "module-1 is done", type="change")
     settings = WatchdogSettings(unsent_wakeup_minutes=3)
     later = utcnow() + timedelta(minutes=4)
     findings = watchdog.scan(ledger.conn, claude.listing, later, settings)
@@ -921,7 +923,7 @@ def test_parking_an_agent_twice_for_the_same_reason_logs_it_once(
     _park_manager(ledger, claude, ctx)
     free["mb"] = 1_000
     for body in ("one", "two"):
-        ledger.message_post(*ctx.lead, "mgr-p1-phase-1", body)
+        ledger.message_post(*ctx.lead, "mgr-p1-phase-1", body, type="change")
         events.handle_owed(ledger, {"session_id": ctx.lead[1]})
     parked = ledger.conn.execute(
         "SELECT COUNT(*) AS n FROM agent_events WHERE agent_id = ? AND to_state = 'parked'",

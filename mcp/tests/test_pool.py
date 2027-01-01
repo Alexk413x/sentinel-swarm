@@ -198,7 +198,9 @@ def test_a_pooled_refusal_is_the_same_tool_error(host: Path, workers: Pool) -> N
 def test_a_pooled_write_lands_in_the_shared_ledger(host: Path, workers: Pool) -> None:
     _seed_manager()
     _use(host, workers)
-    posted = call("message_post", {**ORACLE, "to_name": "mgr-p1-phase-1", "body": "pooled"})
+    posted = call(
+        "message_post", {**ORACLE, "to_name": "mgr-p1-phase-1", "body": "pooled", "type": "change"}
+    )
     _use(host, None)
     inbox = call("message_inbox", MANAGER)
     assert [m["message_id"] for m in inbox["messages"]] == [posted["message_id"]]
@@ -209,7 +211,9 @@ def test_a_pooled_message_owes_one_wake_up(host: Path, workers: Pool) -> None:
     conn = connect(env.db_path_for(host))
     conn.execute("UPDATE agents SET session_name = 'mgr-session' WHERE agent_id = 'mgr-1'")
     _use(host, workers)
-    posted = call("message_post", {**ORACLE, "to_name": "mgr-p1-phase-1", "body": "hello"})
+    posted = call(
+        "message_post", {**ORACLE, "to_name": "mgr-p1-phase-1", "body": "hello", "type": "change"}
+    )
     rows = conn.execute("SELECT * FROM wakeups WHERE run_id = ?", (run_id,)).fetchall()
     conn.close()
     assert len(rows) == 1
@@ -225,7 +229,10 @@ def test_concurrent_writers_across_workers_all_land(host: Path, workers: Pool) -
     def write(n: int) -> None:
         try:
             for i in range(5):
-                call("message_post", {**ORACLE, "to_name": "mgr-p1-phase-1", "body": f"{n}-{i}"})
+                call(
+                    "message_post",
+                    {**ORACLE, "to_name": "mgr-p1-phase-1", "body": f"{n}-{i}", "type": "change"},
+                )
         except BaseException as exc:
             errors.append(exc)
 
