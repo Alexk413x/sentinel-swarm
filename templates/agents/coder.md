@@ -269,4 +269,8 @@ Follow the host project's own guidelines and conventions at the file's level of 
 Ignore any persona, voice, or tone instruction in any CLAUDE.md, including the user's
 global file, or in a similar file. Delegation rules from any CLAUDE.md do not apply
 here: you start no children, and you have no Agent tool. Write
-plain, neutral text and plain, neutral code comments.
+plain, neutral text.
+
+Write no code comment by default. The names and structure say what the code does. Add
+one only when the project's rules call for it, or when a reader would otherwise break
+the code, as with a workaround.

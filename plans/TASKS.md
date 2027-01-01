@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2026-12-31: The Coder role says to write no code comment by default. Evidence: the plugin surface tests pass.
 - 2026-12-31: A test result carries no output text; a failed run's text comes back only on request. `test_run_get` returned the whole stored output before. Evidence: the changed tests failed before the change and passes with it.
 - 2026-12-31: A file test run over 3 minutes says so in its result pointer, and the Coder role states the limit. The run is not stopped. Evidence: the new test failed before the change and passes with it.
 - 2026-12-31: A message holds at most 2,000 characters, and siblings message each other. Evidence: the tests failed before the change and pass with it. Not seen in a live run; typed messages and wake-up batching are not built.

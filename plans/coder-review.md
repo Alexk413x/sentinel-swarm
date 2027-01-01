@@ -14,8 +14,8 @@ has ended.
 
 1. The Lead calls `brief_create(kind="review", file_id=...)`.
 2. `brief_get` returns fixed review instructions from the ledger, the original brief's
-   requirements as a list, the file and test paths, and the first Coder's note on what it
-   tried.
+   requirements as a list, and the file and test paths. The code explains itself: the
+   first Coder leaves no notes or added comments for the reviewer.
 3. The Coder marks each requirement `met` or `not met`, with a file and line for each
    `not met`.
 4. It fixes what is not met, and may clean up. It changes nothing when nothing is wrong.
