@@ -38,6 +38,7 @@ from .db import (
     row_dict,
     write_tx,
 )
+from .drafts import DraftsMixin
 from .drive import DriveMixin, findings_named
 from .identity import (
     EFFORT_LEVELS,
@@ -247,6 +248,7 @@ class Ledger(
     RepoMixin,
     OversightMixin,
     DriveMixin,
+    DraftsMixin,
     MessagesMixin,
     IssuesMixin,
     WaitsMixin,

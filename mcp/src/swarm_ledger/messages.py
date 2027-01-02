@@ -8,6 +8,7 @@ from . import notify, pauses
 from .agreements import test_run_passed
 from .clock import utcnow
 from .db import NOW, dict_rows, in_clause, row_dict, write_tx
+from .drafts import draft_applied
 from .host import LedgerHost
 from .identity import Caller, LedgerError, require_role, require_run, resolve
 from .queries import (
@@ -29,7 +30,7 @@ MESSAGE_TYPES = ("blocked", "question", "done", "change")
 _MESSAGE_COLUMNS = (
     "message_id, run_id, from_name, to_name, type, records_json, body, read_at, created_at"
 )
-_RECORD_FORMS = "run:<id>, handoff:<id>, issue:<id>, file:<id> or file:<path>"
+_RECORD_FORMS = "run:<id>, handoff:<id>, issue:<id>, draft:<id>, file:<id> or file:<path>"
 _RECORD_QUERIES = {
     "run": "SELECT test_run_id FROM test_runs WHERE test_run_id = ? AND run_id = ?",
     "handoff": (
@@ -38,6 +39,7 @@ _RECORD_QUERIES = {
         "JOIN phases p ON p.phase_id = m.phase_id WHERE h.handoff_id = ? AND p.run_id = ?"
     ),
     "issue": "SELECT issue_id FROM issues WHERE issue_id = ? AND run_id = ?",
+    "draft": "SELECT draft_id FROM drafts WHERE draft_id = ? AND run_id = ?",
     "file": (
         "SELECT f.file_id FROM files f JOIN modules m ON m.module_id = f.module_id "
         "JOIN phases p ON p.phase_id = m.phase_id WHERE f.file_id = ? AND p.run_id = ?"
@@ -198,6 +200,14 @@ class MessagesMixin(LedgerHost):
         number = int(key)
         if kind == "run":
             return {"record": record} | self._run_facts(conn, number)
+        if kind == "draft":
+            draft = row_dict(conn, "drafts", "draft_id", number)
+            return {
+                "record": record,
+                "path": draft["path"],
+                "lines": draft["lines"],
+                "applied": draft_applied(self.repo_root, draft),
+            }
         if kind == "handoff":
             row = conn.execute(
                 "SELECT h.state, h.test_run_id, f.path FROM handoffs h "

@@ -104,7 +104,7 @@ a `SendMessage` that fails because several agents carry the name is sent again t
 
 `message_post(to_name, body, type, records)` takes a `type`: `blocked`, `question`, `done`,
 or `change`. `records` names what the message is about: `run:<id>`, `handoff:<id>`,
-`issue:<id>`, `file:<id or path>`. The inbox returns each record's facts, such as a test
+`issue:<id>`, `draft:<id>`, `file:<id or path>`. The inbox returns each record's facts, such as a test
 run's counts and never its output. `done` needs a record. The ledger refuses a second
 unread message from one sender to one reader with the same type about the same records.
 
@@ -112,6 +112,14 @@ The ledger holds the wake-up for a `done` message, and for a handoff, while anot
 of the reader works. It delivers every held wake-up as one when no child works, with the
 reader's next immediate wake-up, or after 30 minutes. `blocked`, `question`, and `change`
 wake at once. A held `next` says to call nothing.
+
+## Staged drafts
+
+A Coder whose file a reader must check before the write calls `draft_save(path, content)`
+for a path of its claim and sends the `draft:<id>` record. The reader calls
+`draft_get(draft_id, from_line, to_line)`. The Coder then calls `Write` on that path with
+content `draft:<id>`, and the `pre_write` hook puts the draft's text in the call. It refuses
+another agent's draft, another path, and a file that changed since the save.
 
 ## Start calls in the SessionStart hook
 

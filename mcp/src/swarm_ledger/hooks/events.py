@@ -38,6 +38,7 @@ from ..transcript import SYNTHETIC_MODEL
 from ..watchdog import MONITOR_CALL, REGISTER_GRACE, WATCH_COMMAND
 
 _RECORDS_DIR = ".sentinel-swarm"
+_DRAFT_CONTENT = re.compile(r"draft:([0-9]{1,18})")
 _WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 # Must equal SYNC_POST_TOOLS in hooks/register.tsx, which waits for post_any after these
 # tools: the Stop hook and handoff_submit read what post_any records for them.
@@ -190,7 +191,7 @@ def _gated_caller(ledger: Ledger, data: dict) -> dict | None:
     return caller
 
 
-def _repo_relative(ledger: Ledger, raw: str) -> str | None:
+def repo_relative(ledger: Ledger, raw: str) -> str | None:
     if not raw:
         return None
     path = Path(raw)
@@ -423,15 +424,41 @@ def handle_pre_agent(ledger: Ledger, data: dict) -> dict | None:
     )
 
 
+def _records_refusal(rel: str | None) -> str | None:
+    if rel is not None and (rel == _RECORDS_DIR or rel.startswith(f"{_RECORDS_DIR}/")):
+        return "the records folder is written by the ledger only"
+    return None
+
+
+def write_refusal(ledger: Ledger, caller: dict, raw_path: str) -> str | None:
+    rel = repo_relative(ledger, raw_path)
+    records = _records_refusal(rel)
+    if records is not None:
+        return records
+    if caller["role"] != "coder":
+        return "only a Coder writes project files; file a change request with the owner"
+
+    claim = _claim_row(ledger, caller)
+    if rel is None:
+        return f"{raw_path} is outside the repo root. {_scratch_hint(claim)}"
+    owned = _owned_paths(ledger, caller)
+    if rel in owned:
+        return None
+    owner = ledger.who_owns(rel)["owner"] or "nobody"
+    mine = " and ".join(owned) or "nothing"
+    return f"{rel} is owned by {owner}; you own {mine}. {_scratch_hint(claim)}"
+
+
 def handle_pre_write(ledger: Ledger, data: dict) -> dict | None:
     if _active_run_row(ledger) is None:
         return None
 
     raw_path = _tool_path(data)
-    rel = _repo_relative(ledger, raw_path)
+    rel = repo_relative(ledger, raw_path)
 
-    if rel is not None and (rel == _RECORDS_DIR or rel.startswith(f"{_RECORDS_DIR}/")):
-        return _deny("the records folder is written by the ledger only")
+    records = _records_refusal(rel)
+    if records is not None:
+        return _deny(records)
 
     caller = _gated_caller(ledger, data)
     if caller is None:
@@ -442,26 +469,30 @@ def handle_pre_write(ledger: Ledger, data: dict) -> dict | None:
             "ledger_info() to see whether the ledger knows it"
         )
 
-    target = rel if rel is not None else raw_path
-    _deny_or_override = partial(_deny_unless_overridden, ledger, caller, "write", target)
+    reason = write_refusal(ledger, caller, raw_path)
+    if reason is not None:
+        target = rel if rel is not None else raw_path
+        denied = _deny_unless_overridden(ledger, caller, "write", target, reason)
+        if denied is not None:
+            return denied
+    return _expand_draft(ledger, caller, _tool_input(data), rel)
 
-    if caller["role"] != "coder":
-        return _deny_or_override(
-            "only a Coder writes project files; file a change request with the owner"
-        )
 
-    claim = _claim_row(ledger, caller)
-    if rel is None:
-        return _deny_or_override(f"{raw_path} is outside the repo root. {_scratch_hint(claim)}")
-    owned = _owned_paths(ledger, caller)
-    if rel not in owned:
-        owner = ledger.who_owns(rel)["owner"] or "nobody"
-        mine = " and ".join(owned) or "nothing"
-        return _deny_or_override(
-            f"{rel} is owned by {owner}; you own {mine}. {_scratch_hint(claim)}"
-        )
-
-    return None
+def _expand_draft(ledger: Ledger, caller: dict, tool_input: dict, rel: str | None) -> dict | None:
+    placeholder = _DRAFT_CONTENT.fullmatch(str(tool_input.get("content") or ""))
+    if placeholder is None or caller["role"] != "coder":
+        return None
+    try:
+        text = ledger.draft_text(caller["run_id"], caller["agent_id"], int(placeholder[1]), rel)
+    except LedgerError as exc:
+        return _deny(str(exc))
+    # No permissionDecision: Claude Code's permission flow still decides the Write.
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": {**tool_input, "content": text},
+        }
+    }
 
 
 def _scratch_hint(claim: sqlite3.Row | None) -> str:
@@ -517,7 +548,7 @@ def _lint_own_file(ledger: Ledger, caller: dict, template: str, argv: list[str])
         if not (got.startswith(head) and got.endswith(tail) and len(got) >= len(head + tail)):
             return False
         path = got[len(head) : len(got) - len(tail)].strip("\"'")
-        if "{target}" in tail or _repo_relative(ledger, path) not in owned:
+        if "{target}" in tail or repo_relative(ledger, path) not in owned:
             return False
     return True
 
@@ -571,7 +602,7 @@ def _command_allowed(ledger: Ledger, command: str, caller: dict) -> bool:
     removed = _git_rm_paths(argv)
     if removed is not None:
         owned = _deletable_paths(ledger, caller)
-        relative = [_repo_relative(ledger, p) for p in removed]
+        relative = [repo_relative(ledger, p) for p in removed]
         if all(p is not None and p in owned for p in relative):
             for p in relative:
                 ledger.mark_stale(caller["agent_id"], str(p))
@@ -984,7 +1015,7 @@ def handle_post_any(ledger: Ledger, data: dict) -> None:
             ledger.wakeups_sent(caller["agent_id"], to)
 
     if tool_name in _WRITE_TOOLS and caller["role"] == "coder":
-        rel = _repo_relative(ledger, _tool_path(data))
+        rel = repo_relative(ledger, _tool_path(data))
         if rel is not None:
             ledger.mark_stale(caller["agent_id"], rel)
     return
@@ -1007,7 +1038,7 @@ def handle_post_activity(ledger: Ledger, data: dict) -> None:
             caller["agent_id"],
             tool_name,
             str(tool_input.get("pattern") or "") or None,
-            (_repo_relative(ledger, raw_path) or raw_path) if raw_path else None,
+            (repo_relative(ledger, raw_path) or raw_path) if raw_path else None,
             _found_paths(ledger, data.get("tool_response")),
         )
     return
@@ -1027,7 +1058,7 @@ def _found_paths(ledger: Ledger, response: object) -> list[str]:
         raw = []
     found: list[str] = []
     for name in raw:
-        path = _repo_relative(ledger, name) or name
+        path = repo_relative(ledger, name) or name
         if path not in found:
             found.append(path)
         if len(found) == _GAP_PATHS:

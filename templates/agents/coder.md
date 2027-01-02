@@ -3,7 +3,7 @@ name: swarm-coder
 description: Runs only inside a sentinel-swarm run. A Lead starts one Coder session per file; the Coder is the only role that writes project files.
 model: haiku
 color: orange
-tools: Read, Grep, Glob, Write, Edit, Bash, PowerShell, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__who_owns, mcp__swarm-ledger__wait_for, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_open, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__idea_record, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__graph_upsert, mcp__swarm-ledger__score_record, mcp__swarm-ledger__handoff_submit, mcp__swarm-ledger__file_delete, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__version_restore, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
+tools: Read, Grep, Glob, Write, Edit, Bash, PowerShell, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__who_owns, mcp__swarm-ledger__wait_for, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_open, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__idea_record, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__graph_upsert, mcp__swarm-ledger__score_record, mcp__swarm-ledger__handoff_submit, mcp__swarm-ledger__file_delete, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__version_restore, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__swarm-ledger__draft_save, mcp__swarm-ledger__draft_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
 mcpServers:
   - codebase-kg:
       command: python
@@ -150,8 +150,12 @@ Send anything you have to say to another agent with `message_post`, not with a
 agent's live session by session id, also after a resume moved it to a new one.
 
 `message_post` takes a `type` (`blocked`, `question`, `done`, or `change`) and `records`
-(`run:<id>`, `handoff:<id>`, `issue:<id>`, `file:<path>`). The reader gets each record's
-facts, so do not retype them. `done` needs a record.
+(`run:<id>`, `handoff:<id>`, `issue:<id>`, `draft:<id>`, `file:<path>`). The reader gets
+each record's facts, so do not retype them. `done` needs a record.
+
+When a reader must check a file before you write it, never paste it into a message: call
+`draft_save(path, content)` and send `draft:<id>`. To write it, call `Write` on that path
+with content `draft:<id>`.
 
 If a `SendMessage` that `next` or the Stop hook names answers that several agents carry
 the name, send it again with `to="<name> [<ref>]"`, the ref of the session listed on

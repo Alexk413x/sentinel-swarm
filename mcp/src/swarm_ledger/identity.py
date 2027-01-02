@@ -29,6 +29,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "oracle": frozenset(
         {
             "ledger_info",
+            "draft_get",
             "message_post",
             "test_run_get",
             "run_start",
@@ -81,6 +82,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "manager": frozenset(
         {
             "ledger_info",
+            "draft_get",
             "test_run_get",
             "run_status",
             "guidelines_get",
@@ -116,6 +118,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "lead": frozenset(
         {
             "ledger_info",
+            "draft_get",
             "test_run_get",
             "run_status",
             "guidelines_get",
@@ -154,6 +157,8 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "coder": frozenset(
         {
             "ledger_info",
+            "draft_save",
+            "draft_get",
             "test_run_get",
             "brief_get",
             "brief_ack",

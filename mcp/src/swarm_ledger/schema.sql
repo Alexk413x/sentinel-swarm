@@ -462,6 +462,19 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_messages_unread
     ON messages (run_id, to_name, read_at);
 
+-- File text a writer stored for a reader to check before a Write of draft:<id> writes it.
+-- base_sha256 is the file's digest at the save, NULL when no file existed.
+CREATE TABLE IF NOT EXISTS drafts (
+    draft_id INTEGER PRIMARY KEY,
+    run_id INTEGER NOT NULL REFERENCES runs (run_id) ON DELETE RESTRICT,
+    agent_id TEXT NOT NULL REFERENCES agents (agent_id) ON DELETE RESTRICT,
+    path TEXT NOT NULL,
+    content TEXT NOT NULL,
+    lines INTEGER NOT NULL,
+    base_sha256 TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
 CREATE TABLE IF NOT EXISTS directives (
     directive_id INTEGER PRIMARY KEY,
     run_id INTEGER NOT NULL REFERENCES runs (run_id) ON DELETE RESTRICT,

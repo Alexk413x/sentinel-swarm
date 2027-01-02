@@ -6,7 +6,7 @@
 ## Planned
 
 - Measure Coder review against Lead review (`plans/coder-review.md`, "Measure"). Check: one PRD run each way, with tokens per role and the faults found afterwards recorded in `12-testing.md`.
-- Staged drafts (`plans/typed-messages.md` step 4), after Alex reviews the plan. Check: a draft is applied under the write gate without new text.
+- Verify in a live session that a `Write` of `draft:<id>` writes the draft's text (`05-sessions.md`, "Staged drafts"). Check: the file holds the draft, a deny rule on its path refuses the call, and what another plugin's `Write` hook receives is recorded.
 - Keep a live run's ledger server off a working tree under edit: serve a copy, or pin the pool workers to the server's version. Done when a test shows an edit to the source does not reach a running server.
 - Count every suite for runners with no summary line: a cargo run reads only the first `test result:` line, and a Go suite's `--- SKIP` lines are dropped when the same command also prints a pytest summary (`testing.py` `_parse_counts`). Check: a skip in each case fails the run.
 - Run the `coordinate` skill live on two repos (`skills/coordinate/SKILL.md`, `knowledge/prd/19-coordinator.md`). Check: both runs launch from one session, a `fleet --wait` returns on a pause, and a directive relays one run's fact to the other.
@@ -26,6 +26,7 @@
 
 ## Done
 
+- 2027-01-02: Staged drafts (`plans/typed-messages.md` step 4): `draft_save`, `draft_get`, the `draft:<id>` message record, and a `Write` of `draft:<id>` that `pre_write` expands. Evidence: 11 tests in `mcp/tests/test_drafts.py` failed before the expansion replaced `draft_apply`; 2740 tests pass, 3 skipped, and 161 mod tests pass. Not seen in a live session; the effect on tokens is not measured.
 - 2027-01-02: Release 0.15.0. Evidence: local gates pass on the release commit; the release workflow result and the `release` branch are checked after the push.
 - 2027-01-02: Fix the CI failure in `test_an_older_ledger_gains_the_typed_message_columns`: the `messages` column comment moves above its table, because SQLite 3.47.1 cannot drop the last column past it. Evidence: the test failed on Python 3.12.10 before the change; 2709 tests pass there, 3 skipped, after it.
 - 2026-12-31: `review: coder` has a fresh Coder review each handoff (`plans/coder-review.md`); `lead` stays the default. A `no change` result is approved without a Lead score; the Lead still scores a file the review changed. Evidence: 40 of the first 42 tests in `mcp/tests/test_second_review.py` failed before the change; 2709 tests pass, 3 skipped, and 160 mod tests pass. Not seen in a live run; the effect on tokens is not measured.

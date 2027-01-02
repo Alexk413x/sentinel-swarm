@@ -1259,9 +1259,102 @@
    }
   },
   {
+   "name": "draft_save",
+   "title": "Draft Save",
+   "description": "Stores a file's full text in the ledger, for a reader to check before it is written; a\nCoder calls this, for a path of its own claim. Returns draft_id and the line count. To\nwrite the file later, call Write on that path with content \"draft:<draft_id>\".",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "caller": {
+      "description": "Your own agent name, as the ledger registered it.",
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "caller",
+     "path",
+     "content"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "_meta": {
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "draft_get",
+   "title": "Draft Get",
+   "description": "Returns a draft of this run, whole or a line range, at most 20,000 characters;\nnext_from_line names where the rest starts.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "caller": {
+      "description": "Your own agent name, as the ledger registered it.",
+      "type": "string"
+     },
+     "draft_id": {
+      "type": "integer"
+     },
+     "from_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "First line to return."
+     },
+     "to_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Last line to return."
+     }
+    },
+    "required": [
+     "caller",
+     "draft_id"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true
+   },
+   "_meta": {
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "message_post",
    "title": "Message Post",
-   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`. records names what the message is about\n(run:<id>, handoff:<id>, issue:<id>, file:<id or path>); the reader gets their facts, so\ndo not retype them. done needs a record and may be held until the reader's other children\nstop.",
+   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`. records names what the message is about\n(run:<id>, handoff:<id>, issue:<id>, draft:<id>, file:<id or path>); the reader gets\ntheir facts, so do not retype them. done needs a record and may be held until the reader's\nother children stop.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -3650,6 +3743,8 @@
   "directive_ack",
   "directive_inbox",
   "directive_resolve",
+  "draft_get",
+  "draft_save",
   "drive_checkin",
   "drive_done",
   "drive_issue",

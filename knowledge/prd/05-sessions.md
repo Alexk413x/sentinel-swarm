@@ -431,7 +431,7 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
 - A change request is not direction: `cr_open` from a Manager or the Oracle routes to
   the file's live Coder, and owes it the wake-up.
 - `type` is `blocked`, `question`, `done`, or `change`. `records` lists what the message is
-  about: `run:<id>` (a test run), `handoff:<id>`, `issue:<id>`, and `file:<id or path>`.
+  about: `run:<id>` (a test run), `handoff:<id>`, `issue:<id>`, `draft:<id>`, and `file:<id or path>`.
   The ledger refuses a record that is not in the run, and a `done` message with none. It
   refuses a second unread message from the same sender to the same reader with the same
   type about the same records. With no records, it refuses only the same body. A message
@@ -439,7 +439,7 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
 - `message_inbox` and the mod's inbox delivery return each message with its `type` and the
   current facts of its records: a run's scope, target, verdict, and counts, never its
   output; a handoff's path, state, and run; an issue's title, state, round, and attempts; a
-  file's path, state, and owner. A Lead that has not scored a handoff gets no facts for a
+  file's path, state, and owner; a draft's path, line count, and whether the file holds its text. A Lead that has not scored a handoff gets no facts for a
   Coder's self-review issue.
 - `message_inbox()` returns `messages` and `remaining`. It takes the caller's unread
   messages in its own run, matched by `run_id` and name, so an agent never reads mail
@@ -471,6 +471,34 @@ a possible injection. So only the Oracle and the Managers see the elapsed time.
   the ledger checks the recipient, and the mod delivers the wake-up by session id at
   delivery time, so it reaches the live session even after a resume moved it to a new
   id. The role templates say so.
+
+### Staged drafts
+
+A reader sometimes checks a file before the writer may save it, for example while a
+dependency change is pending. A staged draft keeps the text in the ledger (table
+`drafts`), so the writer generates it once and no message carries it.
+
+- `draft_save(path, content)` is the Coder's. It refuses a path the Coder's claims do not
+  let it write, by the same check as the `Write` gate; an override does not apply to a
+  save. It returns `draft_id`, `path`, and `lines`, and records the digest of the file on
+  disk, or that none exists.
+- `draft_get(draft_id, from_line?, to_line?)` is for any role that reads messages but the
+  Driver: Oracle, Manager, Lead, and Coder, in the same run. It returns at most 20,000
+  characters of whole lines; `next_from_line` names where the rest starts, and a single
+  longer line is cut and marked `cut`.
+- The writer writes a draft with `Write(file_path, content="draft:<id>")`; there is no
+  apply tool. After the `pre_write` gate passes for a Coder whose `content` is exactly
+  `draft:<number>`, the handler checks that the draft is in the live run, is the Coder's
+  own, names the Write's path, and that the file has not changed since the save. It then
+  returns `updatedInput` with the draft's text as `content` and no `permissionDecision`,
+  so Claude Code's permission rules, permission mode, and protected paths still decide the
+  call. Otherwise it denies with the reason. The `post_any` step of the `Write` follows.
+- A file that already holds the draft's text reads as applied in a `draft:<id>` record.
+  The changed-file check refuses a second write.
+- Another plugin's `Write` hook that runs on the original input sees the placeholder, not
+  the text. The expansion is tested in the ledger and the mod, not yet verified in a live
+  session.
+- A resume that re-keys the writer moves its drafts with it.
 
 ### Ledger-written wake texts
 

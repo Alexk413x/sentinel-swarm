@@ -499,6 +499,29 @@ def wait_for(
 
 
 @_tool()
+def draft_save(
+    caller: CallerName, path: str, content: str, agent_id: str | None = _STAMPED_AGENT_ID
+) -> dict[str, Any]:
+    """Stores a file's full text in the ledger, for a reader to check before it is written; a
+    Coder calls this, for a path of its own claim. Returns draft_id and the line count. To
+    write the file later, call Write on that path with content "draft:<draft_id>"."""
+    ...
+
+
+@_tool(read_only=True)
+def draft_get(
+    caller: CallerName,
+    draft_id: int,
+    from_line: Annotated[int | None, Field(description="First line to return.")] = None,
+    to_line: Annotated[int | None, Field(description="Last line to return.")] = None,
+    agent_id: str | None = _STAMPED_AGENT_ID,
+) -> dict[str, Any]:
+    """Returns a draft of this run, whole or a line range, at most 20,000 characters;
+    next_from_line names where the rest starts."""
+    ...
+
+
+@_tool()
 def message_post(
     caller: CallerName,
     to_name: str,
@@ -509,9 +532,9 @@ def message_post(
 ) -> dict[str, Any]:
     """Posts a message of at most 2,000 characters to the caller's parent, child, or sibling
     by name; returns the wake-up call as `next`. records names what the message is about
-    (run:<id>, handoff:<id>, issue:<id>, file:<id or path>); the reader gets their facts, so
-    do not retype them. done needs a record and may be held until the reader's other children
-    stop."""
+    (run:<id>, handoff:<id>, issue:<id>, draft:<id>, file:<id or path>); the reader gets
+    their facts, so do not retype them. done needs a record and may be held until the reader's
+    other children stop."""
     ...
 
 

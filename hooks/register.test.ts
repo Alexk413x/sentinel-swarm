@@ -290,6 +290,14 @@ describe('gates', () => {
     expect(w.writes.length).toBe(1)
   })
 
+  test('pre_write replaces the written content through the updated input', async ($, on) => {
+    const expanded = { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { file_path: 'a.txt', content: 'the draft text' } } }
+    const w = world(on, { answers: { pre_write: expanded } })
+    await start($, 'swarm-coder', 'sess-coder')
+    await $.tool.call({ tool: 'Write', file_path: 'a.txt', content: 'draft:1' })
+    expect(w.writes[0]).toMatchObject({ file_path: 'a.txt', content: 'the draft text' })
+  })
+
   test('pre_ledger stamps agent_id through the updated input', async ($, on) => {
     const stamped = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: { caller: 'lead', agent_id: 'sess-lead' } } }
     const w = world(on, { answers: { pre_ledger: stamped } })

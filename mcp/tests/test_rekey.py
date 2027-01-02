@@ -31,6 +31,7 @@ AGENT_ID_COLUMNS = [
     ("departure_decisions", "agent_id"),
     ("departures", "agent_id"),
     ("departures", "decided_by"),
+    ("drafts", "agent_id"),
     ("drive_requests", "agent_id"),
     ("drive_requests", "opened_by"),
     ("file_waits", "agent_id"),
