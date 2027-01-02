@@ -19,13 +19,14 @@ _DEFAULT_RUNTIME = {
     "driver": "session",
 }
 _DEFAULT_MODELS = {
-    "oracle": ["opus", "fable"],
+    "oracle": ["opus"],
     "manager": ["opus"],
-    "lead": ["opus", "sonnet"],
-    "coder": ["sonnet", "haiku"],
-    "driver": ["sonnet", "opus"],
+    "lead": ["sonnet"],
+    "coder": ["haiku"],
+    "driver": ["sonnet"],
 }
-DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium")
+DEFAULT_MODELS: dict[str, list[str]] = _DEFAULT_MODELS
+DEFAULT_EFFORT = dict.fromkeys(_DEFAULT_MODELS, "medium") | {"lead": "low", "coder": "low"}
 SETTINGS_PATH = Path(".claude") / "sentinel-swarm.local.md"
 DEFAULT_PARALLELISM_CAP = 16
 NOTIFY_CHANNELS = ("push",)
@@ -54,6 +55,7 @@ SHELL_OPERATORS = re.compile(r"[;&|<>`\n]|\$\(")
 TEST_SCOPES = ("file", "module", "phase", "full")
 DEFAULT_TEST_TIMEOUT_S = 600
 DEFAULT_PERMISSION_HOLD_S = 300
+DEFAULT_COMPACT_TOKENS = 150_000
 
 
 def normalize_budget(raw: object) -> int | None:
@@ -94,6 +96,16 @@ def normalize_hold_seconds(raw: object) -> int:
     except ValueError:
         return DEFAULT_PERMISSION_HOLD_S
     return max(0, seconds)
+
+
+def normalize_compact_tokens(raw: object) -> int:
+    if raw is None or isinstance(raw, bool):
+        return DEFAULT_COMPACT_TOKENS
+    try:
+        tokens = int(str(raw).strip().replace("_", ""))
+    except ValueError:
+        return DEFAULT_COMPACT_TOKENS
+    return max(0, tokens)
 
 
 def normalize_text_list(raw: object) -> list[str]:
@@ -191,6 +203,7 @@ def channels_for(
 class EscalationSettings:
     rounds: int = 3
     attempts_per_round: int = 3
+    test_cap: int = 10
 
 
 @dataclass
@@ -222,14 +235,15 @@ class SessionNotifications:
     push: bool = False
 
 
+def _switched_on(raw: object) -> bool:
+    return str(raw).strip().lower() not in _FALSE_WORDS | {"", "none"}
+
+
 def normalize_session_notifications(raw: object) -> SessionNotifications:
     fields_ = raw if isinstance(raw, dict) else {}
-
-    def on(key: str) -> bool:
-        value = fields_.get(key, False)
-        return str(value).strip().lower() not in _FALSE_WORDS | {"", "none"}
-
-    return SessionNotifications(alerts=on("alerts"), push=on("push"))
+    return SessionNotifications(
+        alerts=_switched_on(fields_.get("alerts")), push=_switched_on(fields_.get("push"))
+    )
 
 
 def normalize_context_windows(raw: object) -> dict[str, int]:
@@ -350,8 +364,12 @@ class Settings:
     notify_events: dict[str, bool | list[str]] = field(
         default_factory=lambda: dict(NOTIFY_EVENT_DEFAULTS)
     )
+    user_context: bool = False
     max_workers: int = DEFAULT_MAX_WORKERS
     permission_hold_seconds: int = DEFAULT_PERMISSION_HOLD_S
+    compact_tokens: int = DEFAULT_COMPACT_TOKENS
+    # "lead": the Lead scores each handoff. "coder": a fresh Coder reviews it first.
+    review: str = "lead"
     # USD per million tokens by model family, merged onto pricing.DEFAULT_PRICES:
     # {family: {input, output, cache_read, cache_write_5m, cache_write_1h}}.
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
@@ -495,7 +513,10 @@ def load_settings(repo_root: Path) -> Settings:
         notify=normalize_notify(data.get("notify")),
         session_notifications=normalize_session_notifications(data.get("session_notifications")),
         notify_events=normalize_notify_events(data.get("notify_events")),
+        user_context=_switched_on(data.get("user_context")),
         max_workers=normalize_max_workers(data.get("max_workers")),
         permission_hold_seconds=normalize_hold_seconds(data.get("permission_hold_seconds")),
+        compact_tokens=normalize_compact_tokens(data.get("compact_tokens")),
         pricing=price_overrides,
+        review="coder" if str(data.get("review")).strip().lower() == "coder" else "lead",
     )

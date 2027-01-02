@@ -367,14 +367,18 @@ def set_oracle_override(repo_root: Path, model: str | None) -> None:
     path.write_text(model + "\n", encoding="utf-8")
 
 
-def oracle_file_model(repo_root: Path, approved: list[str]) -> str | None:
+def default_model(repo_root: Path, role: str, approved: list[str]) -> str | None:
     try:
-        model = read_agent_file(repo_root, "oracle").get("model")
+        model = read_agent_file(repo_root, role).get("model")
     except LedgerError:
         model = None
     if model:
         return str(model)
     return approved[0] if approved else None
+
+
+def oracle_file_model(repo_root: Path, approved: list[str]) -> str | None:
+    return default_model(repo_root, "oracle", approved)
 
 
 def oracle_model(repo_root: Path, approved: list[str]) -> str | None:
@@ -438,12 +442,12 @@ def session_options(
     payload = json.loads(SESSION_SETTINGS)
     if prompt_cache_ttl:
         payload["promptCacheTtl"] = prompt_cache_ttl
-    payload.update(_notification_settings(repo_root, role))
+    payload.update(_host_settings(repo_root, role))
     options += ["--settings", json.dumps(payload)]
     return options
 
 
-def _notification_settings(repo_root: Path, role: str) -> dict[str, object]:
+def _host_settings(repo_root: Path, role: str) -> dict[str, object]:
     from .settings import load_settings
 
     settings = load_settings(repo_root)
@@ -454,4 +458,7 @@ def _notification_settings(repo_root: Path, role: str) -> dict[str, object]:
     }
     if not wanted.alerts:
         found["preferredNotifChannel"] = "notifications_disabled"
+    if not settings.user_context:
+        found["autoMemoryEnabled"] = False
+        found["claudeMdExcludes"] = [(config_dir().absolute() / "CLAUDE.md").as_posix()]
     return found

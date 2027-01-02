@@ -150,9 +150,12 @@ class OversightMixin(LedgerHost):
             )
         ):
             return
+        if self.uncovered_module_tests(module_id) == []:
+            return
         missing = (
             "no passing test run of scope 'module' for this module (or 'phase' for this "
-            "phase) exists after the module's last file approval"
+            "phase) exists after the module's last file approval, and the Coders' file runs "
+            "do not cover it"
         )
         if not runs:
             raise LedgerError(f"{missing}; call tests_run")

@@ -2,6 +2,38 @@
 
 All notable changes to the `sentinel-swarm` plugin.
 
+## [0.15.0] — 2027-01-02 — fewer tokens per run
+
+The effect on a whole run's tokens and cost is not measured yet.
+
+### Upgrading
+
+- Setup runs again by itself after this update, at the next session, launch, or resume.
+- Leads default to Sonnet and Coders to Haiku, both at low effort. Set `models` and the
+  efforts in the settings file to keep others.
+- Swarm sessions leave out your `CLAUDE.md` and auto memory. Set `user_context: true` to
+  keep them.
+
+### Added
+
+- `review: coder` has a fresh Coder review each handoff before the Lead decides it. The
+  default stays `review: lead`.
+- A waiting Oracle, Manager, or Lead compacts its context at `compact_tokens`
+  (default 150,000).
+- A message has a type and record ids, and the reader gets the records' facts with it.
+- `test_run_get` returns one part of a failed run's log.
+
+### Changed
+
+- `done` and handoff wake-ups wait until the reader's children stop.
+- A message holds at most 2,000 characters, and siblings message each other.
+- Leads and Managers reuse the Coders' test runs and review a handoff from its diff.
+- A test result carries no output text. A file test run over 3 minutes says so.
+- A Coder gets no test run after 10 failed runs on its file.
+- Coders write no code comment by default.
+- Each role ships with one model selected, and the Settings screen has a `default` button
+  per role.
+
 ## [0.14.1] — 2026-12-30 — tidier panel cards
 
 ### Upgrading

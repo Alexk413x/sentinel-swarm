@@ -691,7 +691,7 @@
   {
    "name": "brief_create",
    "title": "Brief Create",
-   "description": "Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).\nA Manager brief needs an unlocked phase_id of the run; a Lead brief a module_id of the\ncaller's phase; a Coder brief the file_id claimed for child_name. Pick the model from the\nchild role's approved list by the task's difficulty. user_named=true marks a model the user\nnamed for that role in the PRD or a directive: it may be off the list, and the result's\n`warning` then says to tell the user to add it. A refusal for missing `finding_ids` lists\nthe open ids and titles. Refuses an unknown finding, one that hit a stop rule, or one whose\narea has an open pattern stop directive. Refuses a Driver: only drive_request starts one.",
+   "description": "Creates a brief for the caller's child role (Oracle->Manager, Manager->Lead, Lead->Coder).\nA Manager brief needs an unlocked phase_id of the run; a Lead brief a module_id of the\ncaller's phase; a Coder brief the file_id claimed for child_name. Pass model=\"default\",\nwhich is the `model` of the child's role file, or, only for a hard task, a model from the\nchild role's approved list. user_named=true marks a model the user\nnamed for that role in the PRD or a directive: it may be off the list, and the result's\n`warning` then says to tell the user to add it. A refusal for missing `finding_ids` lists\nthe open ids and titles. Refuses an unknown finding, one that hit a stop rule, or one whose\narea has an open pattern stop directive. Refuses a Driver: only drive_request starts one.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -806,6 +806,30 @@
      "user_named": {
       "default": false,
       "type": "boolean"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "const": "review",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "With `review: coder` set, 'review' briefs a fresh Coder to review file_id's submitted handoff. Pass body=''. reason says why a handoff gets a second review."
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      }
     },
     "required": [
@@ -1237,7 +1261,7 @@
   {
    "name": "message_post",
    "title": "Message Post",
-   "description": "Posts a message of at most 32,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`.",
+   "description": "Posts a message of at most 2,000 characters to the caller's parent, child, or sibling\nby name; returns the wake-up call as `next`. records names what the message is about\n(run:<id>, handoff:<id>, issue:<id>, file:<id or path>); the reader gets their facts, so\ndo not retype them. done needs a record and may be held until the reader's other children\nstop.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1251,12 +1275,36 @@
      },
      "body": {
       "type": "string"
+     },
+     "type": {
+      "enum": [
+       "blocked",
+       "question",
+       "done",
+       "change"
+      ],
+      "type": "string"
+     },
+     "records": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      }
     },
     "required": [
      "caller",
      "to_name",
-     "body"
+     "body",
+     "type"
     ]
    },
    "outputSchema": {
@@ -1785,7 +1833,7 @@
   {
    "name": "tests_run",
    "title": "Tests Run",
-   "description": "Starts the profile's test command for a scope; the required role scales Coder to Oracle.\n\nThe suite runs in its own process under the ledger server, bounded by test_timeout_s. The\ncall returns the recorded result when the run ends within about 20 seconds; otherwise it\nreturns state: running with the test_run_id, and a wake-up names the result once it is\nrecorded. test_run_get reads a run, with its full output. The result's output is a\nsummary: the tail of a pass, or the first traceback and the short test summary of a\nfailure. When a passing run in this run used the same command on an unchanged working\ntree, the ledger records a copy of it instead of running again and returns reused: true\nwith reused_from.",
+   "description": "Starts the profile's test command for a scope; the required role scales Coder to Oracle.\n\nThe suite runs in its own process under the ledger server, bounded by test_timeout_s. The\ncall returns the recorded result when the run ends within about 20 seconds; otherwise it\nreturns state: running with the test_run_id, and a wake-up names the result once it is\nrecorded. A result carries the verdict and counts, not the output; test_run_get reads\na failed run's output. When a passing run in this run used the same command on an\nunchanged working tree, the ledger records a copy of it instead of running again and\nreturns reused: true with reused_from.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1843,7 +1891,7 @@
   {
    "name": "test_run_get",
    "title": "Test Run Get",
-   "description": "Returns one test run of this run, with its state and full output once it is recorded.",
+   "description": "Returns one test run of this run: its state, counts, and verdict. A failed run also\nreturns its failure summary with output=true, or one part of its log, at most 4,000\ncharacters, with find or with from_line and to_line. A passing run returns none. Read\nthe log this way; do not run tests again to see output.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1854,6 +1902,46 @@
      },
      "test_run_id": {
       "type": "integer"
+     },
+     "output": {
+      "default": false,
+      "type": "boolean"
+     },
+     "find": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "A test name or string; returns the log lines around it."
+     },
+     "from_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "First log line to return."
+     },
+     "to_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Last log line to return."
      }
     },
     "required": [
@@ -2251,6 +2339,19 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "review": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "A reviewing Coder only: the object its review brief describes."
      }
     },
     "required": [
@@ -2263,6 +2364,40 @@
    "outputSchema": {
     "additionalProperties": true,
     "type": "object"
+   },
+   "_meta": {
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "handoff_diff",
+   "title": "Handoff Diff",
+   "description": "Returns a handoff's diff of the file and its test since the handoff before it, else since\nHEAD, with its recorded test run. A Lead reads it to review.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "caller": {
+      "description": "Your own agent name, as the ledger registered it.",
+      "type": "string"
+     },
+     "handoff_id": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "caller",
+     "handoff_id"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true
    },
    "_meta": {
     "fastmcp": {
@@ -3526,6 +3661,7 @@
   "graph_upsert",
   "guidelines_get",
   "guidelines_set",
+  "handoff_diff",
   "handoff_submit",
   "idea_record",
   "issue_close",

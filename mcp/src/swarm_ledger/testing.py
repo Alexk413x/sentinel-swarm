@@ -18,7 +18,6 @@ from .pool import hidden_console_flags
 _MAX_OUTPUT_CHARS = 20000
 SUMMARY_CHARS = 4000
 _TRACEBACK_CHARS = 2500
-_PASS_TAIL_CHARS = 500
 _FILE_SCOPE_MARK = "file-scope"
 _FAILURES_RE = re.compile(r"^=+ (FAILURES|ERRORS) =+$", re.MULTILINE)
 _SECTION_RE = re.compile(r"^(_{3,} .* _{3,}|=+ .* =+)$", re.MULTILINE)
@@ -263,7 +262,7 @@ def _cap_output(output: str) -> str:
 
 def summarize_output(output: str, ok: bool) -> str:
     if ok:
-        return output[-_PASS_TAIL_CHARS:]
+        return ""
     parts: list[str] = []
     failures = _FAILURES_RE.search(output)
     if failures:
@@ -290,11 +289,16 @@ def _git(repo_root: Path, *args: str, stdin: str | None = None) -> str | None:
             input=stdin,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def head_content(repo_root: Path, path: str) -> str:
+    return _git(repo_root, "show", f"HEAD:{path}") or ""
 
 
 def tree_fingerprint(repo_root: Path, claimed: list[str], whole_tree: bool = True) -> str | None:
@@ -358,7 +362,8 @@ def execute(command: str, cwd: Path, timeout_s: int, log_path: Path | None = Non
     start = time.monotonic()
     timed_out = False
     try:
-        with path.open("wb") as log:
+        with path.open("a+b") as log:
+            offset = log.tell()
             proc = subprocess.Popen(
                 command,
                 shell=True,
@@ -377,7 +382,8 @@ def execute(command: str, cwd: Path, timeout_s: int, log_path: Path | None = Non
             duration_ms = int((time.monotonic() - start) * 1000)
             if timed_out:
                 _kill_tree(proc)
-        output = path.read_bytes().decode("utf-8", errors="replace")
+            log.seek(offset)
+            output = log.read().decode("utf-8", errors="replace")
     finally:
         if temporary:
             path.unlink(missing_ok=True)

@@ -16,15 +16,20 @@ models:
   # names none. Name another for one launch with: ledger.py launch --model <name>.
   # Every other role's model is picked by its parent from its list, by the task's
   # difficulty, unless you name one in the PRD or a directive.
-  oracle: [opus, fable]
+  oracle: [opus]
   # Approved models for the Manager.
   manager: [opus]
   # Approved models for the Lead.
-  lead: [opus, sonnet]
+  lead: [sonnet]
   # Approved models for the Coder.
-  coder: [sonnet, haiku]
+  coder: [haiku]
   # Approved models for the Driver. drive_request runs it on the first entry, sonnet.
-  driver: [sonnet, opus]
+  driver: [sonnet]
+
+# Who reviews a Coder's handoff. lead: its Lead reads and scores it. coder: a fresh Coder
+# session reviews it, and the Lead scores only a file that review changed or could not fix.
+# The reviewer runs on a model of models.coder, picked by the Lead.
+review: lead
 
 rubric:
   # The goal for every scored dimension.
@@ -46,6 +51,9 @@ escalation:
   rounds: 3
   # Non-improving attempts per round before the issue moves to the next round.
   attempts_per_round: 3
+  # Failed file test runs a Coder gets, counted from its Lead's last return, before the
+  # ledger refuses another. 0 turns the cap off.
+  test_cap: 10
 
 watchdog:
   # Seconds between two checks. The watchdog runs inside the ledger server.
@@ -195,6 +203,9 @@ notify_events:
   # run_finish or run_close ended the run.
   run_finished: true
 
+# true lets the swarm's sessions read your user CLAUDE.md and Claude Code's auto memory.
+user_context: false
+
 # Claude Code's own notifications from each session the swarm starts, separate from the
 # ledger's notices above. alerts: the session's desktop or terminal alerts (Claude Code's
 # preferredNotifChannel), such as "needs your input" or "finished" in agent view. push:
@@ -213,8 +224,8 @@ session_notifications:
 effort:
   oracle: medium
   manager: medium
-  lead: medium
-  coder: medium
+  lead: low
+  coder: low
   driver: medium
 
 # agent_spawn sets promptCacheTtl for a role listed here. Claude Code accepts only "5m" or
@@ -252,6 +263,12 @@ role_parallelism_cap:
   lead:
   coder:
   driver:
+
+# An Oracle, Manager, or Lead session that ends a turn to wait on the agents below it
+# compacts its conversation when its context holds this many tokens or more. It compacts
+# again only after the context grows 50,000 tokens past its size after the last compaction.
+# 0 turns it off.
+compact_tokens: 150000
 
 # Worker processes that run the ledger's tool calls and hooks. The server starts one when a
 # call finds none free, up to this many, and stops one after 60 seconds idle. 0 runs every

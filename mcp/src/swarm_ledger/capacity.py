@@ -4,7 +4,7 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 
-from . import lock, memory, permission, procs, rekey, sessions, transcript
+from . import lock, memory, permission, procs, rekey, sessions, transcript, wake
 from .clock import parse_stamp, stamp
 from .db import NOW, dict_rows, in_clause, write_tx
 from .host import LedgerHost
@@ -473,6 +473,8 @@ class CapacityMixin(LedgerHost):
         return self.conn.execute("SELECT * FROM agents WHERE agent_id = ?", (agent_id,)).fetchone()
 
     def resume_parked(self) -> list[dict]:
+        with write_tx(self.conn) as conn:
+            wake.release_held(conn)
         run = self.conn.execute("SELECT run_id FROM runs WHERE state = 'active'").fetchone()
         if run is None:
             return []
@@ -485,7 +487,7 @@ class CapacityMixin(LedgerHost):
                 "FROM agents a JOIN wakeups w ON w.to_agent_id = a.agent_id "
                 "WHERE a.run_id = ? AND a.ended_at IS NULL AND a.parked_at IS NOT NULL "
                 "AND a.role != 'oracle' AND a.session_name IS NOT NULL AND w.sent_at IS NULL "
-                "GROUP BY a.agent_id",
+                "AND w.hold != 1 GROUP BY a.agent_id",
                 (run["run_id"],),
             )
         )

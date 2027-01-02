@@ -36,6 +36,10 @@ class LedgerHost:
 
     def adopt_run_profile(self, run_id: int | None) -> None: ...
 
+    def uncovered_module_tests(self, module_id: int) -> list[str] | None: ...
+
+    def _run_facts(self, conn: sqlite3.Connection, test_run_id: int) -> dict: ...
+
     def test_command_for(
         self,
         scope: str,
@@ -62,9 +66,14 @@ class LedgerHost:
         to_agent_id: str | None,
         reason: str,
         pointer: str,
+        holdable: bool = False,
     ) -> dict | None: ...
 
     def next_step(self, wakeup: dict | None) -> str | None: ...
+
+    def release_closed_driver(self, agent_id: str) -> bool: ...
+
+    def _hidden_from_lead(self, c: Caller, row: dict) -> bool: ...
 
     def _wake_file_waiters(
         self, conn: sqlite3.Connection, c: Caller, path: str, state: str

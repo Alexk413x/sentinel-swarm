@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from . import lock, notify, sessions, settle
+from . import lock, notify, sessions, settle, testlog
 from .agreements import test_run_passed
 from .db import NOW, in_clause, row_dict, write_tx
 from .host import LedgerHost
@@ -217,6 +217,7 @@ class ClosingMixin(LedgerHost):
         # The run is no longer live, so its lock goes now: a report that fails to write must
         # not leave the repo locked against the next run_start.
         lock.release(self.repo_root, run_id)
+        testlog.delete_run_logs(self.conn, self.db_path, run_id)
 
         report = self.write_report(run_id)
         with write_tx(self.conn) as conn:

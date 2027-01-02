@@ -100,6 +100,19 @@ own. The mod sends a model's `SendMessage` to a swarm session name to that sessi
 a `SendMessage` that fails because several agents carry the name is sent again to
 `"<name> [<ref>]"`, with the ref of the session on this machine.
 
+## Typed messages and held wake-ups
+
+`message_post(to_name, body, type, records)` takes a `type`: `blocked`, `question`, `done`,
+or `change`. `records` names what the message is about: `run:<id>`, `handoff:<id>`,
+`issue:<id>`, `file:<id or path>`. The inbox returns each record's facts, such as a test
+run's counts and never its output. `done` needs a record. The ledger refuses a second
+unread message from one sender to one reader with the same type about the same records.
+
+The ledger holds the wake-up for a `done` message, and for a handoff, while another child
+of the reader works. It delivers every held wake-up as one when no child works, with the
+reader's next immediate wake-up, or after 30 minutes. `blocked`, `question`, and `change`
+wake at once. A held `next` says to call nothing.
+
 ## Start calls in the SessionStart hook
 
 For a Manager, Lead, Coder, or Driver, the `session_start` hook makes the start calls
@@ -131,8 +144,8 @@ list: a Coder loads `score_record` and `handoff_submit`, and a Driver loads
 | Role | Order |
 |---|---|
 | Oracle | `ToolSearch` → `ledger_info` → `run_start` → `repo_check` → `repo_branch_create` or ask the user → `profile_set` → `guidelines_set` → `phase_add` per phase → `phase_update(unlocked)` → per phase: `brief_create` + `agent_spawn` → review: `status_tree`, `run_status`, `issue_list` → `tests_run(full)` → `phase_review` → `phase_update(approved)` → `plan_unlocked` → `directive_inbox` at safe points → `run_pause(reason)` when only the user can unblock the run → `report_build` → `run_finish` |
-| Manager | start calls in the hook → `ToolSearch` → `message_inbox` → `module_add` per module (the first one sets the phase to `working`) → per Lead: `brief_create` + `agent_spawn` → review the Lead reports → `tests_run(phase)` on the module's target → `module_review` → `agent_release` the Lead → `tests_run(phase)` → `phase_update(handed_up)` (a Manager sets only its own phase, to `working` or `handed_up`) → `message_post` to the Oracle → the `SendMessage` that `next` names |
-| Lead | start calls in the hook → `ToolSearch` → `message_inbox` → per file: `claim_file` then `brief_create` then `agent_spawn` → on a handoff: `score_record(kind="lead")` then `review_compare` then `approve` / `return_work` / `accept_incomplete` → after a return: `score_record(lead)`, `review_compare`, `attempt_record`, decide → `tests_run(module)` → `message_post` to the Manager → the `SendMessage` that `next` names |
+| Manager | start calls in the hook → `ToolSearch` → `message_inbox` → `module_add` per module (the first one sets the phase to `working`) → per Lead: `brief_create` + `agent_spawn` → review the Lead reports → `module_review` (`tests_run(phase)` only when it refuses for a test run) → `agent_release` the Lead → `tests_run(phase)` → `phase_update(handed_up)` (a Manager sets only its own phase, to `working` or `handed_up`) → `message_post` to the Oracle → the `SendMessage` that `next` names |
+| Lead | start calls in the hook → `ToolSearch` → `message_inbox` → per file: `claim_file` then `brief_create` then `agent_spawn` → on a handoff: `handoff_diff` then `score_record(kind="lead")` then `review_compare` then `approve` / `return_work` / `accept_incomplete` → after a return: `score_record(lead)`, `review_compare`, `attempt_record`, decide → `tests_run(module)` for the `tests_owed` only → `message_post` to the Manager → the `SendMessage` that `next` names |
 | Coder | start calls in the hook → `ToolSearch` → `kg_search` → write the test file → write the source file → `tests_run(scope="file")` until green → `graph_upsert` → `ToolSearch` for `score_record` and `handoff_submit` → `score_record(kind="self")` → `handoff_submit` → the `SendMessage` that `next` names |
 | Driver | start calls in the hook → `ToolSearch` → build → boot the device → `map-test` → `map-explore` → `drive_issue` per finding → `drive_checkin` every 30 minutes → `ToolSearch` for `drive_done` → `drive_done` → the `SendMessage` that `next` names |
 
@@ -161,7 +174,7 @@ keeps every gate.
 - `claim_file(..., depends_on=...)` and `module_add(..., depends_on=...)` record what a
   file or module uses. A dependent's brief is refused until each dependency's latest
   brief has a `contract`; `brief_get` returns them as `depends_on_contracts`.
-- `message_post` reaches only the caller's parent, children, and siblings.
+- `message_post` reaches only the caller's parent, children, and siblings, in at most 2,000 characters.
   `SendMessage` reaches those, and any session the caller owes a wake-up.
 - While the run has an open Driver finding, `brief_create` refuses an Oracle brief
   without `finding_ids`: the ids it fixes, or `[]` for none. It refuses an unknown

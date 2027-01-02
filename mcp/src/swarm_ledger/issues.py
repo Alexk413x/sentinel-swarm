@@ -6,6 +6,7 @@ from .db import dict_rows, row_dict, write_tx
 from .host import LedgerHost
 from .identity import Caller, LedgerError, parent_chain, resolve
 from .review import ISSUE_OPEN_ROUND, escalation_target, latest_lead_review
+from .second_review import active_review
 
 
 class IssuesMixin(LedgerHost):
@@ -37,7 +38,7 @@ class IssuesMixin(LedgerHost):
                     "SELECT * FROM issues WHERE run_id = ? ORDER BY issue_id", (c.run_id,)
                 )
             )
-        if c.role != "lead":
+        if c.role not in ("lead", "coder"):
             return rows
         return [row for row in rows if not self._hidden_from_lead(c, row)]
 
@@ -62,6 +63,14 @@ class IssuesMixin(LedgerHost):
         # its own module's file until the Lead records its own score for the handoff.
         if row["file_id"] is None:
             return False
+        if c.role == "coder":
+            brief = active_review(self.conn, c.agent_id)
+            return (
+                brief is not None
+                and brief["file_id"] == row["file_id"]
+                and row["opened_by_agent_id"] != c.agent_id
+                and self._opened_by_self_review(row)
+            )
         file_row = self.conn.execute(
             "SELECT module_id FROM files WHERE file_id = ?", (row["file_id"],)
         ).fetchone()

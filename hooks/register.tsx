@@ -73,6 +73,9 @@ const SEND_MS = 15_000
 const SEND_RETRY_MS = [2_000, 4_000, 8_000]
 const NOT_YET_LIVE = /no live session/i
 const SELF_WAKE_MS = 15_000
+const COMPACTING_ROLES: ReadonlySet<string> = new Set(['oracle', 'manager', 'lead'])
+// `$.session.compact` rejects while a turn runs, so it is not called from turn.complete itself.
+const COMPACT_DELAY_MS = 2_000
 // Many sessions starting at once can leave ~/.claude.json truncated until a later write completes it.
 const CONFIG_UNREADABLE = /JSON Parse error|\.claude\.json\S*\s+is\s+corrupt/i
 const WRITE_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -114,6 +117,7 @@ const late = new Set<number>()
 const paying = new Set<Promise<void>>()
 const sendingTexts = new Map<string, number>()
 let selfWakePending = true
+let compacting = false
 let selfWakeTimer = false
 let panelTimer = false
 // The ledger server's port and token per repo, read from .sentinel-swarm/ once and read again
@@ -259,8 +263,17 @@ export const register: Register = on => {
 
   on('classic.PreCompact', async ($, e, next) => {
     const s = await active($)
-    if (s !== null) await runHook($, s, 'pre_compact', { ...e, [TRANSPORT_KEY]: 'mod' }).catch(() => null)
+    if (s !== null) await runHook($, s, 'pre_compact', { ...e, [TRANSPORT_KEY]: 'mod', planned: compacting }).catch(() => null)
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    const s = await active($)
+    if (s !== null && COMPACTING_ROLES.has(s.role) && e.agentId === undefined && e.reason === 'answer') {
+      $.clock.after(COMPACT_DELAY_MS, () => void compactIfWaiting($, s).catch(err => $.ui.log(`sentinel-swarm: not compacted: ${errorText(err)}`, { to: 'debug' })))
+    }
+    return result
   }).catch(($, e, next) => next(e))
 
   on('classic.Stop', async ($, e, next) => {
@@ -987,7 +1000,7 @@ export const register: Register = on => {
     )
 
     const header = (
-      <Box flexDirection="column">
+      <Box key="panel-header" flexDirection="column" marginBottom={1}>
         {haltButtons($, elements, rowState(runs).phase, confirmStop, repo)}
         <Box flexDirection="row" gap={1}>
           {PANEL_TABS.map(item => (
@@ -1018,13 +1031,18 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {header}
           {listed.length === 0 && <Text dimColor>{runs.some(view => view.messages === undefined || view.messages === null) ? 'Reading the messages...' : 'No messages yet.'}</Text>}
-          {listed.map(({ message, run }) => {
+          {listed.map(({ message, run }, i) => {
             const id = `${run}:${message.id}`
             const full = shownDirective === id
             const flat = message.body.replace(/\s+/g, ' ').trim()
             const line = flat.length <= 80 ? flat : `${flat.slice(0, 79)}…`
             return (
               <Box key={`message:${id}`} flexDirection="column">
+                {i > 0 && (
+                  <Box key={`rule:${id}`}>
+                    <Text dimColor wrap="truncate-end">{'─'.repeat(e.props.bodyColumns)}</Text>
+                  </Box>
+                )}
                 <Button key={`message-open:${id}`} plain onPress={() => void act($, 'The message did not open', () => update($, openDirective, current => (current === id ? '' : id)))}>
                   <Text bold={message.unread} wrap={full ? 'wrap' : 'truncate-end'}>
                     {full ? '▾' : '▸'} {message.from} → {message.to} <Text dimColor>{new Date(message.at).toLocaleTimeString()}</Text>
@@ -1078,8 +1096,8 @@ export const register: Register = on => {
       const choice = (key: string, label: string, chosen: boolean, args: string[]) => (
         <Button key={key} plain onPress={change(args)}>
           <Text inverse={chosen} dimColor={!chosen}>
-            {' '}
-            {label}{' '}
+            {'  '}
+            {label}{'  '}
           </Text>
         </Button>
       )
@@ -1092,34 +1110,50 @@ export const register: Register = on => {
             <Text dimColor>Press Settings to read {repo}/.claude/sentinel-swarm.local.md.</Text>
           ) : (
             <Box flexDirection="column">
-              {settings.roles.map(({ role, models, effort }) => (
-                <Box key={`set:${role}`} flexDirection="column">
-                  <Text bold color={ROLE_COLOR[role]}>
-                    {role}
+              <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
+              <Text dimColor>Changes apply from the next run.</Text>
+              <Box key="cap-head" flexDirection="row" justifyContent="space-between" marginTop={1}>
+                <Text bold>Sessions at once</Text>
+                <Button key="cap:default" plain onPress={change(['--parallelism-cap', 'default'])}>
+                  <Text inverse={settings.cap_default} dimColor={!settings.cap_default}>
+                    {' '}
+                    default{' '}
                   </Text>
-                  <Box flexDirection="row" flexWrap="wrap">
-                    <Text dimColor> model </Text>
+                </Button>
+              </Box>
+              <Box key="cap-row" flexDirection="row" gap={1} marginBottom={1}>
+                <Button key="cap:less" plain onPress={change(['--parallelism-cap', String(Math.max(1, (cap ?? 2) - 1))])}>
+                  <Text inverse>{'   -   '}</Text>
+                </Button>
+                <Text bold>{cap ?? 'no cap'}</Text>
+                <Button key="cap:more" plain onPress={change(['--parallelism-cap', String((cap ?? 0) + 1)])}>
+                  <Text inverse>{'   +   '}</Text>
+                </Button>
+              </Box>
+              {settings.roles.map(({ role, models, effort }, i) => (
+                <Box key={`set:${role}`} flexDirection="column" marginTop={i === 0 ? 0 : 1}>
+                  <Box key={`role-head:${role}`} flexDirection="row" justifyContent="space-between">
+                    <Text bold color={ROLE_COLOR[role]}>
+                      {role}
+                    </Text>
+                    <Button key={`set:${role}:reset`} plain onPress={change(['--role', role, '--reset'])}>
+                      <Text dimColor>default</Text>
+                    </Button>
+                  </Box>
+                  <Box key={`role-models:${role}`} flexDirection="row" flexWrap="wrap" gap={1}>
+                    <Text dimColor>model </Text>
                     {settings.model_choices.map(model =>
                       choice(`set:${role}:model:${model}`, model, models.includes(model), ['--role', role, '--models', pickModel(role, models, model).join(',')]),
                     )}
                   </Box>
-                  <Box flexDirection="row" flexWrap="wrap">
-                    <Text dimColor> effort </Text>
-                    {settings.efforts.map(level =>
-                      choice(`set:${role}:effort:${level}`, level, (effort ?? 'default') === level, ['--role', role, '--effort', level]),
+                  <Box key={`role-efforts:${role}`} flexDirection="row" flexWrap="wrap" gap={1}>
+                    <Text dimColor>effort</Text>
+                    {settings.efforts.filter(level => level !== 'default').map(level =>
+                      choice(`set:${role}:effort:${level}`, level, effort === level, ['--role', role, '--effort', level]),
                     )}
                   </Box>
                 </Box>
               ))}
-              <Box flexDirection="row" flexWrap="wrap">
-                <Text bold>sessions at once </Text>
-                <Text>{cap ?? 'no cap'} </Text>
-                {choice('cap:less', '-', false, ['--parallelism-cap', String(Math.max(1, (cap ?? 2) - 1))])}
-                {choice('cap:more', '+', false, ['--parallelism-cap', String((cap ?? 0) + 1)])}
-                {choice('cap:default', 'default', settings.cap_default, ['--parallelism-cap', 'default'])}
-              </Box>
-              <Text dimColor>A parent picks a Manager, Lead, or Coder model from the ones marked.</Text>
-              <Text dimColor>Changes apply from the next run.</Text>
             </Box>
           )}
         </Box>
@@ -1359,8 +1393,22 @@ function keepSelfWake($: EngineInterface): void {
   $.clock.every(SELF_WAKE_MS, () => void wakeSelf($))
 }
 
+async function compactIfWaiting($: EngineInterface, s: SentinelSwarmSession): Promise<void> {
+  const { context } = await $.session.usage()
+  if (context.tokens === undefined) return
+  const answer = await post($, s, 'compact_check', { ...base(s), context_tokens: context.tokens })
+  const instructions = isRecord(answer) ? answer.instructions : undefined
+  if (typeof instructions !== 'string') return
+  compacting = true
+  try {
+    await $.session.compact({ instructions })
+  } finally {
+    compacting = false
+  }
+}
+
 async function wakeSelf($: EngineInterface): Promise<void> {
-  if (!selfWakePending) return
+  if (compacting || !selfWakePending) return
   const s = await active($)
   if (s === null) return
   const answer = await post($, s, 'self_owed', base(s)).catch(() => null)
@@ -1368,8 +1416,18 @@ async function wakeSelf($: EngineInterface): Promise<void> {
   selfWakePending = (typeof answer.running === 'number' && answer.running > 0) || answer.poll === true
   if (typeof answer.text === 'string' && answer.text !== '') {
     userTurn = false
-    await $.prompt.submit({ text: answer.text }).catch(() => undefined)
+    await submitWithInbox($, s, answer.text)
   }
+}
+
+async function submitWithInbox($: EngineInterface, s: SentinelSwarmSession, text: string): Promise<void> {
+  const taken = await post($, s, 'inbox_take', base(s)).catch(() => null)
+  const claim = isRecord(taken) && typeof taken.claim === 'string' ? taken.claim : null
+  const submitted = await $.prompt
+    .submit({ text: claim === null ? text : withInbox(text, taken) })
+    .then(() => true, () => false)
+  if (claim === null) return
+  await post($, s, submitted ? 'inbox_ack' : 'inbox_release', { ...base(s), claim }).catch(() => null)
 }
 
 function isOwnSend(e: { message?: unknown }): boolean {

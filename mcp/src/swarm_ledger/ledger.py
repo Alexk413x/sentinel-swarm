@@ -20,6 +20,7 @@ from . import (
     repo,
     sessions,
     settle,
+    testlog,
     wake,
 )
 from .agreements import AgreementsMixin
@@ -58,6 +59,14 @@ from .queries import LIVE_RUN_STATES, PARK_SET, UNPARK_SET, latest_live_oracle
 from .repo import RepoMixin
 from .report import ReportMixin
 from .review import ReviewMixin, live_agents, run_summary
+from .second_review import (
+    AUTHOR_NOTE,
+    HANDED_OFF,
+    INSTRUCTIONS,
+    active_review,
+    requirements_of,
+    reviewable_handoff,
+)
 from .settings import Settings, load_settings, normalize_path_commands
 from .waits import WaitsMixin, open_file_waits
 
@@ -835,6 +844,7 @@ class Ledger(
         # The run is no longer live, so its lock goes now: a report that fails to write must
         # not leave the repo locked against the next run_start.
         lock.release(self.repo_root, run_id)
+        testlog.delete_run_logs(self.conn, self.db_path, run_id)
 
         report = self.report_build(caller, agent_id)
         with write_tx(self.conn) as conn:
@@ -1322,7 +1332,22 @@ class Ledger(
         contract: str | None = None,
         replaces: str | None = None,
         user_named: bool = False,
+        kind: str | None = None,
+        reason: str | None = None,
     ) -> dict:
+        if kind is not None:
+            if kind != "review":
+                raise LedgerError(f"unknown brief kind {kind!r}; leave it out, or pass 'review'")
+            if self.settings.review != "coder":
+                raise LedgerError("a review brief needs `review: coder` in the settings file")
+            if child_role != "coder":
+                raise LedgerError("a review brief takes child_role='coder'")
+            if body.strip() or contract:
+                raise LedgerError(
+                    "a review brief takes no body and no contract: the ledger writes them from "
+                    "the original brief; pass body=''"
+                )
+            finding_ids = []
         if child_role == "driver":
             raise LedgerError(
                 "a Driver starts only through drive_request(focus), which opens the "
@@ -1343,6 +1368,8 @@ class Ledger(
             contract,
             replaces,
             user_named,
+            review=kind == "review",
+            review_reason=reason,
         )
 
     def _write_brief(
@@ -1361,25 +1388,34 @@ class Ledger(
         contract: str | None = None,
         replaces: str | None = None,
         user_named: bool = False,
+        *,
+        review: bool = False,
+        review_reason: str | None = None,
     ) -> dict:
         if effort is not None and effort not in EFFORT_LEVELS:
             raise LedgerError(f"unknown effort {effort!r}; use one of {list(EFFORT_LEVELS)}")
         self._release_dead_holders(caller, agent_id, child_name)
+        approved = self.settings.models.get(child_role, [])
+        is_default = model == "default"
+        if is_default:
+            preferred = agentfiles.default_model(self.repo_root, child_role, approved)
+            selected = preferred if preferred in approved else next(iter(approved), preferred)
+            model = selected or model
         if not agentfiles.MODEL_NAME.fullmatch(model):
             raise LedgerError(f"{model!r} is not a model name")
-        approved = self.settings.models.get(child_role, [])
         warning = None
-        if model not in approved and not user_named:
+        target_id = None
+        if model not in approved and not user_named and not is_default:
             raise LedgerError(
                 f"model {model!r} is not approved for {child_role!r}: pick one of "
                 f"{approved}, or, when the user named {model!r} for this role in the PRD "
                 "or a directive, pass user_named=true"
             )
-        with write_tx(self.conn) as conn:
+        with self._release_tx() as conn:
             c = resolve(conn, caller, agent_id)
             if child_role not in child_roles_of(c.role):
                 raise LedgerError(f"a {c.role!r} may not brief a {child_role!r}")
-            if model not in approved:
+            if model not in approved and not is_default:
                 if not _user_named(conn, c.run_id, model):
                     raise LedgerError(
                         f"the user did not name {model!r} in the run's PRD or a directive, so "
@@ -1391,7 +1427,9 @@ class Ledger(
                     f"models.{child_role} in .claude/sentinel-swarm.local.md to approve it "
                     "for future runs"
                 )
-            self._check_child_scope(conn, c, child_role, child_name, phase_id, module_id, file_id)
+            self._check_child_scope(
+                conn, c, child_role, child_name, phase_id, module_id, file_id, review=review
+            )
             missing = self._missing_contracts(conn, child_role, module_id, file_id)
             if missing:
                 raise LedgerError(
@@ -1417,6 +1455,8 @@ class Ledger(
                 raise LedgerError(f"an unacked brief already exists for {child_name!r}")
             if replaces is not None:
                 _require_replaceable(conn, c, child_role, replaces)
+            if review:
+                target_id = self._hand_file_to_reviewer(conn, c, file_id, child_name, review_reason)
             if finding_ids is None:
                 if c.role == "oracle" and c.run_id is not None:
                     self._require_finding_ids(conn, c.run_id)
@@ -1430,8 +1470,8 @@ class Ledger(
                 "INSERT INTO briefs "
                 "(run_id, parent_agent_id, child_name, child_role, model, effort, body, "
                 "phase_id, module_id, file_id, finding_ids_json, contract, replaces_agent_id, "
-                "model_named_by_user) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "model_named_by_user, review_of_handoff_id, review_reason) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     c.run_id,
                     c.agent_id,
@@ -1447,6 +1487,8 @@ class Ledger(
                     contract.strip() if contract and contract.strip() else None,
                     replaces,
                     1 if user_named else 0,
+                    target_id,
+                    review_reason if review else None,
                 ),
             )
             brief_id = cur.lastrowid
@@ -1454,7 +1496,34 @@ class Ledger(
         brief = row_dict(self.conn, "briefs", "brief_id", brief_id)
         if warning is not None:
             brief["warning"] = warning
+        if child_role == "coder" and self.settings.review == "coder" and not review:
+            brief["requirements"] = requirements_of(self.conn, brief["file_id"])[1]
         return brief
+
+    def _hand_file_to_reviewer(
+        self,
+        conn: sqlite3.Connection,
+        c: Caller,
+        file_id: int | None,
+        child_name: str,
+        reason: str | None,
+    ) -> int:
+        file_row = conn.execute("SELECT * FROM files WHERE file_id = ?", (file_id,)).fetchone()
+        handoff = reviewable_handoff(conn, c, file_row, child_name, reason)
+        held = conn.execute(
+            "SELECT path FROM files WHERE owner_agent_id = ? AND released_at IS NULL "
+            "AND source_file_id IS NULL",
+            (child_name,),
+        ).fetchone()
+        if held is not None:
+            raise LedgerError(f"{child_name!r} already holds the live claim on {held['path']!r}")
+        self._release_agent(conn, handoff["agent_id"], "review")
+        conn.execute(
+            "UPDATE files SET owner_agent_id = ? WHERE file_id = ? "
+            "OR (source_file_id = ? AND released_at IS NULL)",
+            (child_name, file_id, file_id),
+        )
+        return handoff["handoff_id"]
 
     def _check_child_scope(
         self,
@@ -1465,6 +1534,8 @@ class Ledger(
         phase_id: int | None,
         module_id: int | None,
         file_id: int | None,
+        *,
+        review: bool = False,
     ) -> None:
         if child_role == "manager":
             phase = conn.execute(
@@ -1505,7 +1576,9 @@ class Ledger(
                     f"a Coder brief needs the file_id of a file your module claimed, not "
                     f"{file_id!r}; call claim_file first"
                 )
-            if file_row["released_at"] is not None or file_row["owner_agent_id"] != child_name:
+            if file_row["released_at"] is not None or (
+                not review and file_row["owner_agent_id"] != child_name
+            ):
                 raise LedgerError(
                     f"file {file_id} ({file_row['path']}) has no live claim for "
                     f"{child_name!r}; call claim_file(path, test_path, for_name="
@@ -1564,7 +1637,8 @@ class Ledger(
         for row in rows:
             latest = conn.execute(
                 f"SELECT contract FROM briefs WHERE {column} = ? AND child_role = ? "
-                "AND voided_at IS NULL ORDER BY brief_id DESC LIMIT 1",
+                "AND voided_at IS NULL AND review_of_handoff_id IS NULL "
+                "ORDER BY brief_id DESC LIMIT 1",
                 (row["id"], child_role),
             ).fetchone()
             contract = latest["contract"] if latest is not None else None
@@ -1599,7 +1673,22 @@ class Ledger(
                 self.conn, brief["child_role"], brief["module_id"], brief["file_id"]
             )
         ]
+        if brief["review_of_handoff_id"] is not None:
+            self._fill_review_brief(brief)
+        elif brief["child_role"] == "coder" and self.settings.review == "coder":
+            brief["review_note"] = AUTHOR_NOTE
         return brief
+
+    def _fill_review_brief(self, brief: dict) -> None:
+        file_row = row_dict(self.conn, "files", "file_id", brief["file_id"])
+        finding_ids, requirements = requirements_of(self.conn, brief["file_id"])
+        agent = brief["acked_by_agent_id"]
+        active = agent is None or active_review(self.conn, agent) is not None
+        brief["body"] = INSTRUCTIONS if active else HANDED_OFF
+        brief["path"] = file_row["path"]
+        brief["test_path"] = file_row["test_path"]
+        brief["requirements"] = requirements
+        brief["findings"] = findings_named(self.conn, finding_ids, evidence=True)
 
     def brief_read(self, agent_id: str, child_name: str) -> bool:
         with write_tx(self.conn) as conn:
@@ -1874,6 +1963,14 @@ class Ledger(
             raise LedgerError(f"unknown agent_id {child_name!r}")
         conn.execute(
             f"UPDATE briefs SET voided_at = {NOW} WHERE brief_id = ?", (brief["brief_id"],)
+        )
+        conn.execute(
+            "UPDATE files SET owner_agent_id = (SELECT a.name FROM briefs b "
+            "JOIN handoffs h ON h.handoff_id = b.review_of_handoff_id "
+            "JOIN agents a ON a.agent_id = h.agent_id WHERE b.brief_id = ?) "
+            "WHERE owner_agent_id = ? AND released_at IS NULL AND EXISTS (SELECT 1 FROM briefs b "
+            "WHERE b.brief_id = ? AND b.review_of_handoff_id IS NOT NULL)",
+            (brief["brief_id"], child_name, brief["brief_id"]),
         )
         return {
             "child_name": child_name,
@@ -2365,6 +2462,7 @@ class Ledger(
         to_agent_id: str | None,
         reason: str,
         pointer: str,
+        holdable: bool = False,
     ) -> dict | None:
         if to_agent_id is None or to_agent_id == c.agent_id:
             return None
@@ -2373,9 +2471,10 @@ class Ledger(
         ).fetchone()
         if target is None or not target["session_name"]:
             return None
+        hold = holdable and wake.descendants_working(conn, to_agent_id, c.agent_id)
         cur = conn.execute(
             "INSERT INTO wakeups (run_id, from_agent_id, to_agent_id, to_name, to_session_name, "
-            "reason, pointer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "reason, pointer, hold) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 c.run_id,
                 c.agent_id,
@@ -2384,13 +2483,19 @@ class Ledger(
                 target["session_name"],
                 reason,
                 pointer,
+                int(hold),
             ),
         )
-        return row_dict(conn, "wakeups", "wakeup_id", cur.lastrowid)
+        wakeup_id = int(cur.lastrowid or 0)
+        if not hold:
+            wake.absorb_held(conn, to_agent_id, wakeup_id)
+        return row_dict(conn, "wakeups", "wakeup_id", wakeup_id)
 
     def next_step(self, wakeup: dict | None) -> str | None:
         if wakeup is None:
             return None
+        if wakeup["hold"] == 1:
+            return wake.held_step(wakeup["to_name"])
         if self.is_mod_session(wakeup["from_agent_id"]):
             return wake.mod_step(wakeup)
         return self.wake_step(wakeup)
@@ -2420,12 +2525,25 @@ class Ledger(
         except LedgerError:
             return None
 
+    def release_held(self) -> None:
+        # Every session polls, so a ledger with nothing held takes no write lock.
+        if self.conn.execute(
+            "SELECT 1 FROM wakeups WHERE hold > 0 AND sent_at IS NULL LIMIT 1"
+        ).fetchone():
+            with write_tx(self.conn) as conn:
+                wake.release_held(conn)
+
     def owed_wakeups(self, agent_id: str) -> list[dict]:
+        self.release_held()
         return dict_rows(
             self.conn.execute(
                 "SELECT w.* FROM wakeups w JOIN agents a ON a.agent_id = w.to_agent_id "
                 "WHERE w.from_agent_id = ? AND w.to_agent_id != w.from_agent_id "
-                "AND w.sent_at IS NULL AND a.ended_at IS NULL ORDER BY w.wakeup_id",
+                "AND w.sent_at IS NULL AND a.ended_at IS NULL "
+                # A reader with the mod takes a released wake-up from its own poll; a send
+                # from here as well would wake it twice.
+                "AND (w.hold = 0 OR (w.hold = 2 AND NOT EXISTS (SELECT 1 FROM mod_sessions m "
+                "WHERE m.session_id = w.to_agent_id))) ORDER BY w.wakeup_id",
                 (agent_id,),
             )
         )
@@ -2438,13 +2556,20 @@ class Ledger(
 
     def take_self_wakeups(self, agent_id: str) -> list[dict]:
         with write_tx(self.conn) as conn:
+            wake.release_held(conn)
             owed = dict_rows(
                 conn.execute(
                     "SELECT w.* FROM wakeups w JOIN agents a ON a.agent_id = w.to_agent_id "
                     "LEFT JOIN runs r ON r.run_id = a.run_id "
                     "WHERE w.to_agent_id = ? AND w.sent_at IS NULL "
-                    "AND (w.from_agent_id = w.to_agent_id OR w.created_at <= "
+                    "AND w.hold != 1 "
+                    "AND (w.from_agent_id = w.to_agent_id OR w.hold = 2 OR w.created_at <= "
                     f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{RECIPIENT_TAKES_AFTER_S} seconds')) "
+                    # A working reader reads its inbox before it stops, which settles these.
+                    # The Oracle's state stays working between its turns.
+                    "AND (w.hold = 0 OR a.state != 'working' OR a.role = 'oracle' "
+                    "OR w.created_at <= "
+                    f"strftime('%Y-%m-%dT%H:%M:%fZ','now','-{wake.HOLD_MAX_MINUTES} minutes')) "
                     # A paused run holds every turn but the Oracle's own wake-ups, such as
                     # a user's directive.
                     "AND (r.state IS NOT 'paused' OR (a.role = 'oracle' "
@@ -2454,6 +2579,16 @@ class Ledger(
                 )
             )
             if owed:
+                ids = [w["wakeup_id"] for w in owed]
+                # The reader wakes now, so what is still held for it goes in the same prompt.
+                held = dict_rows(
+                    conn.execute(
+                        "SELECT * FROM wakeups WHERE to_agent_id = ? AND hold > 0 "
+                        f"AND sent_at IS NULL AND wakeup_id NOT IN ({in_clause(ids)})",
+                        (agent_id, *ids),
+                    )
+                )
+                owed = sorted(owed + held, key=lambda w: w["wakeup_id"])
                 ids = [w["wakeup_id"] for w in owed]
                 conn.execute(
                     f"UPDATE wakeups SET sent_at = {NOW} WHERE wakeup_id IN ({in_clause(ids)})",
@@ -2801,7 +2936,8 @@ class Ledger(
         moved = row_dict(self.conn, "files", "file_id", row["file_id"])
         moved["moved_from"] = replaced
         moved["next"] = (
-            f"Tell {row['owner_agent_id']} with message_post(to_name=..., body=...) that its file "
+            f"Tell {row['owner_agent_id']} with message_post(to_name=..., type='change', "
+            "body=...) that its file "
             f"is now {new_path} and its test file {new_test}: it writes them there, deletes "
             f"{', '.join(replaced)} with file_delete, and re-anchors the graph nodes of the old "
             "paths with graph_upsert. A Coder that has no brief yet reads the new paths from "
@@ -3018,14 +3154,26 @@ class Ledger(
             self._log_event(conn, agent_id, from_state, to_state, reason)
         return True
 
-    def agent_compacted(self, agent_id: str) -> dict:
+    def agent_compacted(self, agent_id: str, *, planned: bool = False) -> dict:
         with write_tx(self.conn) as conn:
             conn.execute(
-                "UPDATE agents SET context_overflow_count = "
-                "COALESCE(context_overflow_count, 0) + 1 WHERE agent_id = ?",
-                (agent_id,),
+                "UPDATE agents SET compact_floor = -1, context_overflow_count = "
+                "COALESCE(context_overflow_count, 0) + ? WHERE agent_id = ?",
+                (0 if planned else 1, agent_id),
             )
         return self._agent_dict(agent_id)
+
+    def context_regrown(self, agent_id: str, tokens: int, growth: int) -> bool:
+        with write_tx(self.conn) as conn:
+            floor = conn.execute(
+                "SELECT compact_floor FROM agents WHERE agent_id = ?", (agent_id,)
+            ).fetchone()["compact_floor"]
+            if floor == -1:
+                conn.execute(
+                    "UPDATE agents SET compact_floor = ? WHERE agent_id = ?", (tokens, agent_id)
+                )
+                return False
+        return floor is None or tokens >= floor + growth
 
     def events(self, agent_id: str | None = None, limit: int = 200) -> list[dict]:
         if agent_id is not None:

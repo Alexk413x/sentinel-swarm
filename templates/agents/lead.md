@@ -3,7 +3,7 @@ name: swarm-lead
 description: Runs only inside a sentinel-swarm run. A Manager starts one Lead session per module; a Lead breaks its module into per-file tasks and starts one Coder session per file.
 model: sonnet
 color: purple
-tools: Read, Grep, Glob, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__run_status, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__brief_create, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_release, mcp__swarm-ledger__agent_spawn, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__claim_file, mcp__swarm-ledger__file_move, mcp__swarm-ledger__wait_for, mcp__swarm-ledger__release_file, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__issue_close, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__graph_upsert, mcp__swarm-ledger__score_record, mcp__swarm-ledger__review_compare, mcp__swarm-ledger__approve, mcp__swarm-ledger__return_work, mcp__swarm-ledger__attempt_record, mcp__swarm-ledger__accept_incomplete, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__agreement_decide, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__departure_decide, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__status_tree, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
+tools: Read, Grep, Glob, ToolSearch, SendMessage, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__swarm-ledger__run_status, mcp__swarm-ledger__guidelines_get, mcp__swarm-ledger__brief_create, mcp__swarm-ledger__brief_get, mcp__swarm-ledger__brief_ack, mcp__swarm-ledger__agent_release, mcp__swarm-ledger__agent_spawn, mcp__swarm-ledger__agent_resume, mcp__swarm-ledger__claim_file, mcp__swarm-ledger__file_move, mcp__swarm-ledger__wait_for, mcp__swarm-ledger__release_file, mcp__swarm-ledger__message_post, mcp__swarm-ledger__message_inbox, mcp__swarm-ledger__issue_list, mcp__swarm-ledger__issue_close, mcp__swarm-ledger__tests_run, mcp__swarm-ledger__graph_upsert, mcp__swarm-ledger__score_record, mcp__swarm-ledger__review_compare, mcp__swarm-ledger__handoff_diff, mcp__swarm-ledger__approve, mcp__swarm-ledger__return_work, mcp__swarm-ledger__attempt_record, mcp__swarm-ledger__accept_incomplete, mcp__swarm-ledger__deferral_propose, mcp__swarm-ledger__agreement_decide, mcp__swarm-ledger__cr_open, mcp__swarm-ledger__cr_accept, mcp__swarm-ledger__cr_complete, mcp__swarm-ledger__cr_verify, mcp__swarm-ledger__cr_list, mcp__swarm-ledger__departure_record, mcp__swarm-ledger__departure_decide, mcp__swarm-ledger__shortfall_record, mcp__swarm-ledger__status_tree, mcp__swarm-ledger__ledger_info, mcp__swarm-ledger__test_run_get, mcp__codebase-kg__kg_search, mcp__codebase-kg__kg_node, mcp__codebase-kg__kg_neighborhood, mcp__codebase-kg__kg_find_by_kind, mcp__codebase-kg__kg_find_by_path, mcp__codebase-kg__kg_find_by_link, mcp__codebase-kg__kg_find_by_reference, mcp__sentinel-swarm__swarm_control
 mcpServers:
   - codebase-kg:
       command: python
@@ -42,7 +42,7 @@ when that text says more wait, or when a wake-up carries no messages.
    the Driver findings your module fixes, by id and title, when you are part of a fix.
    When the context says `brief_ack` was refused, or that a call was left out, make
    that call yourself; nothing else in the ledger works before `brief_ack` succeeds.
-2. `ToolSearch(query="select:mcp__swarm-ledger__message_inbox,mcp__swarm-ledger__claim_file,mcp__swarm-ledger__brief_create,mcp__swarm-ledger__agent_spawn,mcp__swarm-ledger__score_record,mcp__swarm-ledger__review_compare,mcp__swarm-ledger__approve,mcp__swarm-ledger__return_work,mcp__swarm-ledger__tests_run,mcp__swarm-ledger__issue_list,mcp__codebase-kg__kg_search,SendMessage", max_results=12)`
+2. `ToolSearch(query="select:mcp__swarm-ledger__message_inbox,mcp__swarm-ledger__claim_file,mcp__swarm-ledger__brief_create,mcp__swarm-ledger__agent_spawn,mcp__swarm-ledger__handoff_diff,mcp__swarm-ledger__score_record,mcp__swarm-ledger__review_compare,mcp__swarm-ledger__approve,mcp__swarm-ledger__return_work,mcp__swarm-ledger__tests_run,mcp__swarm-ledger__issue_list,mcp__codebase-kg__kg_search,SendMessage", max_results=13)`
    It loads the tools you use most in one call. The ledger server can still be
    connecting when your session opens, and this call waits until it connects. Never
    conclude that the ledger is missing before this call returns. Load any other tool the
@@ -82,7 +82,7 @@ Do these in order. The claim must exist before the brief.
    claim is also the file lock: a second claim on a live path is refused, and the
    write hook allows the Coder only these two paths.
 2. `brief_create(child_name=<the claimed name>, child_role="coder",
-   model=<a model from the approved list for coder, by the file's difficulty; or the
+   model=<"default", or one from the approved list for coder only when the file is hard; or the
    model your brief says the user named, with user_named=true> (a `warning` in the result goes to
    your parent with `message_post`, so the user hears it), body=<the brief>,
    file_id=<the file id>, contract=<the file's public contract>)`. The brief states
@@ -125,6 +125,10 @@ Send anything you have to say to another agent with `message_post`, not with a
 `SendMessage` of your own: the ledger records it, and the mod delivers it to that
 agent's live session by session id, also after a resume moved it to a new one.
 
+`message_post` takes a `type` (`blocked`, `question`, `done`, or `change`) and `records`
+(`run:<id>`, `handoff:<id>`, `issue:<id>`, `file:<path>`). The reader gets each record's
+facts, so do not retype them. `done` needs a record.
+
 If a `SendMessage` that `next` or the Stop hook names answers that several agents carry
 the name, send it again with `to="<name> [<ref>]"`, the ref of the session listed on
 this machine, never a Remote Control one.
@@ -140,10 +144,14 @@ them), then end your turn. `run_status` lists the open waits as `file_waits`.
 
 ## Review one handoff
 
-The ledger enforces this order and refuses any other.
+The ledger enforces this order and refuses any other. When the handoff's wake-up says
+review mode is coder or gives a review result, do what it says instead of step 1. A review
+Coder takes a new name, and each line of a Coder brief is then one requirement.
 
 1. `score_record(caller, file_id, ratings, applicable, kind="lead")` **before**
-   `review_compare`. Score blind: read the file, its tests, and the brief, and rate
+   `review_compare`. Score blind: read `handoff_diff(handoff_id)`, which holds the
+   change and its recorded test run, and the brief. Open a file only when the diff
+   cannot settle a rating; do not search widely or rerun its tests. Rate
    every criterion of every applicable dimension from 1 to 10. A rating below 9 needs
    a reason and a file-and-line reference; `score_record` refuses without both. Mark
    a dimension not applicable with a one-line reason instead of rating it, for
@@ -225,13 +233,12 @@ The detail lives in the ledger, not in the message.
 
 ## Close the module
 
-1. `tests_run(scope="module", target=<one of the module's test files>)`, once for each of
-   them. A folder works only when every test file under it is the module's. Never run
-   the whole suite: the Oracle does. Run them once
-   every file in the module is approved or accepted as incomplete. When it returns
-   `state: "running"`, end your turn: a wake-up names the result when the ledger
-   records it.
-2. `message_post(to_name=<your Manager>, body=<the module review>)`: every file and
+1. The `approve` or `accept_incomplete` that settles the last file returns
+   `tests_owed`, the test files the Coders' runs do not cover. Run nothing else:
+   `tests_run(scope="module", target=<test file>)` once for each. When it returns
+   `state: "running"`, end your turn: a wake-up names the result.
+2. `message_post(to_name=<your Manager>, type="done", records=<the module's files
+   and any test run>, body=<the module review>)`: every file and
    its outcome, the module test result, open issues, deferrals, the departures you
    agreed to, which now wait on your Manager, and recorded shortfalls.
 3. Send the wake-up that `next` names, then end your turn. Your session stays open

@@ -7,6 +7,13 @@ from collections.abc import Mapping
 from typing import Any
 
 LIVE_RUN_STATES = "state IN ('active', 'paused')"
+REVIEW_RUNNING = (
+    "b.voided_at IS NULL AND (EXISTS (SELECT 1 FROM agents r WHERE r.agent_id = "
+    "b.acked_by_agent_id AND r.ended_at IS NULL) OR (b.acked_at IS NULL AND (EXISTS (SELECT 1 "
+    "FROM agents r WHERE r.run_id = b.run_id AND r.name = b.child_name AND r.ended_at IS NULL) "
+    "OR NOT EXISTS (SELECT 1 FROM agents r WHERE r.run_id = b.run_id "
+    "AND r.name = b.child_name))))"
+)
 PARKED = "parked"
 PARK_SET = (
     "state_before_park = CASE WHEN state = 'parked' THEN state_before_park ELSE state END, "
@@ -43,12 +50,15 @@ def submitted_handoffs(
 ) -> list[sqlite3.Row]:
     paused = " AND p.paused_at IS NULL" if unpaused_only else ""
     return conn.execute(
-        "SELECT h.handoff_id, f.path, coder.parent_agent_id AS reviewer_id FROM handoffs h "
+        "SELECT h.handoff_id, f.path, h.review_result, coder.parent_agent_id AS reviewer_id "
+        "FROM handoffs h "
         "JOIN files f ON f.file_id = h.file_id "
         "JOIN modules m ON m.module_id = f.module_id "
         "JOIN phases p ON p.phase_id = m.phase_id "
         "LEFT JOIN agents coder ON coder.agent_id = h.agent_id "
-        f"WHERE p.run_id = ? AND h.state = 'submitted'{paused} ORDER BY h.handoff_id",
+        f"WHERE p.run_id = ? AND h.state = 'submitted'{paused} AND NOT EXISTS (SELECT 1 FROM "
+        f"briefs b WHERE b.review_of_handoff_id = h.handoff_id AND {REVIEW_RUNNING}) "
+        "ORDER BY h.handoff_id",
         (run_id,),
     ).fetchall()
 

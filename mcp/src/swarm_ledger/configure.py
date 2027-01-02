@@ -12,9 +12,9 @@ from .agentfiles import MODEL_NAME, agent_file_path, oracle_file_model
 from .db import open_readonly
 from .identity import EFFORT_LEVELS, ROLES, LedgerError
 from .queries import live_run
-from .settings import SETTINGS_PATH, load_settings
+from .settings import DEFAULT_EFFORT, DEFAULT_MODELS, SETTINGS_PATH, load_settings
 
-MODEL_CHOICES = ("opus", "sonnet", "haiku", "fable")
+MODEL_CHOICES = ("fable", "opus", "sonnet", "haiku")
 DEFAULT_LEVEL = "default"
 DEFAULT_CAP, OFF = "default", "off"
 
@@ -124,7 +124,12 @@ def apply(
     models: list[str] | None = None,
     effort: str | None = None,
     cap: str | None = None,
+    reset: bool = False,
 ) -> None:
+    if reset:
+        if role not in ROLES:
+            raise LedgerError(f"name a role: {', '.join(ROLES)}")
+        models, effort = list(DEFAULT_MODELS[role]), DEFAULT_EFFORT[role]
     changes: list[tuple[str | None, str, str]] = []
     if (models is not None or effort is not None) and role not in ROLES:
         raise LedgerError(f"name a role: {', '.join(ROLES)}")
@@ -186,13 +191,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=None, help="host repo root; default: cwd")
     parser.add_argument("--role", choices=ROLES)
     parser.add_argument("--models", help="the role's approved models, comma separated")
+    parser.add_argument(
+        "--reset", action="store_true", help="restore the role's shipped model and effort"
+    )
     parser.add_argument("--effort", choices=(*EFFORT_LEVELS, DEFAULT_LEVEL))
     parser.add_argument("--parallelism-cap", help=f"a number, {DEFAULT_CAP}, or {OFF}")
     args = parser.parse_args(argv)
     root = (args.repo or env.repo_root()).resolve()
     models = None if args.models is None else [m.strip() for m in args.models.split(",")]
     try:
-        apply(root, args.role, models, args.effort, args.parallelism_cap)
+        apply(root, args.role, models, args.effort, args.parallelism_cap, args.reset)
         print(json.dumps(document(root)))
     except (LedgerError, frontmatter.FrontmatterError, OSError) as exc:
         sys.stderr.write(f"cannot change the settings: {exc}\n")

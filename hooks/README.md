@@ -28,7 +28,7 @@ and again only after a failed post, so a server restarted on a new port is found
 posts `owed`, `wake_sent`, `self_owed`, `inbox_take`, `inbox_ack`, and `inbox_release`:
 it pays the session's owed wake-ups with `$.session.send`, submits a recorded test
 result to its own idle session with `$.prompt.submit`, and reads the inbox into a
-delivered wake-up. Its `session.send` hook posts `send_target` for each `SendMessage` the
+delivered wake-up and into that submitted prompt. Its `session.send` hook posts `send_target` for each `SendMessage` the
 session's model makes, and sends one addressed to a swarm session name to that
 session's id instead, since a stale or Remote Control session can carry the same name.
 Its `tool.check` hook posts `permission_request`, `permission_wait`, and
@@ -83,6 +83,7 @@ The per-event behavior lives in `mcp/src/swarm_ledger/hooks/events.py`, as funct
 | `PostToolUse` | `Bash\|PowerShell` | `post_shell` | coder |
 | `Elicitation` | all | none: the mod refuses it itself | all |
 | `PreCompact` | all | `pre_compact` | all |
+| `turn.complete` (mod hook) | main loop, answered turns | `compact_check`, then `$.session.compact` when it asks | oracle, manager, lead |
 | `Stop` | all | `stop` | all |
 | `SessionEnd` | all | `session_end` | all |
 
