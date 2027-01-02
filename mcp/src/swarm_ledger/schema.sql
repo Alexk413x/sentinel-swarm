@@ -443,6 +443,8 @@ CREATE TABLE IF NOT EXISTS deferrals (
     decided_at TEXT
 );
 
+-- type is blocked, question, done, or change; NULL on a message the ledger wrote itself.
+-- No comment goes in the column list: older SQLite then cannot drop the last column.
 CREATE TABLE IF NOT EXISTS messages (
     message_id INTEGER PRIMARY KEY,
     run_id INTEGER NOT NULL REFERENCES runs (run_id) ON DELETE RESTRICT,
@@ -453,7 +455,6 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     claim_id TEXT,
     claimed_at TEXT,
-    -- blocked, question, done, or change; NULL on a message the ledger wrote itself.
     type TEXT,
     records_json TEXT
 );
